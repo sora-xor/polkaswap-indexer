@@ -37,13 +37,14 @@ const boundedWait = async <T>(operation: Promise<T>, label: string): Promise<T> 
 };
 
 describe('deployment storage topology', () => {
-  it.each(['api', 'worker'] as const)('rejects a split %s process with embedded RocksDB', (role) => {
-    expect(() => assertStandaloneStorageMode({ storageEngine: 'rocksdb' }, role)).toThrow(
+  it.each(['api', 'worker'] as const)('rejects a split %s process with embedded Kasumi', (role) => {
+    expect(() => assertStandaloneStorageMode({ storageEngine: 'kasumi' }, role)).toThrow(
       /combined entry point/
     );
   });
 
   it.each(['api', 'worker'] as const)('allows a split PostgreSQL %s process', (role) => {
+    expect(() => assertStandaloneStorageMode({ storageEngine: 'kasumi' }, role)).toThrow('embedded Kasumi');
     expect(() => assertStandaloneStorageMode({ storageEngine: 'postgres' }, role)).not.toThrow();
   });
 
@@ -78,6 +79,8 @@ describe('deployment storage topology', () => {
       runner.indexOf('write_pid_file "${PID_FILES[0]}"')
     );
     expect(runner).not.toMatch(/exec .*dist\/src\/combined\.js/);
+    // A stop signal that arrives while Node starts, before its PID is known, is forwarded once it is.
+    expect(runner).toMatch(/launching=1\n"\$NODE_BINARY" "\$ENTRYPOINT" &\nchild_pid=\$!\nlaunching=0\n\[\[ -z "\$pending_signal" \]\] \|\| stop_child "\$pending_signal"/);
   });
 
   it('keeps the supervisor alive through duplicate stop signals until Node drains and removes owned pid files', async () => {

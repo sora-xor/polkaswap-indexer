@@ -278,6 +278,10 @@ export class RecoveryQueryContexts {
         !isNonzeroCanonicalSubstrateHash(header.parentHash.toHex()) ||
         await read('chain_getBlockHash', [height]) !== hash) throw new Error('Recovery state is not the requested canonical header');
     const witness = recoveryMetadataWitness(this.options.policy, height + 1);
+    // State at a reviewed upgrade's enactment height must be that exact pinned block.
+    if (witness.enactmentBlockHash !== undefined && height + 1 === witness.firstBlock && hash !== witness.enactmentBlockHash) {
+      throw new Error('Recovery runtime upgrade boundary differs from the pinned enactment block');
+    }
     this.checkDeadline(deadline);
     const metadata = this.options.readMetadata
       ? await this.bound(this.options.readMetadata(hash, witness.metadataHash), 'state_getMetadata')

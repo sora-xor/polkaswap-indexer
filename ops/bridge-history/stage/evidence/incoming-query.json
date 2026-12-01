@@ -1,0 +1,148 @@
+{
+  "documentSha256": "29fb1ee6862a5cdd27ad6dd9b748b0f3512ff21e7051453016a1fc2977c58d37",
+  "endpoint": "https://pi.soramitsu.io/graphql",
+  "canonicalNodes": [
+    "https://ws.mof.sora.org",
+    "https://mof2.sora.org/archive"
+  ],
+  "observedAt": "2026-11-21T17:43:21.807936+00:00",
+  "direction": "Ethereum to SORA Nexus",
+  "found": [
+    {
+      "page": 1,
+      "globalPosition": 2,
+      "block": 28454462,
+      "id": "0x4a3e3ff3a982fba03c2cce74c7c88fb1e3522874b7ca3cf44c2a3fac874e31e1",
+      "verifiedFields": [
+        "amount",
+        "assetId",
+        "requestHash",
+        "sidechainAddress",
+        "to"
+      ],
+      "amount": "11000.00000000000033367",
+      "assetId": "0x0200040000000000000000000000000000000000000000000000000000000000",
+      "ethereumHash": "0x1815a3848473ea37e2c672c986acc989e710c8d342f6e288787ece13b567fd34",
+      "postManifest": true
+    },
+    {
+      "page": 1,
+      "globalPosition": 9,
+      "block": 28453002,
+      "id": "0x78b022aa0cbf639a61fe80497e19099fc2ff236d0226d47325b82a0be7f76158",
+      "verifiedFields": [
+        "amount",
+        "assetId",
+        "requestHash",
+        "sidechainAddress",
+        "to"
+      ],
+      "amount": "10000.000000000000071094",
+      "assetId": "0x0200040000000000000000000000000000000000000000000000000000000000",
+      "ethereumHash": "0xa51ec7b952d52dfd0ccf864da4a5f2283a4bcc898fb27d7f7d574098aaeb5022",
+      "postManifest": true
+    },
+    {
+      "page": 1,
+      "globalPosition": 15,
+      "block": 28452818,
+      "id": "0x6d4aeecbe5c2c8f67186a2f2086a59a11f6b6333d466bbc94068f9ad0e93d6e8",
+      "verifiedFields": [
+        "amount",
+        "assetId",
+        "requestHash",
+        "sidechainAddress",
+        "to"
+      ],
+      "amount": "12000.00000000000056413",
+      "assetId": "0x0200040000000000000000000000000000000000000000000000000000000000",
+      "ethereumHash": "0xb7fe946f296c05824a7ae1fa5ebd60de4ba75db0c9db7ec90d39ac1f5a205bae",
+      "postManifest": true
+    },
+    {
+      "page": 1,
+      "globalPosition": 20,
+      "block": 28452804,
+      "id": "0x527bff7abe6a635d1e1a150128cccf371d700f0442996b4515304ff43aad6d4c",
+      "verifiedFields": [
+        "amount",
+        "assetId",
+        "requestHash",
+        "sidechainAddress",
+        "to"
+      ],
+      "amount": "10000.000000000000271374",
+      "assetId": "0x0200040000000000000000000000000000000000000000000000000000000000",
+      "ethereumHash": "0x389fc8e07707997289dc2013464e2a8907cde578dce72af219baadd49c90c831",
+      "postManifest": true
+    },
+    {
+      "page": 1,
+      "globalPosition": 26,
+      "block": 28452780,
+      "id": "0x699e789ee66df1e5638ecab22cd5148738e6c5aeaa887715772fee9221e015b0",
+      "verifiedFields": [
+        "amount",
+        "assetId",
+        "requestHash",
+        "sidechainAddress",
+        "to"
+      ],
+      "amount": "14000.000000000000427816",
+      "assetId": "0x0200040000000000000000000000000000000000000000000000000000000000",
+      "ethereumHash": "0xd73a6fa740ced14761585197b71215813cf02d1b22d47739655351be49765d6b",
+      "postManifest": true
+    },
+    {
+      "page": 1,
+      "globalPosition": 33,
+      "block": 28452045,
+      "id": "0x30065306ea80f1726d18f04b64eb932d1d51c1bb69084bc85aed09176af6f7ab",
+      "verifiedFields": [
+        "amount",
+        "assetId",
+        "requestHash",
+        "sidechainAddress",
+        "to"
+      ],
+      "amount": "10000.000000000000326214",
+      "assetId": "0x0200040000000000000000000000000000000000000000000000000000000000",
+      "ethereumHash": "0x231561cb82ab9042815cc353ec7518eca1750150c441b4da22e125b1fd5cf85c",
+      "postManifest": true
+    },
+    {
+      "page": 1,
+      "globalPosition": 37,
+      "block": 28450731,
+      "id": "0xbd63268d1d18c48cc927f62802cbec20386592b68ba383b932bb024f75af62c5",
+      "verifiedFields": [
+        "amount",
+        "assetId",
+        "requestHash",
+        "sidechainAddress",
+        "to"
+      ],
+      "amount": "10.49120014",
+      "assetId": "0x00e8c8923623335128807857dfa38f9212e9803394a2c976e97245d7063bbe10",
+      "ethereumHash": "0x3562826b7781a45bb18778bb01452c92c19701a9d15273b23e4c500732f64c42",
+      "postManifest": false
+    },
+    {
+      "page": 1,
+      "globalPosition": 43,
+      "block": 28450666,
+      "id": "0x0f0935ea0ced0f3b626e083968eff7b238055dc4135e02ef74ec86e8fe6a69f0",
+      "verifiedFields": [
+        "amount",
+        "assetId",
+        "requestHash",
+        "sidechainAddress",
+        "to"
+      ],
+      "amount": "8757.5465214021931014",
+      "assetId": "0x0200040000000000000000000000000000000000000000000000000000000000",
+      "ethereumHash": "0x2cbf7ad2c85d2e4314a50ba3ed045fed9d041ae84316de67b78bdf2745754c3f",
+      "postManifest": false
+    }
+  ]
+}

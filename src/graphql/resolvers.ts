@@ -1,6 +1,12 @@
+import { ethereumBridgeHistoryData, loadEthereumBridgeHistory } from '../ethereum-bridge-history.js';
+import { loadAccountCreationPrefix, projectAccountCreations, provenAccountCreations, type AccountCreationPrefix } from '../account-creation-coverage.js';
+import { closedVaultFilter, loadClosedVaultHistory, vaultOwner } from '../closed-vault-history.js';
+import { activityCheckpoint, coveredActivityRange, loadActivityCoverage } from '../account-activity-coverage.js';
+import { loadHistoricalTonswapCampaign, readHistoricalTonswapActivity, loadPublicBurnHistory, readPublishedBurnActivity } from '../public-burn-activity.js';
+import { historyWireFilter } from '../history-transaction-alias.js';
 import { pointAccount, pointOwnership, pointsQueryIdentity } from '../points-recovery.js';
 import { RECOVERY_CHECKPOINT, validateBurnRecoveryPolicy } from '../burn-recovery.js';
-import { assertEntitlementQueriesAvailable, assertStatsPublicRead, assertStatsQueryArguments, statsCoreReadBoundary, indexerCapabilities, statsRecoveryAdmission, type StatsCoreGeneration } from '../stats-recovery.js';
+import { STATS_CURSOR_ID, STATS_RECONCILIATION_ID, type StatsReadSubject, statsEvidenceDigest, assertEntitlementQueriesAvailable, assertStatsPublicRead, assertStatsQueryArguments, statsCoreReadBoundary, indexerCapabilities, statsRecoveryAdmission, StatsPublicReadError, type StatsCoreGeneration } from '../stats-recovery.js';
 import { createHash } from 'node:crypto';
 
 import { makeExecutableSchema } from '@graphql-tools/schema';
@@ -42,6 +48,9 @@ import {
   UInt32Scalar,
 } from './scalars.js';
 import { typeDefs } from './schema.js';
+import { archivedNetworkCounterSlices, loadArchivedNetworkCounters } from '../archived-network-counters.js';
+import { hasProvenAccountZero, loadEarlierAccountCoverage, projectEarlierAccountCounts, type EarlierAccountCoverage } from '../earlier-account-coverage.js';
+import { loadIncomingBridgeCoverage, projectIncomingBridgeCount, type IncomingBridgeCoverage } from '../incoming-bridge-coverage.js';
 import { assertNetworkFlowQuery, networkFlowRepositoryFilter, projectNetworkSnapshotFlows, requestsNetworkFlows } from './network-flow.js';
 import { assetHourlyCoverage } from './hourly-history.js';
 import { unwrapStatsCoreCursor, wrapStatsCoreCursor } from './stats-core-cursor.js';
@@ -536,10 +545,11 @@ const normalizeConnectionArgs = (
 const buildConnection = (
   collectionName: IndexerCollection,
   items: Record<string, unknown>[],
-  args: ConnectionArgs
+  args: ConnectionArgs,
+  repositoryFilter = args.filter
 ) => {
   const filtered = sortDocuments(
-    items.filter((item) => matchesFilter(item, args.filter)),
+    items.filter((item) => matchesFilter(item, repositoryFilter)),
     args.orderBy
   );
   const totalCount = filtered.length;
@@ -562,6 +572,16 @@ const buildConnection = (
       startCursor: edges[0]?.cursor ?? null,
       endCursor: edges[edges.length - 1]?.cursor ?? null,
     },
+  };
+};
+
+/** Bind each edge and page boundary to the same captured finalized receipt. */
+const bindConnectionCursors = (connection: ReturnType<typeof buildConnection>, generation: StatsCoreGeneration) => {
+  const wrap = (cursor: string | null) => cursor ? wrapStatsCoreCursor(cursor, generation) : null;
+  return {
+    ...connection,
+    edges: connection.edges.map(edge => ({ ...edge, cursor: wrapStatsCoreCursor(edge.cursor, generation) })),
+    pageInfo: { ...connection.pageInfo, startCursor: wrap(connection.pageInfo.startCursor), endCursor: wrap(connection.pageInfo.endCursor) },
   };
 };
 
@@ -732,11 +752,13 @@ const visitRangeDocuments = async (
   to: number,
   visit: (document: IndexerDocument) => void,
   budget: RangeScanBudget,
-  maxBytes: number
+  maxBytes: number,
+  throughBlock?: number
 ): Promise<void> => {
   const rangeStart = Math.min(from, to);
   const rangeEnd = Math.max(from, to);
-  const filter = { timestamp: { greaterThanOrEqualTo: rangeStart, lessThanOrEqualTo: rangeEnd } };
+  const filter = { timestamp: { greaterThanOrEqualTo: rangeStart, lessThanOrEqualTo: rangeEnd },
+    ...(throughBlock === undefined ? {} : { blockHeight: { lessThanOrEqualTo: throughBlock } }) };
 
   if (!repository.query) {
     const documents = await repository.list(collectionName);
@@ -783,7 +805,7 @@ const visitRangeDocuments = async (
  * Counts unique accounts that participated in transactions over a selected
  * timestamp range from the first-release account transaction collection.
  */
-const networkAccountActivityResolver = async (_parent: unknown, args: NetworkAccountActivityArgs, context: Context) => {
+const networkAccountActivityResolver = async (_parent: unknown, args: NetworkAccountActivityArgs, context: Context, throughBlock?: number) => {
   const range = normalizeNetworkAccountActivityRange(args);
   if (!range) {
     return {
@@ -811,7 +833,8 @@ const networkAccountActivityResolver = async (_parent: unknown, args: NetworkAcc
       addAccountId(accounts, document.data.accountId);
     },
     scanBudget,
-    Math.min(context.graphqlQueryMaxBytes ?? DEFAULT_GRAPHQL_QUERY_MAX_BYTES, ACCOUNT_ACTIVITY_PAGE_MAX_BYTES)
+    Math.min(context.graphqlQueryMaxBytes ?? DEFAULT_GRAPHQL_QUERY_MAX_BYTES, ACCOUNT_ACTIVITY_PAGE_MAX_BYTES),
+    throughBlock
   );
 
   return {
@@ -1349,7 +1372,7 @@ const shouldCacheConnection = (collectionName: IndexerCollection, args: Connecti
 };
 
 const createConnectionResolver =
-  (cache: TtlCache, queryMaxBytes: number) =>
+  (cache: TtlCache, queryMaxBytes: number, incomingBridge: IncomingBridgeCoverage | null, earlierAccounts: EarlierAccountCoverage | null, accountCreations: AccountCreationPrefix | null) =>
   (collectionName: IndexerCollection) =>
   async (_parent: unknown, args: ConnectionArgs, context: Context, info?: GraphQLResolveInfo) => {
     const statsOnly = await assertPublicStatsRead(context, collectionName);
@@ -1372,9 +1395,11 @@ const createConnectionResolver =
       stableJson(normalizedArgs.orderBy) === stableJson(['TIMESTAMP_DESC']) &&
       stableJson(normalizedArgs.filter) === stableJson({ type: { equalTo: 'BLOCK' } });
     const resolveConnection = async () => {
+      const historyFilter = collectionName === 'historyElements'
+        ? await historyWireFilter(context.repository, normalizedArgs.filter) : normalizedArgs.filter;
       if (context.repository.query) {
         const includeTotalCount = selectionIncludesField(info, 'totalCount');
-        const queryFilter = projectFlows ? await networkFlowRepositoryFilter(context.repository, normalizedArgs.filter) : normalizedArgs.filter;
+        const queryFilter = projectFlows ? await networkFlowRepositoryFilter(context.repository, normalizedArgs.filter) : historyFilter;
         const pagination = repositoryPaginationArgs(normalizedArgs, collectionName, normalizedArgs.orderBy, normalizedArgs.filter);
         if (pagination.keyset && queryFilter !== normalizedArgs.filter) pagination.keyset = {
           ...pagination.keyset, scope: createRepositoryCursorScope(collectionName, normalizedArgs.orderBy, queryFilter),
@@ -1404,10 +1429,16 @@ const createConnectionResolver =
         const projected = projectFlows
           ? await projectNetworkSnapshotFlows(context.repository, result.items, normalizedArgs.filter, statsOnly)
           : result.items;
-        const nodes = projected.map((document) => toConnectionNode(collectionName, document));
+        const counts = statsOnly && projectFlows && earlierAccounts && requestsNetworkFlows(info, 'accounts')
+          ? await projectEarlierAccountCounts(context.repository, earlierAccounts, projected) : projected;
+        const creations = projectFlows && requestsNetworkFlows(info, 'accountCreations')
+          ? await projectAccountCreations(context.repository, accountCreations, counts) : counts;
+        const nodes = creations.map((document) => toConnectionNode(collectionName,
+          statsOnly && collectionName === 'networkSnapshots' && incomingBridge
+            ? projectIncomingBridgeCount(incomingBridge, document) : document));
         const edges: Edge[] = result.items.map((document, index) => {
           const cursor =
-            (!projectFlows ? result.itemCursors?.[index] : undefined) ??
+            (queryFilter === normalizedArgs.filter && !projectFlows ? result.itemCursors?.[index] : undefined) ??
             cursorForDocument(
               collectionName,
               document,
@@ -1434,13 +1465,11 @@ const createConnectionResolver =
       const connection = buildConnection(
         collectionName,
         documents.map((document) => document.data),
-        normalizedArgs
+        normalizedArgs,
+        historyFilter
       );
       if (!generation) return connection;
-      return { ...connection, edges: connection.edges.map((edge) => ({ ...edge, cursor: wrapStatsCoreCursor(edge.cursor, generation) })),
-        pageInfo: { ...connection.pageInfo,
-          startCursor: connection.pageInfo.startCursor ? wrapStatsCoreCursor(connection.pageInfo.startCursor, generation) : null,
-          endCursor: connection.pageInfo.endCursor ? wrapStatsCoreCursor(connection.pageInfo.endCursor, generation) : null } };
+      return bindConnectionCursors(connection, generation);
     };
 
     if (statsOnly || currentBlockConnection || !shouldCacheConnection(collectionName, normalizedArgs)) return finish(await resolveConnection());
@@ -2127,7 +2156,11 @@ const healthResolver = async (_parent: unknown, _args: unknown, context: Context
     state !== null &&
     workerStatus !== null &&
     workerStatus.latestIndexedBlock === state.lastIndexedBlock;
-  const statsOnly = await statsRecoveryAdmission(context.repository);
+  // Admission reads storage, which a repository that is not ready may refuse; health is not ok either way.
+  const statsOnly = await statsRecoveryAdmission(context.repository).catch((error: unknown) => {
+    if (readiness.repositoryReady) throw error;
+    return false;
+  });
   const statsPipelineReady = readiness.ok && checkpointCoherent && checkpointFresh && workerCheckpointCoherent;
 
   return {
@@ -2163,8 +2196,17 @@ const healthResolver = async (_parent: unknown, _args: unknown, context: Context
 
 /** Evaluate the same real readiness used by health before exposing a current statistics projection. */
 const assertPublicStatsRead = (context: Context, collection: IndexerCollection, ids: string[] = []) =>
-  assertStatsPublicRead(context.repository, collection, ids, async () =>
-    (await healthResolver(null, null, { ...context })).statsPipelineReady);
+  publicStatsRead(() => assertStatsPublicRead(context.repository, collection, ids, async () =>
+    (await healthResolver(null, null, { ...context })).statsPipelineReady));
+
+/** Expose only typed, fixed public read failures; Yoga continues masking all unexpected/internal errors. */
+const publicStatsRead = async <T>(read: () => Promise<T>): Promise<T> => {
+  try { return await read(); }
+  catch (error) {
+    if (error instanceof StatsPublicReadError) throw new GraphQLError(error.message, { extensions: { code: error.code } });
+    throw error;
+  }
+};
 
 const coreOperationGenerations = new WeakMap<Context, WeakMap<object, StatsCoreGeneration>>();
 
@@ -2175,23 +2217,25 @@ const bindCoreOperationGeneration = (context: Context, info: GraphQLResolveInfo 
   if (!operations) { operations = new WeakMap(); coreOperationGenerations.set(context, operations); }
   const previous = operations.get(info.operation);
   if (previous && (previous.generation !== generation.generation || previous.block !== generation.block || previous.hash !== generation.hash)) {
-    throw badUserInput('Stats core generation changed within the operation; retry the complete query');
+    throw new GraphQLError('Stats core generation changed within the operation; retry the complete query', {
+      extensions: { code: 'STATS_CORE_CHANGED' },
+    });
   }
   operations.set(info.operation, generation);
 };
 
 /** Current core reads share an operation anchor and recheck their receipt after materialization. */
-const publicStatsReadBoundary = async (context: Context, collection: IndexerCollection, ids: string[] = [], info?: GraphQLResolveInfo) => {
-  const finish = await statsCoreReadBoundary(context.repository, collection, ids, async () =>
-    (await healthResolver(null, null, { ...context })).statsPipelineReady);
+const publicStatsReadBoundary = async (context: Context, collection: StatsReadSubject, ids: string[] = [], info?: GraphQLResolveInfo) => {
+  const finish = await publicStatsRead(() => statsCoreReadBoundary(context.repository, collection, ids, async () =>
+    (await healthResolver(null, null, { ...context })).statsPipelineReady));
   bindCoreOperationGeneration(context, info, finish.generation);
-  return finish;
+  return Object.assign(<T>(value: T) => publicStatsRead(() => finish(value)), { generation: finish.generation });
 };
 
 type GraphqlResolverConfig = Pick<
   AppConfig,
   'graphqlCacheMaxEntries' | 'graphqlCacheMaxBytes' | 'graphqlCacheTtlMs'
-> & Partial<Pick<AppConfig, 'graphqlMaxResultBytes' | 'mobileCapabilities'>>;
+> & Partial<Pick<AppConfig, 'graphqlMaxResultBytes' | 'mobileCapabilities' | 'statsRecoveryAdmission'>>;
 
 const DEFAULT_GRAPHQL_CACHE_CONFIG: GraphqlResolverConfig = {
   graphqlCacheMaxEntries: 1_000,
@@ -2202,6 +2246,15 @@ const DEFAULT_GRAPHQL_CACHE_CONFIG: GraphqlResolverConfig = {
 };
 
 export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CACHE_CONFIG): GraphQLSchema {
+  const ethereumHistory = loadEthereumBridgeHistory(process.env);
+  const activityCoverage = loadActivityCoverage(config.statsRecoveryAdmission, process.env);
+  const incomingBridge = loadIncomingBridgeCoverage(config.statsRecoveryAdmission, process.env);
+  const archivedCounters = loadArchivedNetworkCounters(config.statsRecoveryAdmission, process.env);
+  const earlierAccounts = loadEarlierAccountCoverage(config.statsRecoveryAdmission, process.env);
+  const accountCreations = loadAccountCreationPrefix(config.statsRecoveryAdmission, process.env);
+  const campaignHistory = loadHistoricalTonswapCampaign(config.statsRecoveryAdmission, process.env);
+  const burnHistory = loadPublicBurnHistory(config.statsRecoveryAdmission, process.env);
+  const closedHistory = loadClosedVaultHistory(config.statsRecoveryAdmission, process.env);
   const mobileCapabilities: MobileCapabilities = Object.freeze({
     ...(config.mobileCapabilities ?? DEFAULT_MOBILE_CAPABILITIES),
   });
@@ -2212,15 +2265,62 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
   });
   const connectionResolver = createConnectionResolver(
     cache,
-    config.graphqlMaxResultBytes ?? DEFAULT_GRAPHQL_QUERY_MAX_BYTES
+    config.graphqlMaxResultBytes ?? DEFAULT_GRAPHQL_QUERY_MAX_BYTES,
+    incomingBridge, earlierAccounts, accountCreations
   );
+  const stakerRows = connectionResolver(collection('stakingStakers'));
+  const vaultRows = connectionResolver(collection('vaults'));
+
+  /** Serve only an explicitly terminal-status connection from the archive matched by this core receipt. */
+  const vaultsResolver = async (parent: unknown, args: ConnectionArgs, context: Context, info: GraphQLResolveInfo) => {
+    if (!closedHistory || !closedVaultFilter(args.filter) || !(await statsRecoveryAdmission(context.repository))) {
+      return vaultRows(parent, args, context, info);
+    }
+    const finish = await publicStatsReadBoundary(context, 'closedVaultHistory', [], info);
+    const marker = await context.repository.get('updatesStreams', STATS_RECONCILIATION_ID);
+    const generation = finish.generation;
+    if (!generation || marker?.data.admissionDigest !== closedHistory.admissionDigest || marker.data.generation !== generation.generation ||
+        marker.data.closedVaultHistorySha256 !== closedHistory.sha256 || generation.block < closedHistory.throughBlock ||
+        (generation.block === closedHistory.throughBlock && generation.hash !== closedHistory.throughHash)) {
+      throw new GraphQLError('The finalized closed vault history is unavailable', { extensions: { code: 'STATS_CURRENT_VIEW_UNAVAILABLE' } });
+    }
+    if (Number(args.offset ?? 0) !== 0 || args.last != null || args.before) throw badUserInput('Stats core pagination requires forward generation-bound cursors');
+    const normalized = normalizeConnectionArgs({ ...args, after: unwrapStatsCoreCursor(args.after, generation) }, info);
+    assertPublicConnectionQuery('vaults', normalized.orderBy, normalized.filter);
+    const owner = normalized.filter?.ownerId as { equalTo?: unknown } | undefined;
+    let rowFilter = normalized.filter;
+    if (owner?.equalTo !== undefined) {
+      const id = vaultOwner(owner.equalTo);
+      if (!id) throw badUserInput('Invalid vault owner address');
+      rowFilter = { ...rowFilter, ownerId: { ...owner, equalTo: id } };
+    }
+    const result = buildConnection('vaults', closedHistory.rows, normalized, rowFilter);
+    return finish(bindConnectionCursors(result, generation));
+  };
+
+  /** The staking overview requests the global count; a list of accounts requires its own complete projection. */
+  const stakingStakersResolver = async (parent: unknown, args: ConnectionArgs, context: Context, info: GraphQLResolveInfo) => {
+    const countsOnly = selectionIncludesField(info, 'totalCount') && !connectionSelectionNeedsItems(info) &&
+      Object.keys(args).every((key) => key === 'orderBy') &&
+      (args.orderBy == null || (Array.isArray(args.orderBy) && args.orderBy.every((field) => field === 'ID_ASC' || field === 'ID_DESC')));
+    if (!countsOnly || !(await statsRecoveryAdmission(context.repository))) return stakerRows(parent, args, context, info);
+    const finish = await publicStatsReadBoundary(context, 'stakingNominatorCount', [], info);
+    const marker = await context.repository.get('updatesStreams', STATS_RECONCILIATION_ID);
+    const count = marker?.data.nominatorCount;
+    if (!finish.generation || marker?.data.generation !== finish.generation.generation || typeof count !== 'number' ||
+        !Number.isSafeInteger(count) || count < 0 || count > 0x7fffffff) {
+      throw new GraphQLError('The finalized staking nominator count is unavailable', { extensions: { code: 'STATS_CURRENT_VIEW_UNAVAILABLE' } });
+    }
+    return finish({ totalCount: count });
+  };
+
   /** Reads a frozen finalized TS snapshot; coverage and rows deliberately bypass cache. */
   const tonswapBurnSnapshotResolver = async (
     parent: unknown,
     args: { first?: number | null; after?: string | null; atBlock?: number | null; allowStale?: boolean | null },
     context: Context
   ) => {
-    await assertEntitlementQueriesAvailable(context.repository);
+    await publicStatsRead(() => assertEntitlementQueriesAvailable(context.repository));
     // Coverage and the chain checkpoint commit atomically, but separate reads can
     // straddle that commit. Retry once; never accept mismatched evidence.
     const readProof = async () => {
@@ -2279,6 +2379,7 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
   };
   const documentResolver = createDocumentResolver(cache);
   const recoveryPointMeta = async (parent: unknown, args: { id: string }, context: Context) => {
+    await publicStatsRead(() => assertEntitlementQueriesAvailable(context.repository));
     const policy = await pointsQueryIdentity(context.repository);
     if (!policy) return documentResolver('accountMeta')(parent, args, context);
     const id = pointAccount(args.id, policy, RECOVERY_CHECKPOINT.block + 1);
@@ -2286,6 +2387,7 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
     return id === null ? null : (await context.repository.get('accountMeta', id))?.data ?? null;
   };
   const recoveryPointSystems = async (parent: unknown, args: ConnectionArgs, context: Context, info?: GraphQLResolveInfo) => {
+    await publicStatsRead(() => assertEntitlementQueriesAvailable(context.repository));
     const policy = await pointsQueryIdentity(context.repository);
     if (!policy) return connectionResolver('accountPointSystems')(parent, args, context, info);
     const normalized = normalizeConnectionArgs(args, info);
@@ -2314,14 +2416,32 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
     context: Context
   ): Promise<Awaited<ReturnType<typeof polkamarktSignalsResolver>>> =>
     cache.getOrSet('polkamarktSignals', 'polkamarktSignals', () => polkamarktSignalsResolver(parent, args, context));
-  const cachedNetworkAccountActivityResolver = (
-    parent: unknown,
-    args: NetworkAccountActivityArgs,
-    context: Context
-  ): Promise<Awaited<ReturnType<typeof networkAccountActivityResolver>>> =>
-    cache.getOrSet('networkAccountActivity', networkAccountActivityCacheKey(args), () =>
-      networkAccountActivityResolver(parent, args, context)
-    );
+  const cachedNetworkAccountActivityResolver = async (
+    parent: unknown, args: NetworkAccountActivityArgs, context: Context, info?: GraphQLResolveInfo
+  ) => {
+    const range = normalizeNetworkAccountActivityRange(args);
+    if (!range || range.to - range.from > NETWORK_ACCOUNT_ACTIVITY_MAX_RANGE_SECONDS) {
+      return networkAccountActivityResolver(parent, args, context);
+    }
+    const admission = await statsRecoveryAdmission(context.repository);
+    if (!admission) {
+      if (config.statsRecoveryAdmission) throw new Error('Configured account activity admission is missing');
+      return cache.getOrSet('networkAccountActivity', networkAccountActivityCacheKey(args), () =>
+        networkAccountActivityResolver(parent, args, context));
+    }
+    const state = activityCheckpoint(await context.repository.get('updatesStreams', STATS_CURSOR_ID), admission);
+    const through = Math.min(range.to, state.blockTimestamp);
+    const freshEnough = range.to - through <= (context.workerReadinessThresholds?.maxStalenessSeconds ?? 0);
+    const proven = range.to <= Math.floor(Date.now() / 1_000) && freshEnough &&
+      coveredActivityRange(activityCoverage, admission, state, range.from, through);
+    const sample = { id: `network-account-activity-${range.from}-${range.to}`, ...range, indexedThroughTimestamp: state.blockTimestamp };
+    if (!proven && !selectionIncludesField(info, 'observedActiveAccounts')) return { ...sample, activeAccounts: null };
+    // Cap both the time and height. A later block may reuse the final whole-second timestamp during pagination.
+    const observed = through < range.from ? 0 : (await cache.getOrSet('networkAccountActivity',
+      `observed:${state.blockHash}:${range.from}:${through}`, () =>
+        networkAccountActivityResolver(parent, { from: range.from, to: through }, context, state.lastIndexedBlock))).activeAccounts;
+    return { ...sample, ...(proven ? { to: through } : {}), activeAccounts: proven ? observed : null, observedActiveAccounts: observed };
+  };
 
   return makeExecutableSchema({
     typeDefs,
@@ -2331,14 +2451,49 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
       OrderBy: OrderByScalar,
       UInt32: UInt32Scalar,
       ...FilterScalars,
+      NetworkAccountActivity: { observedActiveAccounts: (parent: { activeAccounts: number | null; observedActiveAccounts?: number }) =>
+        parent.observedActiveAccounts ?? parent.activeAccounts },
       Query: {
         _health: healthResolver,
+        verifiedNetworkCounterDays: async (parent: unknown, args: { start: number; end: number }, context: Context) => {
+          if (!archivedCounters) return [];
+          if (args.start < 0 || args.end <= args.start || args.end - args.start > 366 * 86_400) throw badUserInput('Invalid archived network counter range');
+          const admission = await statsRecoveryAdmission(context.repository);
+          if (!admission || statsEvidenceDigest(admission) !== archivedCounters.admissionDigest) return [];
+          const health = await healthResolver(parent, args, context);
+          if (!health.statsPipelineReady || health.workerLag === null || health.workerLag > 2 || health.latestIndexedAt === null ||
+              Math.abs(Math.floor(Date.now() / 1_000) - health.latestIndexedAt) > 60) return [];
+          const cursor = activityCheckpoint(await context.repository.get('updatesStreams', STATS_CURSOR_ID), admission);
+          if (cursor.lastIndexedBlock !== health.latestIndexedBlock || cursor.blockHash !== health.latestIndexedBlockHash || cursor.blockTimestamp !== health.latestIndexedAt) return [];
+          return archivedNetworkCounterSlices(archivedCounters, args.start, args.end);
+        },
+        publicTonswapCampaignActivity: async (_parent: unknown, _args: unknown, context: Context) => {
+          if (!campaignHistory) return null;
+          const admission = await statsRecoveryAdmission(context.repository);
+          if (!admission) return null;
+          const cursor = await context.repository.get('updatesStreams', STATS_CURSOR_ID);
+          return readHistoricalTonswapActivity(campaignHistory, cursor, admission);
+        },
+        publicBurnActivity: async (parent: unknown, args: unknown, context: Context) => {
+          const health = await healthResolver(parent, args, context);
+          if (!health.statsPipelineReady || health.workerLag === null || health.workerLag > 2 ||
+              health.latestIndexedAt === null || Math.floor(Date.now() / 1000) - health.latestIndexedAt > 60) return null;
+          const admission = await statsRecoveryAdmission(context.repository);
+          if (!admission) return null;
+          const cursor = await context.repository.get('updatesStreams', STATS_CURSOR_ID);
+          if (!cursor || cursor.data.admissionDigest !== statsEvidenceDigest(admission) ||
+              cursor.data.hash !== health.latestIndexedBlockHash || cursor.blockHeight !== health.latestIndexedBlock ||
+              cursor.data.blockTimestamp !== health.latestIndexedAt) return null;
+          return readPublishedBurnActivity(cursor, burnHistory);
+        },
         indexerCapabilities: async (parent: unknown, args: unknown, context: Context, info: GraphQLResolveInfo) => {
           const result = await indexerCapabilities(context.repository, (await healthResolver(parent, args, context)).statsPipelineReady);
           if (result.mode !== 'canonical-stats-history' || !result.coreViewsReady) return result;
           const finish = await publicStatsReadBoundary(context, 'assets', [], info);
           if (finish.generation?.block !== result.indexedBlock || finish.generation.hash !== result.indexedBlockHash) {
-            throw badUserInput('Stats core capability changed within the operation; retry the complete query');
+            throw new GraphQLError('Stats core capability changed within the operation; retry the complete query', {
+              extensions: { code: 'STATS_CORE_CHANGED' },
+            });
           }
           return finish(result);
         },
@@ -2363,12 +2518,15 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
         xorBurns: connectionResolver(collection('xorBurns')),
         tonswapBurnSnapshot: tonswapBurnSnapshotResolver,
         referrerRewards: connectionResolver(collection('referrerRewards')),
-        stakingStakers: connectionResolver(collection('stakingStakers')),
+        stakingStakers: stakingStakersResolver,
         stakingValidators: connectionResolver(collection('stakingValidators')),
-        vaults: connectionResolver(collection('vaults')),
+        vaults: vaultsResolver,
         vaultEvents: connectionResolver(collection('vaultEvents')),
         updatesStream: documentResolver(collection('updatesStreams')),
-        soratopiaPointOwnership: (_parent: unknown, args: { id: string }, context: Context) => pointOwnership(context.repository, args.id),
+        soratopiaPointOwnership: async (_parent: unknown, args: { id: string }, context: Context) => {
+          await publicStatsRead(() => assertEntitlementQueriesAvailable(context.repository));
+          return pointOwnership(context.repository, args.id);
+        },
         accountMeta: recoveryPointMeta,
         accountPointSystems: recoveryPointSystems,
         accountPositions: async (parent: unknown, args: AccountActivityConnectionArgs, context: Context) => {
@@ -2388,10 +2546,17 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
         networkAccountActivity: cachedNetworkAccountActivityResolver,
       },
       AccountMeta: { recoveryPolicyHash: (parent: Record<string, unknown>) => parent.pointRecoveryPolicyHash ?? null },
-      NetworkSnapshot: { accounts: async (parent: Record<string, unknown>, _args: unknown, context: Context) =>
-        await statsRecoveryAdmission(context.repository) ? null : parent.accounts },
+      NetworkSnapshot: {
+        accounts: async (parent: Record<string, unknown>, _args: unknown, context: Context) =>
+          hasProvenAccountZero(parent) ? 0 : await statsRecoveryAdmission(context.repository) ? null : parent.accounts,
+        accountCreations: (parent: Record<string, unknown>) => provenAccountCreations(parent),
+      },
       AccountPointSystem: { recoveryPolicyHash: (parent: Record<string, unknown>) => parent.pointRecoveryPolicyHash ?? null },
       HistoryElement: {
+        data: (parent: Record<string, unknown>) => ethereumBridgeHistoryData(parent, ethereumHistory),
+        id: (parent: Record<string, unknown>) => parent.historyWireHashV1 ?? parent.id,
+        legacyId: (parent: Record<string, unknown>) => parent.historyWireHashV1 ? parent.id : null,
+        txHash: (parent: Record<string, unknown>) => parent.historyWireHashV1 ?? null,
         calls: (parent: Record<string, unknown>) => ({
           nodes: Array.isArray(parent.calls) ? parent.calls : [],
         }),

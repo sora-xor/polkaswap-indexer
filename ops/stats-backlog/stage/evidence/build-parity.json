@@ -1,0 +1,26 @@
+{
+  "byteIdenticalToParent": 137,
+  "comparedRuntimeFiles": 139,
+  "dependencySelectionUnchanged": [
+    "package.json",
+    "yarn.lock"
+  ],
+  "formattingPatch": "indexer-release-source-format.patch",
+  "formattingPatchSha256": "774e131d794c1e6a9c106bfddda08a18e0690553092fd13430425ca53a354d77",
+  "inheritedEntriesNotRebuilt": 165,
+  "parentRuntimeSha256": "1d964953a507f75730f90b12d9ada348992a931c2cf3012b7c84b6ce69558d36",
+  "replacedModules": {
+    "dist/src/config.js": {
+      "parentSha256": "77f9dac6aa111d75d50c454f2f2e36d899f7fa34d52c18eeb21d095878269edf",
+      "sha256": "32ea7b419a69692949851ce727e6e99164468773b90f8916e2519128ae5a8a0a"
+    },
+    "dist/src/worker/chain.js": {
+      "parentSha256": "f0609232f4b2b3d4fd084661649fbeafcb2d939f4b5aaaa0ff1dc9d43e9b779e",
+      "sha256": "40fbf3dc53d05f12d9110aaae83d6de0a7653672f84d057ec08fe45f8f742391"
+    }
+  },
+  "runtimeInventorySha256": "794142192a6b3cef44bdb511da7e3b3e97ba0011dd632a9ed172b2a1f16eeccd",
+  "schema": "pi-stats-backlog-build-parity-v1",
+  "sourceBase": "8e0f3d9a5f35751a9da4164196d201bd2aad4299",
+  "sourceCommit": "dd90c456d22748e7296bfdce9c02b14d19fd4983"
+}

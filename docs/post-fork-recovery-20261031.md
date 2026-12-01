@@ -216,7 +216,7 @@ read-only comparison. Total database bytes fell from 66,836,243 to 34,590,804
 shared the host/archive with the legacy replay and cannot isolate compression
 cost. Neither this early-history sample nor compression proves full-history
 capacity. Existing databases and production remain unchanged; see
-`docs/rocksdb-compression.md` and the attempt-5 evidence in the web checkout.
+`docs/document-compression.md` (formerly `docs/rocksdb-compression.md`) and the attempt-5 evidence in the web checkout.
 
 The policy generator's source/evidence binding, complete status checks and
 publication order were hardened with 16 passing offline regressions. A separate

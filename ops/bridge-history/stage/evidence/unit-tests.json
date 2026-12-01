@@ -1,0 +1,17 @@
+{
+  "commit": "8e0f3d9a5f35751a9da4164196d201bd2aad4299",
+  "command": "node_modules/.bin/vitest run --testTimeout=120000",
+  "fileParallelism": false,
+  "testFiles": {
+    "passed": 166,
+    "skipped": 4,
+    "count": 170
+  },
+  "tests": {
+    "passed": 4099,
+    "skipped": 99,
+    "count": 4198
+  },
+  "seconds": 578.62,
+  "testLogSha256": "6f312f5842ff7347d37f0d363cb21ce10f0831fb01c1efc8f42c0725bf7644a0"
+}

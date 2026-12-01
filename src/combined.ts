@@ -13,6 +13,34 @@ import { acquirePostgresWorkerLease, stopOnWorkerLeaseLoss } from './worker/leas
 
 const config = readConfig();
 assertExplicitProductionWorkerChainInputs();
+
+// Signals are handled from the start and for as long as the process runs: a signal during startup still closes
+// whatever storage is open (which synchronizes an interval-durability writer), and a second signal during the drain
+// waits for the same shutdown instead of killing the process half-way.
+let stopServices: (() => Promise<void>) | undefined;
+let openedRepository: { close(): Promise<void> | void } | undefined;
+let openedLease: { release(): Promise<void> | void } | null | undefined;
+const stopBeforeStart = idempotentShutdown(() =>
+  runShutdownSteps([() => openedRepository?.close(), () => openedLease?.release()]));
+let stopping: Promise<void> | undefined;
+const shutdown = (signal: NodeJS.Signals): void => {
+  console.info(`Received ${signal}, shutting down combined Polkaswap indexer`);
+  // Every later signal waits for the first shutdown, whichever kind it was.
+  if (stopping) return;
+  stopping = (stopServices ?? stopBeforeStart)();
+  stopping
+    .then(() => {
+      process.exit(typeof process.exitCode === 'number' ? process.exitCode : 0);
+    })
+    .catch((error: unknown) => {
+      console.error(error);
+      process.exit(1);
+    });
+};
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
 const archiveSoraWsEndpoint = readSoraArchiveWsEndpoint(process.env.NODE_ENV === 'production');
 await Promise.all([
   preflightSoraMainnetIdentity(config.soraWsEndpoint, {
@@ -28,7 +56,7 @@ console.info(
 
 const migratedBeforeLease = !config.skipPostgresMigration && shouldRunPostgresMigration(config);
 if (migratedBeforeLease) await migrate(config);
-const workerLease =
+const workerLease = openedLease =
   config.storageEngine === 'postgres'
     ? await acquirePostgresWorkerLease(config.databaseUrl, {
         connectionTimeoutMs: config.postgresConnectionTimeoutMs,
@@ -36,10 +64,11 @@ const workerLease =
         statementTimeoutMs: config.postgresStatementTimeoutMs,
       })
     : null;
-const repository = await Promise.resolve()
+const repository = openedRepository = await Promise.resolve()
   .then(() =>
     createRepository(config, {
       postgresWorkerFencingToken: workerLease?.fencingToken,
+      kasumiServiceWriter: true,
     })
   )
   .catch(async (error) => {
@@ -55,7 +84,14 @@ const server = await startServer(serverConfig, repository, indexer).catch(async 
   ]).catch(() => undefined);
   throw error;
 });
-const stopServices = idempotentShutdown(() => {
+if (stopping) {
+  // A signal arrived during startup: the pending shutdown closes storage and exits; this listener must not serve,
+  // and the worker must not start.
+  server.stopAccepting();
+  await server.stop().catch(() => undefined);
+  await stopping.catch(() => undefined);
+}
+stopServices = idempotentShutdown(() => {
   server.stopAccepting();
   return runShutdownSteps([
     () => indexer.stop(),
@@ -71,23 +107,8 @@ void leaseLossShutdown?.catch((error: unknown) => {
   process.exitCode = 1;
 });
 
-const shutdown = (signal: NodeJS.Signals): void => {
-  console.info(`Received ${signal}, shutting down combined Polkaswap indexer`);
 
-  stopServices()
-    .then(() => {
-      process.exit(typeof process.exitCode === 'number' ? process.exitCode : 0);
-    })
-    .catch((error: unknown) => {
-      console.error(error);
-      process.exit(1);
-    });
-};
-
-process.once('SIGINT', shutdown);
-process.once('SIGTERM', shutdown);
-
-await indexer.start().catch(async (error) => {
+if (!stopping) await indexer.start().catch(async (error) => {
   console.error(error);
   await stopServices().catch((shutdownError: unknown) => {
     console.error('Failed to shut down combined Polkaswap indexer', shutdownError);

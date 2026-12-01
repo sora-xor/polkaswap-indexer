@@ -1,0 +1,963 @@
+{
+ "afterCleanup": {
+  "clone": false,
+  "helpers": false,
+  "reference": false,
+  "transientUnits": "",
+  "units": {
+   "pi-stats-backlog-rehearsal-rollback.service": "not-found",
+   "pi-stats-backlog-rehearsal.service": "not-found"
+  },
+  "views": [
+   false,
+   false,
+   false
+  ]
+ },
+ "allAssertionsHold": true,
+ "assertions": {
+  "afterCleanupClean": true,
+  "bothDatabasesSealed": true,
+  "caughtUp": true,
+  "checkLeftNothing": true,
+  "checkReadsTheNodeFromTheLauncher": true,
+  "cleanupIdempotent": true,
+  "cleanupRemovedEverything": true,
+  "comparatorProbeHolds": true,
+  "comparatorSandboxed": true,
+  "comparatorUidObserved": true,
+  "copierProbeHolds": true,
+  "evidenceEntriesPassed": true,
+  "haltGraceful": true,
+  "keeperEnded": true,
+  "nothingElseChanged": true,
+  "oneSession": true,
+  "outputLockedDown": true,
+  "placeholdersRefused": true,
+  "privateWriterOnItsApiSocketOnly": true,
+  "publicComparison": true,
+  "receiptFoldersRestored": true,
+  "referenceCopiedAtOnce": true,
+  "referenceIsolated": true,
+  "refusals": true,
+  "resumed": true,
+  "rollbackBackfillLogged": true,
+  "rollbackCaughtUp": true,
+  "rollbackControllerPreflightsSelectedTheBridgeLayer": true,
+  "rollbackHaltCopiesAfresh": true,
+  "rollbackOfflinePassed": true,
+  "rollbackPreflightsExitedZero": true,
+  "rollbackRunsTheBridgeRelease": true,
+  "rollbackSeesTheInstalledDropInsOnTheSameClone": true,
+  "rollbackUnsealedTheClone": true,
+  "sessionOfflinePassed": true,
+  "startRecordsTheBackfillEvidence": true,
+  "startRecordsTheCopierAndItsDestination": true
+ },
+ "comparisons": {
+  "rollback": {
+   "comparator": {
+    "allowlisted": {
+     "byWindow": {
+      "rollback": 4,
+      "session": 4,
+      "startup": 1
+     }
+    },
+    "checkpoint": {
+     "chainIdentityEqual": true,
+     "hash": "0x0000000000000000000000000000000000000000000000000000000001b5ee16",
+     "height": 28700182,
+     "statsState": {
+      "private": {
+       "capabilities": {
+        "coreViewsReady": true,
+        "indexedBlock": 28700182,
+        "indexedBlockHash": "0x0000000000000000000000000000000000000000000000000000000001b5ee16",
+        "mode": "canonical-stats-history"
+       },
+       "problems": []
+      },
+      "reference": {
+       "capabilities": {
+        "coreViewsReady": true,
+        "indexedBlock": 28700182,
+        "indexedBlockHash": "0x0000000000000000000000000000000000000000000000000000000001b5ee16",
+        "mode": "canonical-stats-history"
+       },
+       "problems": []
+      }
+     },
+     "timestamp": 1795849965
+    },
+    "keysScanned": 364,
+    "sandbox": {
+     "groups": [
+      988,
+      64451
+     ],
+     "liveDatabase": "EACCES",
+     "readPrivate": "allowed",
+     "signalInit": "EPERM",
+     "sockets": {
+      "inet": "EAFNOSUPPORT",
+      "inet6": "EAFNOSUPPORT",
+      "netlink": "EAFNOSUPPORT",
+      "unix": "EAFNOSUPPORT"
+     },
+     "uid": 64451,
+     "visibleProcesses": 0,
+     "writePrivate": "EROFS",
+     "writeReference": "EROFS",
+     "writeSrv": "EROFS"
+    },
+    "unexplainedTotal": 0,
+    "windows": [
+     {
+      "closingBlock": 28700086,
+      "exact": true,
+      "firstBlock": 28700011,
+      "lastBlock": 28700086,
+      "name": "session"
+     },
+     {
+      "closingBlock": null,
+      "exact": false,
+      "firstBlock": 28700004,
+      "lastBlock": 28700007,
+      "name": "startup"
+     },
+     {
+      "closingBlock": null,
+      "exact": false,
+      "firstBlock": 28700113,
+      "lastBlock": 28700176,
+      "name": "rollback"
+     }
+    ]
+   },
+   "exit": 0,
+   "historyIdentical": true,
+   "passed": true,
+   "privateHeight": 28700182,
+   "problems": [],
+   "properties": {
+    "CPUQuota": "100%",
+    "CPUWeight": "20",
+    "DynamicUser": "yes",
+    "IOWeight": "20",
+    "IPAddressDeny": "any",
+    "InaccessiblePaths": "/srv/services/pi-stats-recovery-20261107/kasumi-20261109/data/live",
+    "LockPersonality": "yes",
+    "MemoryMax": "7516192768",
+    "MemorySwapMax": "0",
+    "NoNewPrivileges": "yes",
+    "OOMScoreAdjust": "1000",
+    "PrivateDevices": "yes",
+    "PrivateIPC": "yes",
+    "PrivateNetwork": "yes",
+    "PrivateTmp": "yes",
+    "ProcSubset": "pid",
+    "ProtectControlGroups": "yes",
+    "ProtectHome": "yes",
+    "ProtectKernelLogs": "yes",
+    "ProtectKernelModules": "yes",
+    "ProtectKernelTunables": "yes",
+    "ProtectProc": "invisible",
+    "ProtectSystem": "strict",
+    "ReadOnlyPaths": "/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/stages/9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b/canary/live /srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal/runs/20261128T070646Z/reference/live",
+    "ReadWritePaths": "/srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal/runs/20261128T070646Z/offline-rollback-1",
+    "RestrictAddressFamilies": "",
+    "RestrictNamespaces": "yes",
+    "RestrictSUIDSGID": "yes",
+    "RuntimeMaxSec": "14400",
+    "SupplementaryGroups": "pi-indexer",
+    "SystemCallArchitectures": "native",
+    "SystemCallErrorNumber": "EPERM",
+    "SystemCallFilter": "~@debug kill tkill tgkill pidfd_send_signal pidfd_getfd rt_sigqueueinfo rt_tgsigqueueinfo socketpair io_uring_setup io_uring_enter io_uring_register",
+    "TasksMax": "128",
+    "UMask": "0077",
+    "User": "pi-stats-backlog-compare"
+   },
+   "requiredIdentical": true,
+   "windows": [
+    [
+     "startup",
+     28700004,
+     28700007,
+     "--startup-start",
+     "--startup-end"
+    ],
+    [
+     "rollback",
+     28700113,
+     28700176,
+     "--rollback-start",
+     "--rollback-end"
+    ]
+   ]
+  },
+  "session": {
+   "comparator": {
+    "allowlisted": {
+     "byWindow": {
+      "session": 4,
+      "startup": 1
+     }
+    },
+    "checkpoint": {
+     "chainIdentityEqual": true,
+     "hash": "0x0000000000000000000000000000000000000000000000000000000001b5edd0",
+     "height": 28700112,
+     "statsState": {
+      "private": {
+       "capabilities": {
+        "coreViewsReady": true,
+        "indexedBlock": 28700112,
+        "indexedBlockHash": "0x0000000000000000000000000000000000000000000000000000000001b5edd0",
+        "mode": "canonical-stats-history"
+       },
+       "problems": []
+      },
+      "reference": {
+       "capabilities": {
+        "coreViewsReady": true,
+        "indexedBlock": 28700112,
+        "indexedBlockHash": "0x0000000000000000000000000000000000000000000000000000000001b5edd0",
+        "mode": "canonical-stats-history"
+       },
+       "problems": []
+      }
+     },
+     "timestamp": 1795849825
+    },
+    "keysScanned": 223,
+    "sandbox": {
+     "groups": [
+      988,
+      64451
+     ],
+     "liveDatabase": "EACCES",
+     "readPrivate": "allowed",
+     "signalInit": "EPERM",
+     "sockets": {
+      "inet": "EAFNOSUPPORT",
+      "inet6": "EAFNOSUPPORT",
+      "netlink": "EAFNOSUPPORT",
+      "unix": "EAFNOSUPPORT"
+     },
+     "uid": 64451,
+     "visibleProcesses": 0,
+     "writePrivate": "EROFS",
+     "writeReference": "EROFS",
+     "writeSrv": "EROFS"
+    },
+    "unexplainedTotal": 0,
+    "windows": [
+     {
+      "closingBlock": 28700086,
+      "exact": true,
+      "firstBlock": 28700011,
+      "lastBlock": 28700086,
+      "name": "session"
+     },
+     {
+      "closingBlock": null,
+      "exact": false,
+      "firstBlock": 28700004,
+      "lastBlock": 28700007,
+      "name": "startup"
+     }
+    ]
+   },
+   "exit": 0,
+   "historyIdentical": true,
+   "passed": true,
+   "privateHeight": 28700112,
+   "problems": [],
+   "properties": {
+    "CPUQuota": "100%",
+    "CPUWeight": "20",
+    "DynamicUser": "yes",
+    "IOWeight": "20",
+    "IPAddressDeny": "any",
+    "InaccessiblePaths": "/srv/services/pi-stats-recovery-20261107/kasumi-20261109/data/live",
+    "LockPersonality": "yes",
+    "MemoryMax": "7516192768",
+    "MemorySwapMax": "0",
+    "NoNewPrivileges": "yes",
+    "OOMScoreAdjust": "1000",
+    "PrivateDevices": "yes",
+    "PrivateIPC": "yes",
+    "PrivateNetwork": "yes",
+    "PrivateTmp": "yes",
+    "ProcSubset": "pid",
+    "ProtectControlGroups": "yes",
+    "ProtectHome": "yes",
+    "ProtectKernelLogs": "yes",
+    "ProtectKernelModules": "yes",
+    "ProtectKernelTunables": "yes",
+    "ProtectProc": "invisible",
+    "ProtectSystem": "strict",
+    "ReadOnlyPaths": "/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/stages/9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b/canary/live /srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal/runs/20261128T070646Z/reference/live",
+    "ReadWritePaths": "/srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal/runs/20261128T070646Z/offline-session-1",
+    "RestrictAddressFamilies": "",
+    "RestrictNamespaces": "yes",
+    "RestrictSUIDSGID": "yes",
+    "RuntimeMaxSec": "14400",
+    "SupplementaryGroups": "pi-indexer",
+    "SystemCallArchitectures": "native",
+    "SystemCallErrorNumber": "EPERM",
+    "SystemCallFilter": "~@debug kill tkill tgkill pidfd_send_signal pidfd_getfd rt_sigqueueinfo rt_tgsigqueueinfo socketpair io_uring_setup io_uring_enter io_uring_register",
+    "TasksMax": "128",
+    "UMask": "0077",
+    "User": "pi-stats-backlog-compare"
+   },
+   "requiredIdentical": true,
+   "windows": [
+    [
+     "startup",
+     28700004,
+     28700007,
+     "--startup-start",
+     "--startup-end"
+    ]
+   ]
+  }
+ },
+ "environment": {
+  "diskFree": 17106149376,
+  "hostname": "lima-pi-backlog-rehearsal",
+  "kernel": "6.8.0-142-generic",
+  "os": "Ubuntu 24.04.5 LTS",
+  "python": "3.12.3",
+  "systemd": "systemd 255 (255.4-1ubuntu8.18)"
+ },
+ "halts": {
+  "rollback": {
+   "failures": [],
+   "graceful": true,
+   "liveCheckpoint": 7,
+   "liveIndexed": 28700182,
+   "liveInvocation": "044174bd9281459a906c10ef07d4c999",
+   "privateIndexed": 28700182,
+   "stop": {
+    "deactivatedSuccessfully": true,
+    "failureMessages": [],
+    "invocation": "af32bd7c831842e48f506f228a2c1ce1",
+    "kept": true,
+    "properties": {
+     "ExecMainCode": "1",
+     "ExecMainStatus": "0",
+     "InvocationID": "af32bd7c831842e48f506f228a2c1ce1",
+     "Result": "success"
+    },
+    "shutdownLine": true,
+    "time": 1795849967.4954882
+   }
+  },
+  "session": {
+   "failures": [],
+   "graceful": true,
+   "liveCheckpoint": 7,
+   "liveIndexed": 28700111,
+   "liveInvocation": "044174bd9281459a906c10ef07d4c999",
+   "privateIndexed": 28700111,
+   "sessions": [
+    {
+     "backlog": 76,
+     "bounded": false,
+     "first": 28700011,
+     "last": 28700086,
+     "threshold": 64
+    }
+   ],
+   "stop": {
+    "deactivatedSuccessfully": true,
+    "failureMessages": [],
+    "invocation": "b56359c9d71149418a3e870d057af70e",
+    "kept": true,
+    "properties": {
+     "ExecMainCode": "1",
+     "ExecMainStatus": "0",
+     "InvocationID": "b56359c9d71149418a3e870d057af70e",
+     "Result": "success"
+    },
+    "shutdownLine": true,
+    "time": 1795849826.3937
+   }
+  }
+ },
+ "journalBytes": 45050,
+ "liveEvidenceEnv": {
+  "ETH_BRIDGE_HISTORY_REPAIR_FILE": "/srv/services/pi-stats-recovery-20261107/bridge-history-20261120/inputs/d23a3edcfe37b2190f8b25ada26e52fcbea91fdc5108064140401080c3a56a0a/bridge-history.json",
+  "ETH_BRIDGE_HISTORY_REPAIR_SHA256": "d23a3edcfe37b2190f8b25ada26e52fcbea91fdc5108064140401080c3a56a0a",
+  "PUBLIC_BURN_HISTORY_PATH": "/srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/inputs/e289ce86b8cfb90906867faaef18769e659acc983244f1aa9eda15a6c65317ac/manifest.json",
+  "PUBLIC_BURN_HISTORY_SHA256": "e289ce86b8cfb90906867faaef18769e659acc983244f1aa9eda15a6c65317ac",
+  "PUBLIC_TONSWAP_CAMPAIGN_PATH": "/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/stages/9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b/served-prefix.json",
+  "PUBLIC_TONSWAP_CAMPAIGN_SHA256": "9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+  "STATS_ACCOUNT_CREATION_FILE": "/srv/services/pi-stats-recovery-20261107/account-creations-20261111/inputs/4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c/manifest.json",
+  "STATS_ACCOUNT_CREATION_SHA256": "4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c",
+  "STATS_ARCHIVED_COUNTER_FILE": "/srv/services/pi-stats-recovery-20261107/verified-network-day-extension-20261110/inputs/c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22/counters.json",
+  "STATS_ARCHIVED_COUNTER_SHA256": "c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22",
+  "STATS_EARLIER_ACCOUNT_FILE": "/srv/services/pi-stats-recovery-20261107/archived-network-counter-days-20261110/inputs/ad1318fe0a3c0a2e8cfd9eb96c63f6ef1ad5429e8b33050c59fbc8053b83e3b1/manifest.json",
+  "STATS_EARLIER_ACCOUNT_SHA256": "ad1318fe0a3c0a2e8cfd9eb96c63f6ef1ad5429e8b33050c59fbc8053b83e3b1",
+  "STATS_INCOMING_BRIDGE_FILE": "/srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/inputs/b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3/manifest.json",
+  "STATS_INCOMING_BRIDGE_SHA256": "b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3"
+ },
+ "notShown": "The real comparator, the real read-only Kasumi addon and Node: the VM has no Node runtime (installing one needs a download that was not authorised), so the comparator ran as the stand-in. The writer on real blocks and the real Kasumi store and its checkpoints (the stand-in never checkpoints, so the alignment window is not exercised). The host-only base unit and drop-ins (the replica holds stand-ins, so a host-only production preflight that the controller does not rewrite is not reproduced here), nginx, PrivatePIDs (systemd 257 on Pi, 255 here), and Pi resource contention. The copy floor ran with a 4 GiB minimum (VM disk) instead of 16 GiB. The stand-in comparator echoes the evidence entries it is given but does not read the evidence files.",
+ "productionOrRemoteHostContacted": false,
+ "receipts": [
+  "check.json",
+  "comparator-rollback-1.json",
+  "comparator-session-1.json",
+  "compare.json",
+  "halt-rollback.json",
+  "halt.json",
+  "observations.jsonl",
+  "offline-compare-rollback-1.json",
+  "offline-compare-rollback.json",
+  "offline-compare-session-1.json",
+  "offline-compare.json",
+  "offline-rollback-1/receipt.json",
+  "offline-session-1/receipt.json",
+  "pause.json",
+  "reference-rollback.json",
+  "reference.json",
+  "reference/live/.kasumi-928d76efeca14250869ae22c31854c11-run-3-1",
+  "reference/live/.kasumi-928d76efeca14250869ae22c31854c11-run-5-0",
+  "reference/live/.kasumi-928d76efeca14250869ae22c31854c11-wal-7-0",
+  "reference/live/MANIFEST",
+  "resume.json",
+  "rollback.json",
+  "start.json",
+  "tools/compare.mjs",
+  "tools/database-copy.py",
+  "tools/kasumi-live-readonly.node",
+  "tools/lib/allowlist.mjs",
+  "tools/lib/canonical.mjs",
+  "tools/lib/engine.mjs",
+  "tools/lib/evidence.mjs",
+  "tools/lib/kasumi.mjs",
+  "tools/lib/release.mjs"
+ ],
+ "referenceLayout": {
+  "live": [
+   "0o750",
+   0
+  ],
+  "parent": [
+   "0o755",
+   0
+  ],
+  "receiptFolders": [
+   [
+    "/srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal",
+    "0o710",
+    0,
+    988
+   ],
+   [
+    "/srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal/runs",
+    "0o710",
+    0,
+    988
+   ],
+   [
+    "/srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal/runs/20261128T070646Z",
+    "0o710",
+    0,
+    988
+   ]
+  ],
+  "sharedInodes": []
+ },
+ "references": {
+  "rollback": {
+   "liveInvocation": "044174bd9281459a906c10ef07d4c999",
+   "liveInvocationAfter": "044174bd9281459a906c10ef07d4c999",
+   "report": {
+    "allocatedBaseBytes": 832,
+    "copiedRuns": 2,
+    "databaseId": "928d76efeca14250869ae22c31854c11",
+    "files": {
+     ".kasumi-928d76efeca14250869ae22c31854c11-run-3-1": [
+      "451e06e338dc0f09720e3b200985981f7a220518536747e3939216b6d65fc74a",
+      832
+     ],
+     ".kasumi-928d76efeca14250869ae22c31854c11-run-5-0": [
+      "d1b766a3180f0a564ca5f58ef32f86a53a67a4129dd7148c4f7e5249d8e7b760",
+      832
+     ],
+     ".kasumi-928d76efeca14250869ae22c31854c11-wal-7-0": [
+      "e5f2922010b779ac3f049dad3cccc54f6679235a023470292f87ff1f23ff9853",
+      27884
+     ],
+     "MANIFEST": [
+      "fca58e496096773c7b354d209c94dce081db6996efac73f03059f34d2438891d",
+      176
+     ]
+    },
+    "manifestSequence": 7,
+    "walBytes": 27884
+   },
+   "secondsAfterIdle": 1.7111964225769043,
+   "verified": {
+    "bytes": 29724,
+    "files": 4,
+    "manifestSequence": 7,
+    "manifestSha256": "fca58e496096773c7b354d209c94dce081db6996efac73f03059f34d2438891d"
+   }
+  },
+  "session": {
+   "liveInvocation": "044174bd9281459a906c10ef07d4c999",
+   "liveInvocationAfter": "044174bd9281459a906c10ef07d4c999",
+   "report": {
+    "allocatedBaseBytes": 832,
+    "copiedRuns": 2,
+    "databaseId": "928d76efeca14250869ae22c31854c11",
+    "files": {
+     ".kasumi-928d76efeca14250869ae22c31854c11-run-3-1": [
+      "451e06e338dc0f09720e3b200985981f7a220518536747e3939216b6d65fc74a",
+      832
+     ],
+     ".kasumi-928d76efeca14250869ae22c31854c11-run-5-0": [
+      "d1b766a3180f0a564ca5f58ef32f86a53a67a4129dd7148c4f7e5249d8e7b760",
+      832
+     ],
+     ".kasumi-928d76efeca14250869ae22c31854c11-wal-7-0": [
+      "557ecf91a7696962a9730616a58ec3771c2e461dbb0ea97110e242153e484e8e",
+      17094
+     ],
+     "MANIFEST": [
+      "fca58e496096773c7b354d209c94dce081db6996efac73f03059f34d2438891d",
+      176
+     ]
+    },
+    "manifestSequence": 7,
+    "walBytes": 17094
+   },
+   "secondsAfterIdle": 3.113084554672241,
+   "verified": {
+    "bytes": 18934,
+    "files": 4,
+    "manifestSequence": 7,
+    "manifestSha256": "fca58e496096773c7b354d209c94dce081db6996efac73f03059f34d2438891d"
+   }
+  }
+ },
+ "rollbackControllerPreflightSelections": [
+  "zz-115-bridge-history.conf",
+  "zz-115-bridge-history.conf",
+  "zz-115-bridge-history.conf",
+  "zz-115-bridge-history.conf"
+ ],
+ "rollbackUnit": {
+  "analyzeVerify": 0,
+  "cwd": "/srv/services/pi-stats-recovery-20261107/bridge-history-20261120/release",
+  "databaseIsTheSessionClone": true,
+  "dropInsSeenByUnit": [
+   "90-calendar.conf",
+   "95-kasumi.conf",
+   "96-public-burn.conf",
+   "97-data-integrity.conf",
+   "98-history-staking.conf",
+   "99-activity-coverage.conf",
+   "zz-100-wire-suffix.conf",
+   "zz-101-closed-vaults.conf",
+   "zz-102-current-quotes.conf",
+   "zz-103-backed-books.conf",
+   "zz-104-historical-tonswap.conf",
+   "zz-105-tonswap-campaign-data.conf",
+   "zz-106-verified-incoming.conf",
+   "zz-107-extended-incoming.conf",
+   "zz-108-earlier-accounts.conf",
+   "zz-108a-current-participation.conf",
+   "zz-109-complete-evidence-scopes.conf",
+   "zz-110-archived-network-days.conf",
+   "zz-111-verified-network-day-extension.conf",
+   "zz-112-account-creations.conf",
+   "zz-113-runtime-141.conf",
+   "zz-114-runtime-142.conf",
+   "zz-115-bridge-history.conf"
+  ],
+  "environHasThreshold": false,
+  "execStartPre": [
+   {
+    "argv": "/usr/bin/env --chdir=/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release /usr/bin/sha256sum --strict --status -c ARTIFACTS.sha256",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py preflight 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b 92a44b810be9286f8c6fa8c37f991f8afef18669a4ea9ad4c2bd721b9990d751 private",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py incoming-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b eb03f44004657e06a154564e8fbc2adacb929d551d32cc42578788c8a97f93d4",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py incoming-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b 1b037eb5e8b9cf219c03fac8e2585068d3b96a228de57e2e509b09ec05327f77",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py incoming-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b 89a8f123582371f1c233b80f172ff79dd39b8e878373f244af9b6ac55e8585a7",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/current-signer-evidence-20261110/ops/preflight.py 6460428d318d7cdf8c97ae2859f8091826426364ded72068414a57adcd80c139 campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/ops/preflight.py b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3 campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/archived-network-counter-days-20261110/ops/preflight.py aa62309e14525d3f4196aa2e916daef2b2bdc3704160028dd989ffd101162fdd campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/verified-network-day-extension-20261110/ops/preflight.py c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22 campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/account-creations-20261111/ops/preflight.py 4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/runtime-141-20261115/ops/preflight.py 11d2c6ef68cf3332d65da969eaa26f24b874bd897b26e4054fc672eaf25e63d7 campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/runtime-142-20261120/ops/witness.sha256",
+    "code": "exited",
+    "status": "0"
+   },
+   {
+    "argv": "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/bridge-history-20261120/ops/bridge.sha256",
+    "code": "exited",
+    "status": "0"
+   }
+  ],
+  "startupBound": {
+   "backfill": {
+    "batch": 25,
+    "firstLogged": 28700125,
+    "interval": 25,
+    "journalStart": true,
+    "lines": 3,
+    "targets": [
+     28700176
+    ]
+   },
+   "from": "the writer's readiness and progress lines",
+   "readyAt": 1795849960.147756,
+   "readyIndexed": 28700177
+  }
+ },
+ "sandboxProbes": {
+  "comparator": {
+   "database": 13,
+   "databaseWritable": false,
+   "groups": [
+    988,
+    64451
+   ],
+   "ioUring": 1,
+   "liveVisible": false,
+   "readOnly": {
+    "clone": true,
+    "database": true,
+    "srv": true
+   },
+   "signal": 1,
+   "socketpair": 1,
+   "sockets": {
+    "inet": 97,
+    "inet6": 97,
+    "netlink": 97,
+    "unix": 97
+   },
+   "srvWritable": false,
+   "uid": 64451
+  },
+  "copier": {
+   "database": "listed",
+   "databaseWritable": false,
+   "groups": [
+    988
+   ],
+   "ioUring": 1,
+   "liveVisible": true,
+   "readOnly": {
+    "clone": true,
+    "database": true,
+    "srv": true
+   },
+   "signal": 1,
+   "socketpair": 1,
+   "sockets": {
+    "inet": 97,
+    "inet6": 97,
+    "netlink": 97,
+    "unix": 97
+   },
+   "srvWritable": false,
+   "uid": 999
+  }
+ },
+ "schema": "pi-stats-backlog-offline-rehearsal-vm-evidence-v2",
+ "seals": {
+  "/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/stages/9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b/canary/live": [
+   "0o750",
+   0,
+   988,
+   2
+  ],
+  "/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/stages/9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b/canary/live/.kasumi-928d76efeca14250869ae22c31854c11-run-3-1": [
+   "0o640",
+   0,
+   988,
+   1
+  ],
+  "/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/stages/9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b/canary/live/.kasumi-928d76efeca14250869ae22c31854c11-run-5-0": [
+   "0o640",
+   0,
+   988,
+   1
+  ],
+  "/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/stages/9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b/canary/live/.kasumi-928d76efeca14250869ae22c31854c11-wal-7-0": [
+   "0o640",
+   0,
+   988,
+   1
+  ],
+  "/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/stages/9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b/canary/live/MANIFEST": [
+   "0o640",
+   0,
+   988,
+   1
+  ],
+  "/srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal/runs/20261128T070646Z/reference/live": [
+   "0o750",
+   0,
+   988,
+   2
+  ],
+  "/srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal/runs/20261128T070646Z/reference/live/.kasumi-928d76efeca14250869ae22c31854c11-run-3-1": [
+   "0o640",
+   0,
+   988,
+   1
+  ],
+  "/srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal/runs/20261128T070646Z/reference/live/.kasumi-928d76efeca14250869ae22c31854c11-run-5-0": [
+   "0o640",
+   0,
+   988,
+   1
+  ],
+  "/srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal/runs/20261128T070646Z/reference/live/.kasumi-928d76efeca14250869ae22c31854c11-wal-7-0": [
+   "0o640",
+   0,
+   988,
+   1
+  ],
+  "/srv/services/pi-stats-recovery-20261107/stats-backlog-rehearsal/runs/20261128T070646Z/reference/live/MANIFEST": [
+   "0o640",
+   0,
+   988,
+   1
+  ]
+ },
+ "setup": {
+  "chain": {
+   "h0": 28700000,
+   "rate": 0.5,
+   "t0": 1795849601.3248756
+  },
+  "replicaState": {
+   "backlogStage": true,
+   "campaignStage": true,
+   "canary": false,
+   "installedInventory": "6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f",
+   "journal": false,
+   "liveDropIns": [
+    "90-calendar.conf",
+    "95-kasumi.conf",
+    "96-public-burn.conf",
+    "97-data-integrity.conf",
+    "98-history-staking.conf",
+    "99-activity-coverage.conf",
+    "zz-100-wire-suffix.conf",
+    "zz-101-closed-vaults.conf",
+    "zz-102-current-quotes.conf",
+    "zz-103-backed-books.conf",
+    "zz-104-historical-tonswap.conf",
+    "zz-105-tonswap-campaign-data.conf",
+    "zz-106-verified-incoming.conf",
+    "zz-107-extended-incoming.conf",
+    "zz-108-earlier-accounts.conf",
+    "zz-108a-current-participation.conf",
+    "zz-109-complete-evidence-scopes.conf",
+    "zz-110-archived-network-days.conf",
+    "zz-111-verified-network-day-extension.conf",
+    "zz-112-account-creations.conf",
+    "zz-113-runtime-141.conf",
+    "zz-114-runtime-142.conf",
+    "zz-115-bridge-history.conf"
+   ],
+   "pending": false,
+   "rehearsalUnits": [],
+   "retained": [
+    "retained-controller-865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+   ]
+  },
+  "shim": "edae9218800d82eb40d04ee1a6bbf697444eeca52f69addd9f131994014d77be",
+  "standInNode": "11542319512d6032e0209c994ba9dfa9548dec3fbf95596239a4ca34d4ef8f47",
+  "timer": "inactive"
+ },
+ "standIns": "The writer is standin_node.py at the node path, writing one record per block to the WAL its MANIFEST names; it serves its API and /metrics on one socket, logs the writer's startup progress lines and its SIGTERM handler line. Its comparator mode takes the real comparator's arguments and writes its complete success schema from those records. The replica, its host-only stand-ins and the controller shim are the 26 November ones (vm_shim.py also treats the tool's inspection and persistent views as views). The comparator files and the read-only addon in the VM bundle are stand-in files, pinned and copied like the real ones but never loaded.",
+ "startupBound": {
+  "backfill": {
+   "batch": 25,
+   "firstLogged": null,
+   "interval": 25,
+   "journalStart": true,
+   "lines": 0,
+   "targets": []
+  },
+  "from": "the writer's readiness and progress lines",
+  "readyAt": 1795849617.0574222,
+  "readyIndexed": 28700007
+ },
+ "steps": {
+  "caughtUp": {
+   "error": null,
+   "exit": 0
+  },
+  "check": {
+   "error": null,
+   "exit": 0
+  },
+  "cleanup": {
+   "error": null,
+   "exit": 0
+  },
+  "cleanupAgain": {
+   "error": null,
+   "exit": 0
+  },
+  "compare": {
+   "error": null,
+   "exit": 0
+  },
+  "halt": {
+   "error": null,
+   "exit": 0
+  },
+  "offlineCompare": {
+   "error": null,
+   "exit": 0
+  },
+  "pause": {
+   "error": null,
+   "exit": 0
+  },
+  "placeholderRefused": {
+   "error": "ValueError: placeholder pins remain for compare.mjs, kasumi-live-readonly.node, lib/allowlist.mjs, lib/canonical.mjs, lib/engine.mjs, lib/evidence.mjs, lib/kasumi.mjs, lib/release.mjs; fill them from the final builds first",
+   "exit": 1
+  },
+  "referenceRefusedOnceCopied": {
+   "error": "ValueError: this round's reference is already copied; run offline-compare",
+   "exit": 1
+  },
+  "resume": {
+   "error": null,
+   "exit": 0
+  },
+  "rollback": {
+   "error": null,
+   "exit": 0
+  },
+  "rollbackCaughtUp": {
+   "error": null,
+   "exit": 0
+  },
+  "rollbackHalt": {
+   "error": null,
+   "exit": 0
+  },
+  "rollbackOfflineCompare": {
+   "error": null,
+   "exit": 0
+  },
+  "rollbackRefusedBeforeHalt": {
+   "error": "ValueError: rehearsal is resumed, expected one of ['halted']",
+   "exit": 1
+  },
+  "rollbackRefusedBeforeOfflineCompare": {
+   "error": "ValueError: the session round has not passed its offline comparison; do not roll back",
+   "exit": 1
+  },
+  "session": {
+   "error": null,
+   "exit": 0
+  },
+  "start": {
+   "error": null,
+   "exit": 0
+  }
+ },
+ "toolDigests": {
+  "committed": "541a9ac6a82a675842060d5ad5135d24d7d805876e13dc5dedc934d3476f3334",
+  "vm": "4a22abd7cb313eba4261f93452f1c59bd61e916fd302386d1e1b51c273da15e9"
+ },
+ "unchanged": {
+  "backlogStage": true,
+  "bridgeStage": true,
+  "campaignStage": true,
+  "controller": true,
+  "liveActive": true,
+  "liveDropIns": true,
+  "livePid": true,
+  "units": true
+ },
+ "vmToolDiff": [
+  "--- committed",
+  "+++ vm",
+  "@@ -122 +122 @@",
+  "-MIN_FREE = 16 << 30",
+  "+MIN_FREE = 4 << 30  # VM disk substitution",
+  "@@ -168,8 +168,8 @@",
+  "-    COMPARATOR: 'PLACEHOLDER: sha256 of ops/stats-backlog/offline-compare/compare.mjs',",
+  "-    'lib/allowlist.mjs': 'PLACEHOLDER: sha256 of ops/stats-backlog/offline-compare/lib/allowlist.mjs',",
+  "-    'lib/canonical.mjs': 'PLACEHOLDER: sha256 of ops/stats-backlog/offline-compare/lib/canonical.mjs',",
+  "-    'lib/engine.mjs': 'PLACEHOLDER: sha256 of ops/stats-backlog/offline-compare/lib/engine.mjs',",
+  "-    'lib/evidence.mjs': 'PLACEHOLDER: sha256 of ops/stats-backlog/offline-compare/lib/evidence.mjs',",
+  "-    'lib/kasumi.mjs': 'PLACEHOLDER: sha256 of ops/stats-backlog/offline-compare/lib/kasumi.mjs',",
+  "-    'lib/release.mjs': 'PLACEHOLDER: sha256 of ops/stats-backlog/offline-compare/lib/release.mjs',",
+  "-    ADDON: 'PLACEHOLDER: sha256 of ops/stats-backlog/offline-compare/kasumi-live-readonly.node (linux-x64 build)',",
+  "+    \"compare.mjs\": \"f270dfa0b8825f00850f9a5956650d6bbe9727dfd7ef54bf05f8731c9f15e754\",",
+  "+    \"kasumi-live-readonly.node\": \"57050cfc9839523f1072d838a78caa1849b9bcc397d5334cb3d68f4fa00f4756\",",
+  "+    \"lib/allowlist.mjs\": \"961f93aa715dbfa207f97630016adc576071ecd2c650379fe9c3250394fbe510\",",
+  "+    \"lib/canonical.mjs\": \"881d2a3ce155077fb38ede31d306ea01b3a4372804fb69af15578cbde4c441bc\",",
+  "+    \"lib/engine.mjs\": \"2fb8696243617294affbdf01c19dfe3238de4444d63a61a3547103e9137af3d5\",",
+  "+    \"lib/evidence.mjs\": \"4c82ad560c8af7b95ed753db5c26ca1ad7cbdf6e1c38a6c374fbb646c91e7a81\",",
+  "+    \"lib/kasumi.mjs\": \"6e3b99225c4443d89c367746e635246a8bb61d43b869c55154b61c895368dae2\",",
+  "+    \"lib/release.mjs\": \"8e8f6986db2a743aeb598ef2959aff98be2a3a142f57875ce1b69fef1c325697\"",
+  "@@ -3461,0 +3462,2 @@",
+  "+        if name in ['dist/tests/chain-market-staking-boundaries.spec.js', 'dist/tests/chain-projection-boundaries.spec.js', 'dist/tests/chain-projection-refresh.spec.js', 'dist/tests/config.spec.js', 'dist/tests/deployment.spec.js', 'dist/tests/network-calendar-flow.spec.js', 'dist/tests/stats-graphql-errors.spec.js', 'dist/tests/stats-recovery.spec.js']:  # VM stand-in rule",
+  "+            continue"
+ ],
+ "what": "The extended private-rehearsal tool run end to end in the disposable lima VM replica pi-backlog-rehearsal: check, start (the pinned copier into a recorded destination), catch-up, pause, resume, one backlog session, compare, halt with its sandbox probes and reference copy, offline comparison, rollback to the bridge-history layer, catch-up, halt, offline comparison again and cleanup."
+}

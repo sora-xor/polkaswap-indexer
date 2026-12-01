@@ -1,0 +1,51 @@
+Adversarial review, one round (round 9). Repository: this directory is a disposable detached worktree of branch
+claude/stats-backlog-writer-fix-20261125 at commit f3cee5d; you may modify it, build scratch databases and run the tests
+or the tool to reproduce findings (write scratch data under <scratch>/review9-tmp). Do not commit, push or touch any other
+directory. Tests: export PATH=/opt/homebrew/opt/node@24/bin:$PATH; release root (clean dd90c45 build, read-only)
+<scratch>/release-dd90c45; fake binding: OFFLINE_COMPARE_TMP=<scratch>/review9-tmp OFFLINE_COMPARE_TEST_TIMEOUT_MS=1800000
+ops/stats-backlog/offline-compare/run-tests.sh <release> --testTimeout 600000 --hookTimeout 5400000 [-t name | spec];
+the real read-only addon (163b75b2 darwin-arm64, sha256 f3c43332...63e00) is
+/Users/<user>/dev/kasumi/output/indexer-readonly-reconcile-20261127/compat-e450e47e-163b75b2/addons/163b75b2-darwin-arm64.node
+(OFFLINE_COMPARE_ADDON=...). The host is shared, loaded and short of disk: keep reproductions small and delete them.
+
+What it is. ops/stats-backlog/offline-compare/ (compare.mjs, lib/*.mjs, tests in test/) compares two stopped Kasumi
+databases key by key: a private Stats writer that ran a real backlog session over [s, e] on a clone of the live
+database, and a post-session reference copy of the live database. It must prove COMPLETE history equality at the
+private checkpoint P, allowing only differences the writer source (src/ at writer commit dd90c45: src/worker/chain.ts,
+src/worker/hourly-history.ts, src/worker/denomination.ts, src/repository/rocksdb.ts, src/stats-recovery.ts) explains.
+Its verdict is an activation gate for production (the owner decided activation needs complete offline history equality;
+a false pass is the worst outcome, a genuine pair rejected is the second worst). README.md in that directory is the
+contract: How it works, Known limits, the allowlist table, the receipt.
+
+The eighth review (ops/stats-backlog/offline-compare/reviews/codex-8-374c99f.md) found 10 blockers, 5 important, 2 minor.
+Commits a76726c and d1ad53d answered part of it. Since 33a702e, two lines of work answered the rest and were merged at
+e513fb4:
+  - 3726734..b82aeaa: nested rolling flows and mint (blocker 3), history after the windows decoded, bound to its BLOCK
+    row and checked for its index entries (blocker 4), the 30-day rolling horizon at every catch-up start, the fixture's
+    horizon and calendar seals, seals owed by a refresh with its calendar cache (blocker 5, important 2), re-encoding
+    tied to a write and absolute counts (blockers 7, 8), obligations per restart history (important 1), the surviving
+    count (minor 1); new test/provenance.spec.ts and opt-in test/horizon.spec.ts;
+  - 5e1f7e9..389c7cb: matched book extremes (blocker 1), the unavailable-denomination exception (blocker 2), prices and
+    liquidity at P recomputed from registrations and reserves (blocker 6), the hourly catalogue and close evidence
+    (blocker 10), and important 3 (a restart that resampled P modelled; a displaced refresh and an entity that left
+    storage stop undecided with exit 2, error.code inconclusive-refresh-displaced / inconclusive-entity-lifecycle);
+  - e513fb4 resolved their conflicts (independentSample per history beside independentWrite; the lifecycle stop applied
+    only when no surviving history excuses a missing pool or book; helpers' network rows; README);
+  - f3cee5d records peak memory in the receipt (timing.memory, process.maxRssBytes).
+
+Review:
+1. For each finding of review 8, does the code at f3cee5d really close it? Re-run its reproductions where you can.
+2. New false passes the changes introduced, especially at the merge points (e513fb4) and in the new rules (per-history
+   obligations, cache-proof seals, suffix-document inspection, sourced prices, close replay, book containment, the
+   undecided exits). Build concrete counterexamples against the writer source.
+3. Genuine writer behaviour the new rules would reject (false rejections), traced to the writer source.
+4. Memory and event-loop behaviour at production size (tens of millions of keys, ~28 million blocks of history, a
+   30-day dense BLOCK horizon of ~432,000 rows, long order histories, sessions of hundreds of thousands of blocks) under
+   the unit's 7 GiB MemoryMax, the 3 GiB heap cap and the 1.5 GiB retained-state budget: what is unbounded, what is
+   charged wrongly, which synchronous loops can stall.
+5. Whether README.md (How it works, Known limits, the open-findings list, the receipt) states exactly what the code does.
+
+Give each finding a severity (BLOCKER: a false pass or an unrecoverable gate failure; IMPORTANT: a genuine pair rejected,
+a production-size failure, or a contract that misstates the code; MINOR), file:line, a concrete reproduction and a fix.
+Say explicitly when an area has none. Start with a one-paragraph verdict; finish with a numbered list of the BLOCKER and
+IMPORTANT findings only.

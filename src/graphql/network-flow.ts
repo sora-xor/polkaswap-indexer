@@ -34,12 +34,13 @@ function calendarFlows(data: Record<string, unknown>, bucketStart: number, bucke
 }
 
 /** Includes fragment and alias selections without making stock-only chart queries read history. */
-export function requestsNetworkFlows(info?: GraphQLResolveInfo): boolean {
+export function requestsNetworkFlows(info?: GraphQLResolveInfo, field?: FlowField | 'accountCreations'): boolean {
   if (!info?.fieldNodes) return true;
   const seen = new Set<string>();
   const walk = (selections: readonly SelectionNode[]): boolean => selections.some((selection) => {
-    if (selection.kind === 'Field') return NETWORK_FLOW_FIELDS.includes(selection.name.value as FlowField) ||
-      selection.name.value.startsWith('flow') || walk(selection.selectionSet?.selections ?? []);
+    if (selection.kind === 'Field') return (field ? selection.name.value === field :
+      NETWORK_FLOW_FIELDS.includes(selection.name.value as FlowField) || selection.name.value === 'accountCreations' || selection.name.value.startsWith('flow')) ||
+      walk(selection.selectionSet?.selections ?? []);
     if (selection.kind === 'InlineFragment') return walk(selection.selectionSet.selections);
     if (seen.has(selection.name.value)) return false;
     seen.add(selection.name.value);

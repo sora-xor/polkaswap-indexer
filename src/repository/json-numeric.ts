@@ -56,7 +56,7 @@ const decimalIsInteger = ({ digits, exponent }: CanonicalDecimal): boolean => di
 
 /**
  * Enforces the one numeric domain shared by JavaScript, PostgreSQL JSONB, and
- * RocksDB. Integer-valued JSON numbers must be safe JS integers. Fractional
+ * Kasumi. Integer-valued JSON numbers must be safe JS integers. Fractional
  * values must equal the shortest decimal emitted by JSON.stringify(Number), so
  * arbitrary-precision JSONB values can never be silently rounded on export.
  */

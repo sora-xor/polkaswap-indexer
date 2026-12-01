@@ -16,10 +16,13 @@ coverage/
 
 # Runtime databases, migration artifacts, backups, and generated output
 /data/
+/kasumi/
 /rocksdb/
 /backups/
 /checkpoints/
 /output/
+*.kasumi
+*.kasumi/
 *.rocksdb
 *.rocksdb/
 **/*-backups/

@@ -1,0 +1,1087 @@
+{
+ "afterExplicitTimeouts": {
+  "change": "tests/chain-stats-backlog-layer.spec.ts: HEAVY_CASE_TIMEOUT_MS = 120_000 on the four cases that timed out (bridge history equality, catch-up readiness, serial-drain contrast, content-rich startup-backfill equivalence)",
+  "checkout": "clean d39435c plus the change, Node v24.22.3, locked dependencies; tsc -p tsconfig.json --noEmit clean",
+  "command": "vitest run tests/chain-stats-backlog.spec.ts tests/chain-stats-backlog-layer.spec.ts tests/config.spec.ts (shipped config)",
+  "notChanged": "chain-stats-backlog.spec.ts keeps the default; its heaviest case (startup-backfill equivalence) passed every shipped run at 2.6-3.6 s and costs 0.2-0.3 s of CPU",
+  "runs": [
+   {
+    "failed": 0,
+    "load1": [
+     244.65,
+     268.99
+    ],
+    "over2500ms": [
+     {
+      "ms": 3685,
+      "status": "passed",
+      "title": "keeps every bridge history row identical across a backlog session, the serial drain and th"
+     },
+     {
+      "ms": 12357,
+      "status": "passed",
+      "title": "keeps core reads unavailable, never stale, through a session while history, Burn and healt"
+     },
+     {
+      "ms": 4872,
+      "status": "passed",
+      "title": "matches the serial drain, which also withdraws the core at each commit until that block is"
+     },
+     {
+      "ms": 4614,
+      "status": "passed",
+      "title": "writes exactly the rows of a startup backfill for content-rich blocks across buckets and e"
+     }
+    ],
+    "passed": 194,
+    "run": "t1",
+    "total": 194
+   },
+   {
+    "failed": 0,
+    "load1": [
+     268.99,
+     277.22
+    ],
+    "over2500ms": [
+     {
+      "ms": 9778,
+      "status": "passed",
+      "title": "keeps core reads unavailable, never stale, through a session while history, Burn and healt"
+     },
+     {
+      "ms": 3439,
+      "status": "passed",
+      "title": "matches the serial drain, which also withdraws the core at each commit until that block is"
+     },
+     {
+      "ms": 4329,
+      "status": "passed",
+      "title": "writes exactly the rows of a startup backfill for content-rich blocks across buckets and e"
+     }
+    ],
+    "passed": 194,
+    "run": "t2",
+    "total": 194
+   }
+  ]
+ },
+ "backlogSpecs": {
+  "files": [
+   "tests/chain-stats-backlog.spec.ts",
+   "tests/chain-stats-backlog-layer.spec.ts",
+   "tests/config.spec.ts"
+  ],
+  "heaviestCasesCpu": {
+   "chain-stats-backlog-layer.spec.ts :: keeps core reads unavailable, never stale, through a session while history, Burn": [
+    {
+     "mainThreadCpuMs": 719,
+     "processCpuMs": 1218,
+     "run": "r1-w-final",
+     "wallMs": 14256
+    },
+    {
+     "mainThreadCpuMs": 907,
+     "processCpuMs": 1504,
+     "run": "r1-w-tip",
+     "wallMs": 18571
+    },
+    {
+     "mainThreadCpuMs": 630,
+     "processCpuMs": 1116,
+     "run": "r2-w-final",
+     "wallMs": 7958
+    },
+    {
+     "mainThreadCpuMs": 1409,
+     "processCpuMs": 2125,
+     "run": "r2-w-tip",
+     "wallMs": 48557
+    }
+   ],
+   "chain-stats-backlog-layer.spec.ts :: keeps every bridge history row identical across a backlog session, the serial dr": [
+    {
+     "mainThreadCpuMs": 174,
+     "processCpuMs": 290,
+     "run": "r1-w-final",
+     "wallMs": 2650
+    },
+    {
+     "mainThreadCpuMs": 214,
+     "processCpuMs": 313,
+     "run": "r1-w-tip",
+     "wallMs": 3669
+    },
+    {
+     "mainThreadCpuMs": 170,
+     "processCpuMs": 261,
+     "run": "r2-w-final",
+     "wallMs": 2597
+    },
+    {
+     "mainThreadCpuMs": 267,
+     "processCpuMs": 435,
+     "run": "r2-w-tip",
+     "wallMs": 5762
+    }
+   ],
+   "chain-stats-backlog-layer.spec.ts :: matches the serial drain, which also withdraws the core at each commit until tha": [
+    {
+     "mainThreadCpuMs": 327,
+     "processCpuMs": 469,
+     "run": "r1-w-final",
+     "wallMs": 5635
+    },
+    {
+     "mainThreadCpuMs": 457,
+     "processCpuMs": 645,
+     "run": "r1-w-tip",
+     "wallMs": 13781
+    },
+    {
+     "mainThreadCpuMs": 355,
+     "processCpuMs": 507,
+     "run": "r2-w-final",
+     "wallMs": 5318
+    },
+    {
+     "mainThreadCpuMs": 408,
+     "processCpuMs": 565,
+     "run": "r2-w-tip",
+     "wallMs": 8655
+    }
+   ],
+   "chain-stats-backlog-layer.spec.ts :: writes exactly the rows of a startup backfill for content-rich blocks across buc": [
+    {
+     "mainThreadCpuMs": 333,
+     "processCpuMs": 424,
+     "run": "r1-w-final",
+     "wallMs": 6265
+    },
+    {
+     "mainThreadCpuMs": 374,
+     "processCpuMs": 466,
+     "run": "r1-w-tip",
+     "wallMs": 10711
+    },
+    {
+     "mainThreadCpuMs": 256,
+     "processCpuMs": 332,
+     "run": "r2-w-final",
+     "wallMs": 3782
+    },
+    {
+     "mainThreadCpuMs": 429,
+     "processCpuMs": 528,
+     "run": "r2-w-tip",
+     "wallMs": 13497
+    }
+   ],
+   "chain-stats-backlog.spec.ts :: writes exactly the rows of a startup backfill, across bucket boundaries and exte": [
+    {
+     "mainThreadCpuMs": 179,
+     "processCpuMs": 237,
+     "run": "r1-w-final",
+     "wallMs": 3352
+    },
+    {
+     "mainThreadCpuMs": 224,
+     "processCpuMs": 283,
+     "run": "r1-w-tip",
+     "wallMs": 5704
+    },
+    {
+     "mainThreadCpuMs": 144,
+     "processCpuMs": 199,
+     "run": "r2-w-final",
+     "wallMs": 1099
+    },
+    {
+     "mainThreadCpuMs": 189,
+     "processCpuMs": 244,
+     "run": "r2-w-tip",
+     "wallMs": 2879
+    }
+   ]
+  },
+  "rounds": [
+   {
+    "noTimeout": {
+     "passed": 194,
+     "total": 194
+    },
+    "run": "r1-w-final",
+    "shipped": {
+     "failed": 1,
+     "failedTests": [
+      {
+       "ms": 13090,
+       "title": "keeps core reads unavailable, never stale, through a session while history, Burn and healt"
+      }
+     ],
+     "passed": 193,
+     "total": 194
+    }
+   },
+   {
+    "noTimeout": {
+     "passed": 194,
+     "total": 194
+    },
+    "run": "r1-w-tip",
+    "shipped": {
+     "failed": 2,
+     "failedTests": [
+      {
+       "ms": 13583,
+       "title": "keeps core reads unavailable, never stale, through a session while history, Burn and healt"
+      },
+      {
+       "ms": 5247,
+       "title": "writes exactly the rows of a startup backfill for content-rich blocks across buckets and e"
+      }
+     ],
+     "passed": 192,
+     "total": 194
+    }
+   },
+   {
+    "noTimeout": {
+     "passed": 194,
+     "total": 194
+    },
+    "run": "r2-w-final",
+    "shipped": {
+     "failed": 1,
+     "failedTests": [
+      {
+       "ms": 7538,
+       "title": "keeps core reads unavailable, never stale, through a session while history, Burn and healt"
+      }
+     ],
+     "passed": 193,
+     "total": 194
+    }
+   },
+   {
+    "noTimeout": {
+     "passed": 194,
+     "total": 194
+    },
+    "run": "r2-w-tip",
+    "shipped": {
+     "failed": 4,
+     "failedTests": [
+      {
+       "ms": 9067,
+       "title": "keeps every bridge history row identical across a backlog session, the serial drain and th"
+      },
+      {
+       "ms": 12751,
+       "title": "keeps core reads unavailable, never stale, through a session while history, Burn and healt"
+      },
+      {
+       "ms": 12671,
+       "title": "matches the serial drain, which also withdraws the core at each commit until that block is"
+      },
+      {
+       "ms": 16044,
+       "title": "writes exactly the rows of a startup backfill for content-rich blocks across buckets and e"
+      }
+     ],
+     "passed": 190,
+     "total": 194
+    }
+   }
+  ]
+ },
+ "conditions": {
+  "checkouts": {
+   "base": "8e0f3d9 + deployed formatting patch",
+   "final": "dd90c45 (pinned runtime source)",
+   "tip": "dd90c45 + d1a1e6b tests (src identical)"
+  },
+  "config": "the shipped vitest.config.ts: default testTimeout 5,000 ms, hookTimeout 10,000 ms, fileParallelism false; per-test timeouts only where a test sets one",
+  "cpuProbe": "a diagnostic setup file (not committed) recording each test's wall time, process CPU and main-thread CPU, run with --testTimeout=0",
+  "dependencies": "yarn install --immutable from each commit's lockfile (vitest 4.1.12, tsx 4.23.15)",
+  "host": "macOS arm64 workstation, 16 cores, shared with unrelated sessions (Rust, Xcode, Playwright, other vitest runs)",
+  "loadAverage1mDuringRuns": "274-767; a 10-minute wait for load < 16 did not succeed",
+  "node": "v24.22.3"
+ },
+ "fullSuites": {
+  "base": {
+   "command": "corepack yarn test (vitest run)",
+   "errorLines": {
+    "Test timed out in 5000ms": 13,
+    "spawnSync /opt/homebrew/Cellar/node@24/24.22.3_2/bin/node ETIMEDOUT": 1
+   },
+   "exit": 1,
+   "failed": 16,
+   "failedTests": [
+    "benchmark-rocksdb-runner.spec.ts :: requires an explicit checkpoint path before opening storage (10117 ms)",
+    "chain-env.spec.ts :: fails closed when persisted progress is ahead of endpoint finality (7120 ms)",
+    "chain-retention.spec.ts :: preserves migrated historical rows before any cleanup query and keeps old granularities queryable af (9360 ms)",
+    "chain-rpc-rejections.spec.ts :: keeps the original refresh error catchable when auxiliary-fails-first (20081 ms)",
+    "chain-rpc-rejections.spec.ts :: keeps the original refresh error catchable when late-request-rejection (20114 ms)",
+    "chain-rpc-rejections.spec.ts :: keeps the original refresh error catchable when main-fails-first (20207 ms)",
+    "chain.spec.ts :: streams a history horizon exceeding 256 MiB into identical complete analytics without retaining it (5158 ms)",
+    "compact-rocksdb-runner.spec.ts :: rejects invalid range before storage access: \"\" (8771 ms)",
+    "finite-number-query.spec.ts :: preserves wire values, typed cursor values, ties and all pages for VELOCITY_ASC/undefined (8357 ms)",
+    "hourly-history-coverage.spec.ts :: follows count-limited pages for a populated 90-day window (10838 ms)",
+    "recovery-block-decoder.spec.ts :: checks metadata and policy on cache hits, including changed code witnesses and ownership inputs (7302 ms)",
+    "recovery-block-decoder.spec.ts :: evicts least-recently-used execution witnesses and permanently closes without invalidating borrowed  (23365 ms)",
+    "recovery-block-decoder.spec.ts :: matches fresh decoding and preserves old contexts across both spec-134 layouts and another code witn (31119 ms)",
+    "recovery-block-decoder.spec.ts :: rejects registry configuration changes while allowing SDK lazy codec construction (6511 ms)",
+    "recovery-header.spec.ts :: uses raw headers only for stats recovery and keeps ordinary full-recovery decorated behavior (9050 ms)",
+    "swap-history-index.spec.ts :: indexes oversized assets and preserves existing native Unicode membership with fixed-size keys (7674 ms)"
+   ],
+   "files": {
+    "failed": 22,
+    "passed": 425,
+    "total": 447
+   },
+   "passed": 4083,
+   "skipped": 99,
+   "total": 4198,
+   "wallSeconds": 3112
+  },
+  "loadSamples1m": [
+   554.25,
+   562.33,
+   507.06,
+   470.13,
+   456.87,
+   413.11,
+   439.38,
+   443.96,
+   438.77,
+   439.02,
+   429.29,
+   424.44,
+   412.32,
+   397.27,
+   401.9,
+   375.65,
+   358.33,
+   348.34,
+   347.68,
+   365.26,
+   408.47,
+   420.03,
+   429.94,
+   479.54,
+   467.96,
+   483.27,
+   491.32,
+   481.32,
+   476.11,
+   495.95,
+   517.26,
+   518.67,
+   508.46,
+   604.54,
+   895.21,
+   346.58,
+   946.23,
+   700.08,
+   393.13,
+   981.64,
+   783.89,
+   527.7,
+   123.82,
+   978.22,
+   839.51,
+   655.28,
+   438.41,
+   646.42,
+   572.61,
+   541.37,
+   527.02,
+   508.5,
+   457.66,
+   579.99,
+   734.92
+  ],
+  "runConcurrently": true,
+  "started": "2026-11-27T00:02:28Z",
+  "tip": {
+   "command": "corepack yarn test (vitest run)",
+   "errorLines": {
+    "Test timed out in 5000ms": 15,
+    "spawnSync /opt/homebrew/Cellar/node@24/24.22.3_2/bin/node ETIMEDOUT": 1
+   },
+   "exit": 1,
+   "failed": 18,
+   "failedTests": [
+    "benchmark-rocksdb-runner.spec.ts :: requires an explicit checkpoint path before opening storage (9953 ms)",
+    "chain-env.spec.ts :: fails closed when persisted progress is ahead of endpoint finality (7465 ms)",
+    "chain-rpc-rejections.spec.ts :: keeps the original refresh error catchable when auxiliary-fails-first (20146 ms)",
+    "chain-rpc-rejections.spec.ts :: keeps the original refresh error catchable when late-request-rejection (20022 ms)",
+    "chain-rpc-rejections.spec.ts :: keeps the original refresh error catchable when main-fails-first (20208 ms)",
+    "chain-stats-backlog-layer.spec.ts :: keeps core reads unavailable, never stale, through a session while history, Burn and health follow e (17499 ms)",
+    "chain.spec.ts :: streams a history horizon exceeding 256 MiB into identical complete analytics without retaining it (5163 ms)",
+    "checkpoint-rocksdb.spec.ts :: rejects a live writer and creates a complete checkpoint after an offline handoff (5769 ms)",
+    "compact-rocksdb-runner.spec.ts :: rejects invalid range before storage access: \"\" (10349 ms)",
+    "finite-number-query.spec.ts :: preserves wire values, typed cursor values, ties and all pages for VELOCITY_ASC/undefined (7953 ms)",
+    "hourly-history-coverage.spec.ts :: follows count-limited pages for a populated 90-day window (10227 ms)",
+    "recovery-block-decoder.spec.ts :: evicts least-recently-used execution witnesses and permanently closes without invalidating borrowed  (11049 ms)",
+    "recovery-block-decoder.spec.ts :: matches fresh decoding and preserves old contexts across both spec-134 layouts and another code witn (45105 ms)",
+    "recovery-block-decoder.spec.ts :: retains identity and timestamp rejection on cached payloads without caching any block result (5834 ms)",
+    "recovery-header.spec.ts :: uses raw headers only for stats recovery and keeps ordinary full-recovery decorated behavior (8542 ms)",
+    "repository-position-strings.spec.ts :: round-trips the audited reward and a 503-row mixed string/number reward batch without changing paylo (8150 ms)",
+    "swap-history-index.spec.ts :: indexes oversized assets and preserves existing native Unicode membership with fixed-size keys (5763 ms)",
+    "swap-history-index.spec.ts :: keeps one oversized existing document atomic and stops its bootstrap batch at the retained-byte boun (7165 ms)"
+   ],
+   "files": {
+    "failed": 27,
+    "passed": 425,
+    "total": 452
+   },
+   "passed": 4110,
+   "skipped": 99,
+   "total": 4227,
+   "wallSeconds": 3254
+  }
+ },
+ "observedAt": "2026-11-26/27 UTC",
+ "oneSidedReruns": {
+  "files": [
+   "checkpoint-rocksdb",
+   "recovery-block-decoder",
+   "repository-position-strings",
+   "swap-history-index",
+   "chain-retention"
+  ],
+  "processCpuMsOver300": {
+   "chain-retention.spec.ts :: preserves migrated historical rows before any cleanup query and keeps ": {
+    "d1-w-base": 312,
+    "d2-w-base": 326
+   },
+   "recovery-block-decoder.spec.ts :: checks metadata and policy on cache hits, including changed code witne": {
+    "d1-w-base": 308,
+    "d1-w-tip": 352,
+    "d2-w-base": 365,
+    "d2-w-tip": 366
+   },
+   "recovery-block-decoder.spec.ts :: evicts least-recently-used execution witnesses and permanently closes ": {
+    "d1-w-base": 1160,
+    "d1-w-tip": 1039,
+    "d2-w-base": 1205,
+    "d2-w-tip": 1165
+   },
+   "recovery-block-decoder.spec.ts :: matches fresh decoding and preserves old contexts across both spec-134": {
+    "d1-w-base": 2522,
+    "d1-w-tip": 2525,
+    "d2-w-base": 2486,
+    "d2-w-tip": 2603
+   },
+   "recovery-block-decoder.spec.ts :: rejects registry configuration changes while allowing SDK lazy codec c": {
+    "d1-w-base": 352,
+    "d1-w-tip": 367,
+    "d2-w-base": 369,
+    "d2-w-tip": 410
+   },
+   "repository-position-strings.spec.ts :: round-trips the audited reward and a 503-row mixed string/number rewar": {
+    "d1-w-base": 306,
+    "d2-w-base": 305,
+    "d2-w-tip": 338
+   },
+   "swap-history-index.spec.ts :: bootstraps existing documents without changing business/checkpoint row": {
+    "d1-w-base": 317,
+    "d1-w-tip": 331
+   },
+   "swap-history-index.spec.ts :: indexes oversized assets and preserves existing native Unicode members": {
+    "d1-w-base": 883,
+    "d1-w-tip": 641,
+    "d2-w-base": 922,
+    "d2-w-tip": 998
+   },
+   "swap-history-index.spec.ts :: keeps one oversized existing document atomic and stops its bootstrap b": {
+    "d1-w-base": 391,
+    "d1-w-tip": 329,
+    "d2-w-base": 384,
+    "d2-w-tip": 403
+   },
+   "swap-history-index.spec.ts :: serves the exact published operation above the old 100000-row residual": {
+    "d1-w-base": 5808,
+    "d1-w-tip": 6022,
+    "d2-w-base": 5925,
+    "d2-w-tip": 5764
+   }
+  },
+  "runs": [
+   {
+    "noTimeout": {
+     "failed": 0,
+     "passed": 38,
+     "total": 38
+    },
+    "run": "d1-w-base",
+    "shipped": {
+     "failed": 3,
+     "failedTests": [
+      "recovery-block-decoder.spec.ts :: matches fresh decoding and preserves old contexts across both spec-134 layouts a (27915 ms)",
+      "recovery-block-decoder.spec.ts :: evicts least-recently-used execution witnesses and permanently closes without in (10277 ms)",
+      "swap-history-index.spec.ts :: indexes oversized assets and preserves existing native Unicode membership with f (9140 ms)"
+     ],
+     "passed": 35,
+     "total": 38
+    }
+   },
+   {
+    "noTimeout": {
+     "failed": 0,
+     "passed": 38,
+     "total": 38
+    },
+    "run": "d1-w-tip",
+    "shipped": {
+     "failed": 5,
+     "failedTests": [
+      "recovery-block-decoder.spec.ts :: matches fresh decoding and preserves old contexts across both spec-134 layouts a (33223 ms)",
+      "recovery-block-decoder.spec.ts :: checks metadata and policy on cache hits, including changed code witnesses and o (9124 ms)",
+      "recovery-block-decoder.spec.ts :: rejects registry configuration changes while allowing SDK lazy codec constructio (7535 ms)",
+      "recovery-block-decoder.spec.ts :: evicts least-recently-used execution witnesses and permanently closes without in (24477 ms)",
+      "swap-history-index.spec.ts :: indexes oversized assets and preserves existing native Unicode membership with f (8613 ms)"
+     ],
+     "passed": 33,
+     "total": 38
+    }
+   },
+   {
+    "noTimeout": {
+     "failed": 0,
+     "passed": 38,
+     "total": 38
+    },
+    "run": "d2-w-base",
+    "shipped": {
+     "failed": 2,
+     "failedTests": [
+      "recovery-block-decoder.spec.ts :: matches fresh decoding and preserves old contexts across both spec-134 layouts a (14005 ms)",
+      "recovery-block-decoder.spec.ts :: evicts least-recently-used execution witnesses and permanently closes without in (5110 ms)"
+     ],
+     "passed": 36,
+     "total": 38
+    }
+   },
+   {
+    "noTimeout": {
+     "failed": 0,
+     "passed": 38,
+     "total": 38
+    },
+    "run": "d2-w-tip",
+    "shipped": {
+     "failed": 3,
+     "failedTests": [
+      "recovery-block-decoder.spec.ts :: matches fresh decoding and preserves old contexts across both spec-134 layouts a (15130 ms)",
+      "recovery-block-decoder.spec.ts :: evicts least-recently-used execution witnesses and permanently closes without in (14128 ms)",
+      "swap-history-index.spec.ts :: indexes oversized assets and preserves existing native Unicode membership with f (6317 ms)"
+     ],
+     "passed": 35,
+     "total": 38
+    }
+   }
+  ]
+ },
+ "readinessCase": {
+  "runs": [
+   {
+    "probe": {
+     "mainThreadCpuMs": 719,
+     "processCpuMs": 1218,
+     "state": "pass",
+     "wallMs": 14256
+    },
+    "run": "r1-w-final",
+    "shipped": {
+     "ms": 13090,
+     "status": "failed"
+    },
+    "testVersion": "dd90c45"
+   },
+   {
+    "probe": {
+     "mainThreadCpuMs": 630,
+     "processCpuMs": 1116,
+     "state": "pass",
+     "wallMs": 7958
+    },
+    "run": "r2-w-final",
+    "shipped": {
+     "ms": 7538,
+     "status": "failed"
+    },
+    "testVersion": "dd90c45"
+   },
+   {
+    "probe": {
+     "mainThreadCpuMs": 907,
+     "processCpuMs": 1504,
+     "state": "pass",
+     "wallMs": 18571
+    },
+    "run": "r1-w-tip",
+    "shipped": {
+     "ms": 13583,
+     "status": "failed"
+    },
+    "testVersion": "d1a1e6b"
+   },
+   {
+    "probe": {
+     "mainThreadCpuMs": 1409,
+     "processCpuMs": 2125,
+     "state": "pass",
+     "wallMs": 48557
+    },
+    "run": "r2-w-tip",
+    "shipped": {
+     "ms": 12751,
+     "status": "failed"
+    },
+    "testVersion": "d1a1e6b"
+   },
+   {
+    "run": "gated-1",
+    "shipped": {
+     "ms": 16415,
+     "status": "failed"
+    },
+    "testVersion": "dd90c45"
+   },
+   {
+    "run": "gated-2",
+    "shipped": {
+     "ms": 16094,
+     "status": "failed"
+    },
+    "testVersion": "dd90c45"
+   },
+   {
+    "run": "gated-3",
+    "shipped": {
+     "ms": 12251,
+     "status": "failed"
+    },
+    "testVersion": "dd90c45"
+   },
+   {
+    "run": "full-suite-tip",
+    "shipped": {
+     "ms": 17499,
+     "status": "failed"
+    },
+    "testVersion": "d1a1e6b"
+   },
+   {
+    "note": "first single-case run, load 274-288",
+    "run": "initial",
+    "shipped": {
+     "ms": 14381,
+     "status": "failed"
+    },
+    "testVersion": "dd90c45"
+   }
+  ],
+  "summary": "With the default 5 s timeout the case timed out in every run (6 of 6 unmodified, 3 of 3 as changed in d1a1e6b). Without a timeout it passes; its CPU cost is 1.1-1.2 s (unmodified) and 1.5-2.1 s (d1a1e6b, which adds an independent serial run).",
+  "title": "keeps core reads unavailable, never stale, through a session while history, Burn and health follow each commit"
+ },
+ "rpcRejectionChild": {
+  "groups": {
+   "cold/w-base": {
+    "childCpuS": [
+     2.51,
+     3.1585,
+     3.602
+    ],
+    "load1": [
+     414.9,
+     464.4
+    ],
+    "ok": 6,
+    "runs": 6,
+    "wallS": [
+     18.248,
+     20.515,
+     21.445
+    ],
+    "within20s": 2
+   },
+   "cold/w-final": {
+    "childCpuS": [
+     2.866,
+     3.127,
+     3.561
+    ],
+    "load1": [
+     393.4,
+     437.8
+    ],
+    "ok": 6,
+    "runs": 6,
+    "wallS": [
+     15.261,
+     17.381,
+     24.022
+    ],
+    "within20s": 4
+   },
+   "warm/w-base": {
+    "childCpuS": [
+     2.563,
+     2.846,
+     3.341
+    ],
+    "load1": [
+     407.9,
+     527.0
+    ],
+    "ok": 6,
+    "runs": 6,
+    "wallS": [
+     9.397,
+     17.244999999999997,
+     18.083
+    ],
+    "within20s": 6
+   },
+   "warm/w-final": {
+    "childCpuS": [
+     2.586,
+     2.862,
+     3.611
+    ],
+    "load1": [
+     392.0,
+     486.3
+    ],
+    "ok": 6,
+    "runs": 6,
+    "wallS": [
+     15.086,
+     16.962,
+     20.832
+    ],
+    "within20s": 5
+   }
+  },
+  "rows": [
+   {
+    "checkout": "w-base",
+    "childCpuS": 2.935,
+    "load1After": 454.1,
+    "load1Before": 464.1,
+    "mode": "cold",
+    "ok": true,
+    "round": 0,
+    "scenario": "auxiliary-fails-first",
+    "status": 0,
+    "wallS": 18.712,
+    "within20s": true
+   },
+   {
+    "checkout": "w-base",
+    "childCpuS": 2.51,
+    "load1After": 448.2,
+    "load1Before": 454.1,
+    "mode": "cold",
+    "ok": true,
+    "round": 0,
+    "scenario": "main-fails-first",
+    "status": 0,
+    "wallS": 21.445,
+    "within20s": false
+   },
+   {
+    "checkout": "w-base",
+    "childCpuS": 2.577,
+    "load1After": 437.8,
+    "load1Before": 448.2,
+    "mode": "cold",
+    "ok": true,
+    "round": 0,
+    "scenario": "late-request-rejection",
+    "status": 0,
+    "wallS": 18.248,
+    "within20s": true
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 2.885,
+    "load1After": 430.6,
+    "load1Before": 437.8,
+    "mode": "cold",
+    "ok": true,
+    "round": 0,
+    "scenario": "auxiliary-fails-first",
+    "status": 0,
+    "wallS": 18.254,
+    "within20s": true
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 2.866,
+    "load1After": 424.2,
+    "load1Before": 430.6,
+    "mode": "cold",
+    "ok": true,
+    "round": 0,
+    "scenario": "main-fails-first",
+    "status": 0,
+    "wallS": 15.261,
+    "within20s": true
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 2.962,
+    "load1After": 421.9,
+    "load1Before": 424.2,
+    "mode": "cold",
+    "ok": true,
+    "round": 0,
+    "scenario": "late-request-rejection",
+    "status": 0,
+    "wallS": 16.261,
+    "within20s": true
+   },
+   {
+    "checkout": "w-base",
+    "childCpuS": 3.341,
+    "load1After": 411.9,
+    "load1Before": 421.9,
+    "mode": "warm",
+    "ok": true,
+    "round": 0,
+    "scenario": "auxiliary-fails-first",
+    "status": 0,
+    "wallS": 17.751,
+    "within20s": true
+   },
+   {
+    "checkout": "w-base",
+    "childCpuS": 2.912,
+    "load1After": 407.9,
+    "load1Before": 411.9,
+    "mode": "warm",
+    "ok": true,
+    "round": 0,
+    "scenario": "main-fails-first",
+    "status": 0,
+    "wallS": 18.083,
+    "within20s": true
+   },
+   {
+    "checkout": "w-base",
+    "childCpuS": 2.863,
+    "load1After": 395.9,
+    "load1Before": 407.9,
+    "mode": "warm",
+    "ok": true,
+    "round": 0,
+    "scenario": "late-request-rejection",
+    "status": 0,
+    "wallS": 17.648,
+    "within20s": true
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 3.611,
+    "load1After": 392.4,
+    "load1Before": 395.9,
+    "mode": "warm",
+    "ok": true,
+    "round": 0,
+    "scenario": "auxiliary-fails-first",
+    "status": 0,
+    "wallS": 17.634,
+    "within20s": true
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 2.974,
+    "load1After": 392.0,
+    "load1Before": 392.4,
+    "mode": "warm",
+    "ok": true,
+    "round": 0,
+    "scenario": "main-fails-first",
+    "status": 0,
+    "wallS": 20.832,
+    "within20s": false
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 2.881,
+    "load1After": 393.4,
+    "load1Before": 392.0,
+    "mode": "warm",
+    "ok": true,
+    "round": 0,
+    "scenario": "late-request-rejection",
+    "status": 0,
+    "wallS": 19.843,
+    "within20s": true
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 3.561,
+    "load1After": 400.9,
+    "load1Before": 393.4,
+    "mode": "cold",
+    "ok": true,
+    "round": 1,
+    "scenario": "auxiliary-fails-first",
+    "status": 0,
+    "wallS": 16.508,
+    "within20s": true
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 3.553,
+    "load1After": 406.7,
+    "load1Before": 400.9,
+    "mode": "cold",
+    "ok": true,
+    "round": 1,
+    "scenario": "main-fails-first",
+    "status": 0,
+    "wallS": 24.022,
+    "within20s": false
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 3.292,
+    "load1After": 414.9,
+    "load1Before": 406.7,
+    "mode": "cold",
+    "ok": true,
+    "round": 1,
+    "scenario": "late-request-rejection",
+    "status": 0,
+    "wallS": 20.283,
+    "within20s": false
+   },
+   {
+    "checkout": "w-base",
+    "childCpuS": 3.602,
+    "load1After": 436.1,
+    "load1Before": 414.9,
+    "mode": "cold",
+    "ok": true,
+    "round": 1,
+    "scenario": "auxiliary-fails-first",
+    "status": 0,
+    "wallS": 20.103,
+    "within20s": false
+   },
+   {
+    "checkout": "w-base",
+    "childCpuS": 3.397,
+    "load1After": 464.4,
+    "load1Before": 436.1,
+    "mode": "cold",
+    "ok": true,
+    "round": 1,
+    "scenario": "main-fails-first",
+    "status": 0,
+    "wallS": 21.255,
+    "within20s": false
+   },
+   {
+    "checkout": "w-base",
+    "childCpuS": 3.382,
+    "load1After": 470.3,
+    "load1Before": 464.4,
+    "mode": "cold",
+    "ok": true,
+    "round": 1,
+    "scenario": "late-request-rejection",
+    "status": 0,
+    "wallS": 20.927,
+    "within20s": false
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 2.843,
+    "load1After": 474.2,
+    "load1Before": 470.3,
+    "mode": "warm",
+    "ok": true,
+    "round": 1,
+    "scenario": "auxiliary-fails-first",
+    "status": 0,
+    "wallS": 16.29,
+    "within20s": true
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 2.753,
+    "load1After": 486.3,
+    "load1Before": 474.2,
+    "mode": "warm",
+    "ok": true,
+    "round": 1,
+    "scenario": "main-fails-first",
+    "status": 0,
+    "wallS": 15.583,
+    "within20s": true
+   },
+   {
+    "checkout": "w-final",
+    "childCpuS": 2.586,
+    "load1After": 510.2,
+    "load1Before": 486.3,
+    "mode": "warm",
+    "ok": true,
+    "round": 1,
+    "scenario": "late-request-rejection",
+    "status": 0,
+    "wallS": 15.086,
+    "within20s": true
+   },
+   {
+    "checkout": "w-base",
+    "childCpuS": 2.594,
+    "load1After": 517.5,
+    "load1Before": 510.2,
+    "mode": "warm",
+    "ok": true,
+    "round": 1,
+    "scenario": "auxiliary-fails-first",
+    "status": 0,
+    "wallS": 9.397,
+    "within20s": true
+   },
+   {
+    "checkout": "w-base",
+    "childCpuS": 2.829,
+    "load1After": 527.0,
+    "load1Before": 517.5,
+    "mode": "warm",
+    "ok": true,
+    "round": 1,
+    "scenario": "main-fails-first",
+    "status": 0,
+    "wallS": 16.049,
+    "within20s": true
+   },
+   {
+    "checkout": "w-base",
+    "childCpuS": 2.563,
+    "load1After": 554.3,
+    "load1Before": 527.0,
+    "mode": "warm",
+    "ok": true,
+    "round": 1,
+    "scenario": "late-request-rejection",
+    "status": 0,
+    "wallS": 16.842,
+    "within20s": true
+   }
+  ],
+  "what": "the exact child process of tests/chain-rpc-rejections.spec.ts (node --import tsx, loads src/worker/chain.ts), alternating base and final; cold = TSX_DISABLE_CACHE=1"
+ },
+ "schema": "pi-stats-backlog-test-runs-v1"
+}

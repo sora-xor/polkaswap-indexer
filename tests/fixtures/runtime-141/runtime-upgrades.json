@@ -1,0 +1,24 @@
+{
+  "schema": "sora-nexus-recovery-runtime-upgrades-v1",
+  "genesisHash": "0x7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5",
+  "policyHash": "0x1f4e11427a9c0a61a4868af40c9e0bdf263bb44a9ee59886a537c52164f3cdbb",
+  "releaseManifestHash": "0xe3e09baf9cc015c64d309b49e782e75e24e3c3ad425b47d6d3c64a6978fde080",
+  "policyDigest": "feb98061f59549297e9957c1578a40f01dc413ef82a1cf8b0ed320aa99cd1b11",
+  "base": {
+    "firstBlock": 28194043,
+    "lastBlock": 9007199254740991,
+    "executionCodeHash": "0x5585b306f87edbeeb7329f52ca23d709ad6f9d6bd10bb9c5a07de5a8a63a7bf3",
+    "metadataHash": "0x5b277f5ece9a2ca90240e5e02337fc2f92118d3e5924c039362e64f85559ace0"
+  },
+  "upgrades": [
+    {
+      "enactmentBlock": 28343400,
+      "enactmentBlockHash": "0x96d2350c0640fcac6fbc3239644006fb60a6a3195e4ec3a515102e260da6e693",
+      "previousSpecVersion": 138,
+      "specVersion": 141,
+      "transactionVersion": 134,
+      "executionCodeHash": "0xca5328a1ad765f11685ef29312535ea5fa49dcfef028038fd61fa48d08deaef6",
+      "metadataHash": "0x03de65de49b4914a830acbb6c433b6c05788501082406065760b858e62efb7bb"
+    }
+  ]
+}

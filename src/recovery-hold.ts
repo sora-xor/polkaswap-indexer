@@ -15,7 +15,7 @@ export const PRE_FORK_HISTORY_HOLD_CHECKPOINT = Object.freeze({
  * A pre-fork-prefix hold requires the exact shared-prefix endpoint; the caller
  * must independently verify its replay provenance before selecting that mode.
  * This never certifies entitlements, writes a heartbeat,
- * or enables indexing. The caller must open RocksDB in native read-only mode.
+ * or enables indexing. The caller must open Kasumi through its read-only handle.
  */
 export async function createRecoveryHoldStatus(
   repository: Pick<IndexerRepository, 'get'>,
@@ -56,4 +56,22 @@ export async function createRecoveryHoldStatus(
       lastErrorTimestamp: now,
     }),
   };
+}
+
+const HOLD_MANIFEST_FIELDS = new Set(['schemaVersion', 'kasumiPath', 'kasumiSequence', 'checkpoint', 'observedFinalizedBlock', 'dataStatus']);
+
+/**
+ * Validates a schemaVersion 2 hold manifest against the configured Kasumi database and returns its pinned commit
+ * sequence (`kasumiSequence`, a decimal string). The pin is mandatory: a later commit could keep the same chain
+ * checkpoint while changing indexed data. Unknown fields are refused so a misspelled pin cannot be ignored.
+ */
+export function recoveryHoldStorageTarget(manifest: Record<string, unknown>,
+  config: { storageEngine: string; kasumiPath?: string }): bigint {
+  const sequence = manifest.kasumiSequence;
+  if (manifest.schemaVersion !== 2 || config.storageEngine !== 'kasumi' || typeof manifest.kasumiPath !== 'string' ||
+      manifest.kasumiPath !== config.kasumiPath || Object.keys(manifest).some((field) => !HOLD_MANIFEST_FIELDS.has(field)) ||
+      typeof sequence !== 'string' || !/^(0|[1-9][0-9]{0,19})$/.test(sequence) || BigInt(sequence) > 0xffff_ffff_ffff_ffffn) {
+    throw new Error('Recovery hold storage target mismatch');
+  }
+  return BigInt(sequence);
 }

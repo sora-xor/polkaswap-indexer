@@ -9,8 +9,9 @@ import { readConfig } from '../src/config.js';
 import { validatePublicConnectionQuery } from '../src/graphql/query-policy.js';
 import { createSchema } from '../src/graphql/resolvers.js';
 import { MemoryRepository } from '../src/repository/memory.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import { PINNED_NETWORK_VOLUME_QUERIES, PINNED_NETWORK_VOLUME_SOURCE } from './pinned-network-volume-fixture.js';
+import { kasumiConfig } from './support/kasumi.js';
 
 import type { IndexerDocument, IndexerRepository, RepositoryQueryArgs } from '../src/repository/types.js';
 
@@ -96,19 +97,16 @@ const expectedMetricRows = (metric: 'fees' | 'volumeUSD', type: 'HOUR' | 'BLOCK'
 type WireConnection = { edges: Array<{ node: Record<string, unknown> }>; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
 const execute = (repository: IndexerRepository, query: string, type: 'HOUR' | 'BLOCK', after: string | null = null) =>
   graphql({ schema: createSchema(), source: query, variableValues: { after, type, from: 200, to: 100 }, contextValue: { repository } });
-const nativeConfig = (path: string) => ({
-  ...readConfig(), storageEngine: 'rocksdb' as const, rocksdbPath: path,
-  rocksdbBlockCacheMb: 2, rocksdbWriteBufferManagerMb: 2, rocksdbParallelism: 1, rocksdbDocumentCacheMax: 0,
-});
+const nativeConfig = (path: string) => ({ ...readConfig(), ...kasumiConfig(path) });
 
 describe('real frontend network queries through memory and compact native timestamp plans', () => {
   let directory: string;
   let memory: MemoryRepository;
-  let native: RocksRepository;
+  let native: KasumiRepository;
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'polkaswap-network-volume-query-'));
     memory = new MemoryRepository();
-    native = new RocksRepository(nativeConfig(join(directory, 'network.rocksdb')));
+    native = new KasumiRepository(nativeConfig(join(directory, 'network.kasumi')));
     await native.prepare();
     await memory.upsertMany(documents);
     await native.upsertMany(documents);
@@ -166,7 +164,7 @@ describe('real frontend network queries through memory and compact native timest
   });
 
   it('charges residual misses and total counts against the unchanged native scan limit', async () => {
-    const budgeted = new RocksRepository({ ...nativeConfig(join(directory, 'budget.rocksdb')), rocksdbQueryMaxScannedRows: 2 });
+    const budgeted = new KasumiRepository({ ...nativeConfig(join(directory, 'budget.kasumi')), kasumiQueryMaxScannedRows: 2 });
     try {
       await budgeted.prepare();
       await budgeted.upsertMany([

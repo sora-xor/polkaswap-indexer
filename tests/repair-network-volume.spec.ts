@@ -1,5 +1,3 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,14 +6,16 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { readConfig } from '../src/config.js';
 import { MemoryRepository } from '../src/repository/memory.js';
-import { ROCKSDB_FORMAT_VERSION, ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import {
   executeNetworkVolumeRepair,
   NETWORK_VOLUME_REPAIR_MARKER_ID,
   openOfflineNetworkVolumeRepairRepository,
   readNetworkVolumeRepairMode,
+  runNetworkVolumeRepairCli,
   volumeFromSwapHistory,
 } from '../src/scripts/repair-network-volume.js';
+import { kasumiConfig, memoryKasumi } from './support/kasumi.js';
 
 import type { IndexerDocument } from '../src/repository/types.js';
 
@@ -569,49 +569,65 @@ describe('network volume snapshot repair', () => {
     ).toMatchObject({ apply: true });
   });
 
-  it('refuses to open a RocksDB path held by the live combined process', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'polkaswap-volume-repair-lock-'));
-    const sourcePath = join(root, 'live.rocksdb');
-    const script = `
-      import { RocksDatabase } from '@harperfast/rocksdb-js';
-      const db = RocksDatabase.open(${JSON.stringify(sourcePath)});
-      await db.put(['m', 'metadata', 'rocksdbFormatVersion'], ${ROCKSDB_FORMAT_VERSION});
-      await db.put(['m', 'metadata', '${ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY}'], { version: 1, status: 'ready' });
-      await db.put(['d', 'assets', 'sentinel'], { value: true });
-      process.stdout.write('ready\\n');
-      process.stdin.once('data', () => { db.close(); process.exit(0); });
-    `;
-    const writer: ChildProcessWithoutNullStreams = spawn(
-      process.execPath,
-      ['--input-type=module', '-e', script],
-      {
-        cwd: process.cwd(),
-        stdio: ['pipe', 'pipe', 'pipe'],
-      }
-    );
-
+  it('requires an explicit Kasumi database before opening storage', async () => {
+    vi.stubEnv('STORAGE_ENGINE', 'postgres');
     try {
-      await new Promise<void>((resolve, reject) => {
-        writer.once('error', reject);
-        writer.once('exit', (code) =>
-          reject(new Error(`Writer exited before ready with code ${String(code)}`))
-        );
-        writer.stdout.once('data', (chunk) => {
-          if (String(chunk).includes('ready')) resolve();
-          else reject(new Error(`Unexpected writer output: ${String(chunk)}`));
-        });
-      });
-
-      await expect(
-        openOfflineNetworkVolumeRepairRepository(sourcePath, false, {
-          ...readConfig(),
-          rocksdbPath: sourcePath,
-          storageEngine: 'rocksdb',
-        })
-      ).rejects.toThrow(/stop the combined indexer/);
+      await expect(runNetworkVolumeRepairCli({})).rejects.toThrow('requires STORAGE_ENGINE=kasumi and KASUMI_PATH');
     } finally {
-      writer.stdin.end('\n');
-      if (writer.exitCode === null) await once(writer, 'exit');
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each(['writer', 'read-only reader'] as const)('refuses to open a Kasumi path held by a live %s', async (holder) => {
+    const root = await mkdtemp(join(tmpdir(), 'polkaswap-volume-repair-lock-'));
+    const sourcePath = join(root, 'live.kasumi');
+    const config = { ...readConfig(), ...kasumiConfig(sourcePath) };
+    const live = new KasumiRepository(config);
+    let held: KasumiRepository = live;
+    try {
+      await live.prepare();
+      await live.upsert({ collection: 'assets', id: 'sentinel', data: { id: 'sentinel', value: true } });
+      if (holder === 'read-only reader') {
+        await live.close();
+        held = KasumiRepository.openReadOnly(config);
+        await held.prepare();
+      }
+
+      await expect(openOfflineNetworkVolumeRepairRepository(sourcePath, true, config)).rejects.toThrow(
+        holder === 'writer' ? /Cannot inspect Kasumi .*stop the combined indexer/ : /Cannot open Kasumi exclusively .*stop the combined indexer/
+      );
+      if (holder === 'writer') {
+        await expect(openOfflineNetworkVolumeRepairRepository(sourcePath, false, config)).rejects.toThrow(/Cannot inspect Kasumi/);
+      } else {
+        // A dry run is read-only: it can share the directory with another reader and never writes.
+        const before = memoryKasumi.dump(sourcePath);
+        const dryRun = await openOfflineNetworkVolumeRepairRepository(sourcePath, false, config);
+        try {
+          expect(await dryRun.get('assets', 'sentinel')).not.toBeNull();
+          await expect(dryRun.upsert({ collection: 'assets', id: 'x', data: { id: 'x' } })).rejects.toThrow('read-only');
+        } finally { await dryRun.close(); }
+        expect(memoryKasumi.dump(sourcePath)).toEqual(before);
+      }
+
+      await held.close();
+      const repository = await openOfflineNetworkVolumeRepairRepository(sourcePath, true, config);
+      expect(await repository.get('assets', 'sentinel')).not.toBeNull();
+      await repository.close();
+    } finally {
+      await held.close().catch(() => undefined);
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('never creates a missing repair target', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'polkaswap-volume-repair-missing-'));
+    const sourcePath = join(root, 'missing.kasumi');
+    try {
+      await expect(openOfflineNetworkVolumeRepairRepository(sourcePath, false, {
+        ...readConfig(), ...kasumiConfig(sourcePath, { create: false, kasumiCreateIfMissing: true }),
+      })).rejects.toThrow('Kasumi artifact source does not exist');
+      expect(memoryKasumi.exists(sourcePath)).toBe(false);
+    } finally {
       await rm(root, { recursive: true, force: true });
     }
   });

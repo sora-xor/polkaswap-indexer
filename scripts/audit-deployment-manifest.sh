@@ -391,7 +391,7 @@ elif grep -Eq '^RUN .*yarn (install|workspaces focus)' <<<"$runtime_stage"; then
   fail "runtime stage must not install or mutate dependencies"
 fi
 
-for ignored in node_modules dist build coverage .env data '*.rocksdb'; do
+for ignored in node_modules dist build coverage .env data '*.kasumi' '*.rocksdb'; do
   require_literal "$DOCKERIGNORE" "$ignored" ".dockerignore must exclude $ignored"
 done
 

@@ -23,9 +23,11 @@ BLOCK records wherever bucket boundaries and interior coverage are proven. Compl
 calendar evidence takes precedence over the legacy warning in the API; otherwise
 the API reports `LEGACY_ROLLING` and preserves the legacy values.
 
-Stop the exact combined service before using the command. Dry run is the default
-and takes the same exclusive database lock as apply. First qualify the repair on
-a separate native checkpoint copied from the retained pre-repair checkpoint.
+Stop the exact combined service before using the command (`STORAGE_ENGINE=kasumi`
+and `KASUMI_PATH` name the database). Dry run is the default: it keeps a Kasumi
+read-only handle, which writes nothing and refuses a writer while it runs; apply
+opens the exclusive writer. First qualify the repair on a separate verified copy
+(`storage:copy:kasumi backup SOURCE NEW_COPY`) of the retained pre-repair database.
 Review the changed-row counts, preserved unverified rows, calendar coverage,
 estimated writes, eight-times write-amplification reserve, and free space.
 

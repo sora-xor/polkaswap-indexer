@@ -41,7 +41,7 @@ class StorageGuardTests(unittest.TestCase):
         for path in (self.active, self.backup, self.state, self.intake):
             path.mkdir(mode=0o700)
         self.env = self.root / 'service.env'
-        self.env.write_text(f'UNRELATED=value\nROCKSDB_PATH="{self.active}"\n')
+        self.env.write_text(f'UNRELATED=value\nKASUMI_PATH="{self.active}"\n')
         self.filename = self.root / 'config.json'
         self.config = {'version': 1, 'filesystem_path': str(self.root), 'state_dir': str(self.state),
                        'protected_paths': [str(self.backup)], 'env_files': [str(self.env)], 'retired_artifacts': [],
@@ -149,13 +149,36 @@ class StorageGuardTests(unittest.TestCase):
     def test_env_database_protection_is_reloaded_before_cleanup(self):
         path, entry = self.artifact(directory=True)
         config = self.load()
-        self.env.write_text(f'export ROCKSDB_PATH={path}\n')
+        self.env.write_text(f'export KASUMI_PATH={path}\n')
+        with self.assertRaisesRegex(guard.GuardError, 'overlaps'):
+            guard.remove_artifact(config, entry, self.now)
+        self.assertTrue(path.exists())
+
+    def test_retained_rocksdb_only_unit_stays_monitored_and_protected(self):
+        path, entry = self.artifact(directory=True)
+        config = self.load()
+        self.env.write_text(f'STORAGE_ENGINE=rocksdb\nROCKSDB_PATH={path}\n')
+        self.load()
+        with self.assertRaisesRegex(guard.GuardError, 'overlaps'):
+            guard.remove_artifact(config, entry, self.now)
+        self.assertTrue(path.exists())
+
+    def test_retained_rocksdb_path_stays_protected_beside_kasumi(self):
+        path, entry = self.artifact(directory=True)
+        config = self.load()
+        self.env.write_text(f'KASUMI_PATH={self.active}\nROCKSDB_PATH="{path}"\n')
         with self.assertRaisesRegex(guard.GuardError, 'overlaps'):
             guard.remove_artifact(config, entry, self.now)
         self.assertTrue(path.exists())
 
     def test_missing_or_dynamic_or_duplicate_env_paths_fail_closed(self):
-        for content in ('OTHER=value\n', 'ROCKSDB_PATH=$(echo /tmp)\n', f'ROCKSDB_PATH={self.active}\nROCKSDB_PATH={self.backup}\n', 'ROCKSDB_PATH=/definitely-not-present\n'):
+        for content in ('OTHER=value\n', 'KASUMI_PATH=$(echo /tmp)\n', f'KASUMI_PATH={self.active}\nKASUMI_PATH={self.backup}\n',
+                        'KASUMI_PATH=/definitely-not-present\n', 'ROCKSDB_PATH=/definitely-not-present\n',
+                        f'KASUMI_PATH={self.active}\nROCKSDB_PATH=$(echo /tmp)\n',
+                        f'KASUMI_PATH={self.active}\nROCKSDB_PATH={self.active}\nROCKSDB_PATH={self.backup}\n',
+                        # A Kasumi unit with only a stale RocksDB path would leave its real database unprotected.
+                        f'ROCKSDB_PATH={self.active}\n', f'STORAGE_ENGINE=kasumi\nROCKSDB_PATH={self.active}\n',
+                        'STORAGE_ENGINE=rocksdb\nKASUMI_PATH=/definitely-not-present\n'):
             with self.subTest(content=content):
                 self.env.write_text(content)
                 with self.assertRaises(guard.GuardError):

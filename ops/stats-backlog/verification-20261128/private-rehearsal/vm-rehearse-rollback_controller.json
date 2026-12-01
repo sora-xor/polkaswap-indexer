@@ -1,0 +1,30 @@
+{
+ "app": "/srv/services/pi-stats-recovery-20261107/bridge-history-20261120",
+ "binding": {
+  "prep": "d101780a659c2eef3735508f3d3106cabe214ec95bce5b23e78b0428355c434c",
+  "run": "cf819fcf-8064-49a4-bdbb-cdfec8c526f9"
+ },
+ "controllerEqualsBaseline": false,
+ "controllerIsThePrevious": true,
+ "exactPins": 335,
+ "installed": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7",
+ "retained": [
+  "retained-controller-6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f",
+  "retained-controller-865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+ ],
+ "selected": "zz-115-bridge-history.conf",
+ "stageRetained": true,
+ "standInPins": 148,
+ "stubbedInheritedChecks": [
+  "verify_account_launch",
+  "verify_appended_witness",
+  "verify_archived_inputs",
+  "verify_complete_evidence",
+  "verify_counter_extension",
+  "verify_creation_inputs",
+  "verify_upgrade_inputs",
+  "verify_witness_launch"
+ ],
+ "unitEqualsBaseline": true,
+ "unitFilesEqualBaseline": true
+}

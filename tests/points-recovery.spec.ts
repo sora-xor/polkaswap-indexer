@@ -16,7 +16,10 @@ import { initializePointsRecovery, admitPointBlock, pointBlockDocuments, pointVa
   exportPointsRecovery, deriveCheckpointPointLedger, referralPointDocuments, pointsQueryIdentity, pointOwnership, pointsDigest, POINTS_RECOVERY_ID, POINTS_PROJECTION_ID,
   POINTS_CHECKPOINT_ID, POINTS_LEDGER_PREFIX, POINTS_REFERRAL_PREFIX, POINTS_VALUATION_PREFIX, validatePointSource } from '../src/points-recovery.js';
 import { pointJournalId, validatePointJournalEntry, initialPointJournalCursor } from '../src/points-recovery.js';
-import type { IndexerDocument } from '../src/repository/types.js';
+import { INDEXER_COLLECTIONS, type IndexerDocument } from '../src/repository/types.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
+import { readConfig } from '../src/config.js';
+import { kasumiConfig, MEMORY_KASUMI_MODULE } from './support/kasumi.js';
 
 const h = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
 const old = h(3), replacement = h(4), other = h(5);
@@ -392,7 +395,7 @@ describe('Soratopia referral points and executable export separation', () => {
   it('exports a read-only owned copy without mutation and refuses existing outputs or changed source files', async () => {
     const folder = await realpath(await mkdtemp(join(tmpdir(), 'soratopia-export-')));
     try {
-      const databaseCopy = join(folder, 'points-recovery-copy'); await mkdir(databaseCopy); await writeFile(join(databaseCopy, 'CURRENT'), 'fixture-manifest');
+      const databaseCopy = join(folder, 'points-recovery-copy'); await mkdir(databaseCopy); await writeFile(join(databaseCopy, 'MANIFEST'), 'fixture-manifest');
       const policyFile = join(folder, 'policy.json'); const policyBytes = JSON.stringify(policy); await writeFile(policyFile, policyBytes);
       const options = { databaseCopy, policy: policyFile, policySha256: createHash('sha256').update(policyBytes).digest('hex'), output: join(folder, 'out') };
       const repo = await checkpoint(); await projectCheckpointPoints(repo, policy);
@@ -405,8 +408,31 @@ describe('Soratopia referral points and executable export separation', () => {
       expect(receipt).toMatchObject({ databaseUnchanged: true, preReleaseGenerationVerified: false });
       await expect(exportPointRecoveryFile(options, { openRepository: async () => repo })).rejects.toThrow();
       await expect(exportPointRecoveryFile({ ...options, output: join(folder, 'mutated') }, { openRepository: async () => {
-        await writeFile(join(databaseCopy, 'CURRENT'), 'changed'); return repo;
+        await writeFile(join(databaseCopy, 'MANIFEST'), 'changed'); return repo;
       } })).rejects.toThrow('database copy changed');
     } finally { await rm(folder, { recursive: true, force: true }); }
+  });
+  it('exports a stopped Kasumi copy through the fixed read-only open and refuses a RocksDB copy', async () => {
+    const folder = await realpath(await mkdtemp(join(tmpdir(), 'soratopia-kasumi-export-')));
+    try {
+      const repo = await checkpoint(); await projectCheckpointPoints(repo, policy);
+      const databaseCopy = join(folder, 'points-recovery-copy');
+      const writer = new KasumiRepository({ ...readConfig(), ...kasumiConfig(databaseCopy) });
+      try {
+        await writer.prepare();
+        for (const collection of INDEXER_COLLECTIONS) await writer.upsertMany(await repo.list(collection));
+      } finally { await writer.close(); }
+      const policyFile = join(folder, 'policy.json'); const policyBytes = JSON.stringify(policy); await writeFile(policyFile, policyBytes);
+      const options = { databaseCopy, policy: policyFile, policySha256: createHash('sha256').update(policyBytes).digest('hex'), output: join(folder, 'out') };
+      vi.stubEnv('KASUMI_NATIVE_MODULE', MEMORY_KASUMI_MODULE);
+      const result = await exportPointRecoveryFile(options);
+      expect(result).toMatchObject({ externalReplayVerified: false, productionReady: false });
+      expect(JSON.parse(await readFile(join(options.output, 'soratopia-entitlements.json'), 'utf8')))
+        .toEqual(JSON.parse(JSON.stringify(await exportPointsRecovery(repo, policy))));
+      expect(JSON.parse(await readFile(join(options.output, 'EXPORT.json'), 'utf8'))).toMatchObject({ databaseUnchanged: true });
+      const rocksdbCopy = join(folder, 'rocksdb-copy'); await mkdir(rocksdbCopy); await writeFile(join(rocksdbCopy, 'CURRENT'), 'MANIFEST-000001');
+      await expect(exportPointRecoveryFile({ ...options, databaseCopy: rocksdbCopy, output: join(folder, 'rocksdb-out') }))
+        .rejects.toThrow('not an existing stopped Kasumi copy');
+    } finally { vi.unstubAllEnvs(); await rm(folder, { recursive: true, force: true }); }
   });
 });

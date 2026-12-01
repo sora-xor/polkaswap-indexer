@@ -1,0 +1,41 @@
+{
+  "navigation": "normal",
+  "cards": [
+    "11,000.0 VAL\nfor\n11,000.0 VAL\nNov 21, 2026 5:12:47 AM"
+  ],
+  "nPublicFiles": 409,
+  "staticErrors": [],
+  "certificate": {
+    "issuer": "YE2",
+    "protocol": "TLS 1.3",
+    "subjectName": "polkaswap.io",
+    "validFrom": 1795076898,
+    "validTo": 1802852897
+  },
+  "originHosts": {
+    "ws.mof.sora.org": 1,
+    "mof2.sora.org": 1,
+    "pi.soramitsu.io": 38,
+    "cdn.jsdelivr.net": 1,
+    "api.etherscan.io": 4
+  },
+  "pageErrors": [],
+  "failedRequests": 0,
+  "consoleErrors": [],
+  "renderers": 1,
+  "seccomp": true,
+  "at": "2026-11-21T17:49:36.236Z",
+  "blockHeight": 28454462,
+  "transaction": {
+    "selectedOwner": true,
+    "asset": "0x0200040000000000000000000000000000000000000000000000000000000000",
+    "amount": "11000.00000000000033367",
+    "txId": "0x4a3e3ff3a982fba03c2cce74c7c88fb1e3522874b7ca3cf44c2a3fac874e31e1",
+    "requestId": "0x3e36774c92978a6ad7f475c8dc297b6b91ed865ac820c82703b3885a8842d5fa",
+    "ethereumHash": "0x1815a3848473ea37e2c672c986acc989e710c8d342f6e288787ece13b567fd34",
+    "symbol": "VAL"
+  },
+  "walletOwnsAllRows": true,
+  "signatureRequests": 0,
+  "passed": true
+}

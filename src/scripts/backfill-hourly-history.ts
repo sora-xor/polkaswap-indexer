@@ -343,7 +343,7 @@ export async function readHourlyBackfillArtifact(path: string, sha256: string): 
 
 /**
  * Run only through the existing database owner before live snapshot writes begin.
- * Never opens another RocksDB handle, mutates current assets, or rewinds chainState.
+ * Never opens another Kasumi handle, mutates current assets, or rewinds chainState.
  * A crash may leave completed hours; replay verifies/skips those and safely finishes.
  */
 export async function applyHourlyBackfillFile(

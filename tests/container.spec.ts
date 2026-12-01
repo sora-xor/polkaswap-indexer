@@ -22,7 +22,9 @@ describe('production container contract', () => {
     expect(dockerfile).toContain('yarn workspaces focus --all --production');
     expect(dockerfile).toContain('COPY --from=production-dependencies --chown=node:node /app/node_modules');
     expect(dockerfile).toContain('RUN install -d -o node -g node /data');
-    expect(dockerfile).toContain('ROCKSDB_PATH=/data/polkaswap-indexer.rocksdb');
+    expect(dockerfile).toContain('KASUMI_PATH=/data/polkaswap-indexer.kasumi');
+    expect(dockerfile).toContain('KASUMI_NATIVE_MODULE=/opt/kasumi/kasumi_live_node.node');
+    expect(dockerfile).not.toMatch(/rocksdb/i);
     expect(dockerfile).toContain('MOBILE_CONFIG_TAIRA_DEFAULT_VISIBLE=true');
     expect(dockerfile).toContain('COPY --chown=node:node LICENSE ./LICENSE');
     expect(dockerfile).toMatch(/\nUSER node\n/);
@@ -38,22 +40,22 @@ describe('production container contract', () => {
     const expectedScripts = [
       'db:migrate:dist',
       'db:migrate:production:dist',
-      'storage:migrate:postgres-to-rocksdb:dist',
-      'storage:verify:rocksdb:dist',
-      'storage:backup:rocksdb:dist',
-      'storage:restore:rocksdb:dist',
-      'storage:checkpoint:rocksdb:dist',
-      'storage:compact:rocksdb:dist',
-      'storage:audit:rocksdb:dist',
-      'storage:benchmark:rocksdb:dist',
+      'storage:migrate:postgres-to-kasumi:dist',
+      'storage:verify:kasumi:dist',
+      'storage:copy:kasumi:dist',
+      'storage:audit:kasumi:dist',
+      'storage:benchmark:kasumi:dist',
       'storage:reclaim:postgres-index-space:dist',
-      'storage:cleanup:postgres-rocksdb-capture:dist',
+      'storage:cleanup:postgres-kasumi-capture:dist',
     ];
 
     for (const name of expectedScripts) {
       expect(packageJson.scripts?.[name]).toMatch(/^node dist\/src\//);
       expect(packageJson.scripts?.[name]).not.toContain('tsx');
     }
+    expect(Object.keys(packageJson.scripts ?? {}).filter((name) => /rocksdb/i.test(name))).toEqual([]);
+    const manifest = JSON.parse(await readProjectFile('package.json')) as { dependencies?: Record<string, string> };
+    expect(Object.keys(manifest.dependencies ?? {})).not.toContain('@harperfast/rocksdb-js');
   });
 
   it('uses an exec-form healthcheck with environment-driven routing', async () => {
@@ -163,41 +165,46 @@ describe('production container contract', () => {
     expect(readme).not.toMatch(/docker compose -f docker-compose\.production\.yml config\s*\n/);
   });
 
-  it('keeps the PostgreSQL and RocksDB Compose profiles mutually exclusive', async () => {
+  it('keeps the PostgreSQL and Kasumi Compose profiles mutually exclusive', async () => {
     const compose = await readProjectFile('docker-compose.yml');
 
     for (const serviceName of ['postgres', 'migrate', 'api', 'worker']) {
       const service = composeService(compose, serviceName);
       expect(service).toMatch(/profiles:\n\s+- postgres(?:\n|$)/);
-      expect(service).not.toMatch(/profiles:\n\s+- rocksdb(?:\n|$)/);
+      expect(service).not.toMatch(/profiles:\n\s+- kasumi(?:\n|$)/);
     }
 
-    const combined = composeService(compose, 'combined-rocksdb');
-    expect(combined).toMatch(/profiles:\n\s+- rocksdb(?:\n|$)/);
+    const combined = composeService(compose, 'combined-kasumi');
+    expect(combined).toMatch(/profiles:\n\s+- kasumi(?:\n|$)/);
     expect(combined).not.toMatch(/profiles:\n\s+- postgres(?:\n|$)/);
+    expect(combined).toContain('STORAGE_ENGINE: kasumi');
+    expect(combined).toContain('target: /opt/kasumi/kasumi_live_node.node');
+    expect(combined).toContain('read_only: true');
+    expect(combined).toContain('create_host_path: false');
     expect(compose.match(/\n\s+profiles:\n\s+- postgres\n/g)).toHaveLength(4);
-    expect(compose.match(/\n\s+profiles:\n\s+- rocksdb\n/g)).toHaveLength(1);
+    expect(compose.match(/\n\s+profiles:\n\s+- kasumi\n/g)).toHaveLength(1);
+    expect(compose).not.toMatch(/rocksdb/i);
   });
 
   it('documents profile-wide deployment and targeted development commands', async () => {
     const readme = await readProjectFile('README.md');
 
     expect(readme).toContain('docker compose --profile postgres up --build');
-    expect(readme).toContain('docker compose --profile rocksdb up --build');
+    expect(readme).toContain('docker compose --profile kasumi up --build');
     expect(readme).toContain('docker compose up postgres');
     expect(readme).toContain('docker compose up api worker --build');
     expect(readme).toMatch(/Do not enable\s+both complete profiles together/);
   });
 
-  it('bounds service logs without coupling the RocksDB profile to PostgreSQL', async () => {
+  it('bounds service logs without coupling the Kasumi profile to PostgreSQL', async () => {
     const compose = await readProjectFile('docker-compose.yml');
-    const combined = composeService(compose, 'combined-rocksdb');
+    const combined = composeService(compose, 'combined-kasumi');
 
     expect(compose).toContain('driver: local');
     expect(compose).toContain('max-size: "${DOCKER_LOG_MAX_SIZE:-10m}"');
     expect(compose).toContain('max-file: "${DOCKER_LOG_MAX_FILE:-5}"');
     expect(compose.match(/logging: \*bounded-logging/g)).toHaveLength(5);
-    expect(combined).toContain('- rocksdb');
+    expect(combined).toContain('- kasumi');
     expect(combined).not.toContain('depends_on:');
     expect(combined).not.toContain('SKIP_POSTGRES_MIGRATION');
     expect(combined).not.toContain('DATABASE_URL');
@@ -221,8 +228,10 @@ describe('production container contract', () => {
       '.env',
       '*.pem',
       '/data/',
+      '/kasumi/',
       '/rocksdb/',
       '/backups/',
+      '*.kasumi',
       '*.rocksdb',
       '/logs/',
       '/tests/',
@@ -246,10 +255,12 @@ describe('production container contract', () => {
 
     for (const pattern of [
       '/data/',
+      '/kasumi/',
       '/rocksdb/',
       '/backups/',
       '/checkpoints/',
       '/output/',
+      '*.kasumi',
       '*.rocksdb',
       '**/*-backups/',
       '**/*-checkpoints/',
@@ -258,14 +269,17 @@ describe('production container contract', () => {
     }
   });
 
-  it('builds the release image and loads the native RocksDB binding in CI', async () => {
+  it('builds the release image without RocksDB and checks its Kasumi storage boundary in CI', async () => {
     const workflow = await readProjectFile('.github/workflows/ci.yml');
 
     expect(workflow).toContain('docker build --tag polkaswap-indexer:ci .');
     expect(workflow).toContain('docker run --rm --entrypoint node polkaswap-indexer:ci');
-    expect(workflow).toContain("import('@harperfast/rocksdb-js')");
-    expect(workflow).toContain("RocksDatabase.open('/data/ci-native-smoke.rocksdb')");
+    expect(workflow).toContain("'@sora-substrate/type-definitions','@harperfast/rocksdb-js']");
+    expect(workflow).toContain('loadKasumiBinding(process.env.KASUMI_NATIVE_MODULE)');
+    expect(workflow).toContain('image must expect a mounted Kasumi addon and ship none');
+    expect(workflow).toContain('RocksDB support was removed');
     expect(workflow).toContain('docker compose --profile postgres config --quiet');
-    expect(workflow).toContain('docker compose --profile rocksdb config --quiet');
+    expect(workflow).toContain('docker compose --profile kasumi config --quiet');
+    expect(workflow).not.toContain("import('@harperfast/rocksdb-js')");
   });
 });

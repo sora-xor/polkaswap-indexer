@@ -7,7 +7,7 @@
 #   /bin/bash /absolute/path/run-pi-supervised.sh /absolute/path/original-runner.sh
 # newsyslog may send USR2 to this PID to drain the service and reopen its logs on
 # launchd restart. TERM and INT have the same graceful behavior; no timeout or
-# forced kill interrupts RocksDB shutdown. Keep PID files in a trusted directory.
+# forced kill interrupts the database shutdown. Keep PID files in a trusted directory.
 # launchd serializes starts of the same service, including stale-PID recovery.
 
 set -u

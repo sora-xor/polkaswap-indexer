@@ -3,28 +3,27 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { graphql } from 'graphql';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RocksDatabase } from '@harperfast/rocksdb-js';
 import { readConfig } from '../src/config.js';
 import { createSchema } from '../src/graphql/resolvers.js';
 import { validatePublicConnectionQuery } from '../src/graphql/query-policy.js';
 import { metrics } from '../src/metrics.js';
-import { RocksRepository, rocksCompactIndexKeysForDocument } from '../src/repository/rocksdb.js';
+import { KasumiRepository, compactIndexKeysForDocument } from '../src/repository/kasumi.js';
+import { KasumiStorage } from '../src/repository/kasumi-storage.js';
 import type { IndexerDocument } from '../src/repository/types.js';
+import { createKasumiDatabase, kasumiConfig, MEMORY_KASUMI_MODULE } from './support/kasumi.js';
 
 const old = `0x${'1'.repeat(64)}`;
 const replacement = `0x${'2'.repeat(64)}`;
 const other = `0x${'3'.repeat(64)}`;
 const config = (path: string, limit = 100_000) => ({
-  ...readConfig(), rocksdbPath: path, rocksdbBlockCacheMb: 4,
-  rocksdbWriteBufferManagerMb: 2, rocksdbParallelism: 1,
-  rocksdbDocumentCacheMax: 0, rocksdbQueryMaxScannedRows: limit,
+  ...readConfig(), ...kasumiConfig(path, { create: false }), kasumiQueryMaxScannedRows: limit,
 });
 const receipt = (id: string, claimOwner = replacement): IndexerDocument => ({
   collection: 'xorBurns', id, blockHeight: 28_191_817, timestamp: 100,
   data: { id, address: old, originalAddress: old, claimOwner, amount: '1',
     claimStatus: 'recipient-confirmation-required', blockHeight: 28_191_817, timestamp: 100 },
 });
-const internal = (repository: RocksRepository) => repository as unknown as { db: RocksDatabase };
+const internal = (repository: KasumiRepository) => repository as unknown as { db: KasumiStorage };
 const ownerFilter = { claimOwner: { equalTo: replacement } };
 const query = `query($filter: XorBurnFilter, $after: Cursor) {
   xorBurns(first: 1, orderBy: [ID_ASC], filter: $filter, after: $after) {
@@ -36,11 +35,12 @@ const query = `query($filter: XorBurnFilter, $after: Cursor) {
 describe('replacement burn-owner queries', () => {
   let directory: string;
   let path: string;
-  let repository: RocksRepository;
+  let repository: KasumiRepository;
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'polkaswap-burn-owner-'));
-    path = join(directory, 'indexer.rocksdb');
-    repository = new RocksRepository(config(path));
+    path = join(directory, 'indexer.kasumi');
+    createKasumiDatabase(path);
+    repository = new KasumiRepository(config(path));
     await repository.prepare();
   });
   afterEach(async () => {
@@ -87,14 +87,16 @@ describe('replacement burn-owner queries', () => {
     const documents = Array.from({ length: 300 }, (_, i) => receipt(`receipt-${String(i).padStart(3, '0')}`));
     await repository.upsertMany(documents);
     await repository.close();
-    const raw = RocksDatabase.open(path);
-    for (const document of documents) for (const key of rocksCompactIndexKeysForDocument(document)) await raw.remove(key);
-    await raw.put(['x', 'xorBurns', 'c-i', old, 'stale'], 1);
+    const raw = KasumiStorage.openExisting(path, MEMORY_KASUMI_MODULE);
+    await raw.transaction(async (transaction) => {
+      for (const document of documents) for (const key of compactIndexKeysForDocument(document)) await transaction.remove(key);
+      await transaction.put(['x', 'xorBurns', 'c-i', old, 'stale'], 1);
+    });
     raw.close();
-    repository = RocksRepository.openReadOnly(config(path));
+    repository = KasumiRepository.openReadOnly(config(path));
     await expect(repository.prepare()).rejects.toThrow('burn-owner index is incomplete');
     await repository.close();
-    repository = new RocksRepository(config(path));
+    repository = new KasumiRepository(config(path));
     const native = internal(repository).db;
     const original = native.transaction.bind(native);
     let pages = 0;
@@ -109,7 +111,7 @@ describe('replacement burn-owner queries', () => {
     expect((await repository.query('xorBurns', { filter: ownerFilter, orderBy: ['ID_ASC'], first: 1 })).totalCount).toBe(300);
     expect(await repository.get('xorBurns', documents[0].id)).toEqual(documents[0]);
     await repository.close();
-    repository = RocksRepository.openReadOnly(config(path));
+    repository = KasumiRepository.openReadOnly(config(path));
     await expect(repository.prepare()).resolves.toBeUndefined();
     expect((await repository.query('xorBurns', { filter: ownerFilter, orderBy: ['ID_ASC'], first: 1 })).totalCount).toBe(300);
   });
@@ -117,7 +119,7 @@ describe('replacement burn-owner queries', () => {
   it('restarts an interrupted owner-index rebuild without exposing a partial result', async () => {
     await repository.upsertMany(Array.from({ length: 300 }, (_, i) => receipt(`receipt-${i}`)));
     await repository.close();
-    repository = new RocksRepository(config(path));
+    repository = new KasumiRepository(config(path));
     const native = internal(repository).db;
     const original = native.transaction.bind(native);
     let calls = 0;
@@ -129,7 +131,7 @@ describe('replacement burn-owner queries', () => {
     await expect(repository.query('xorBurns', { filter: ownerFilter })).rejects.toThrow('prepare() first');
     interruption.mockRestore();
     await repository.close();
-    repository = new RocksRepository(config(path));
+    repository = new KasumiRepository(config(path));
     await repository.prepare();
     expect((await repository.query('xorBurns', { filter: ownerFilter, orderBy: ['ID_ASC'], first: 1 })).totalCount).toBe(300);
   });
@@ -137,7 +139,7 @@ describe('replacement burn-owner queries', () => {
   it('retains the scan budget for owner-selected residual misses and total counts', async () => {
     await repository.upsertMany([receipt('a'), receipt('b'), receipt('c')]);
     await repository.close();
-    repository = new RocksRepository(config(path, 2));
+    repository = new KasumiRepository(config(path, 2));
     await repository.prepare();
     const filter = { ...ownerFilter, amount: { greaterThan: '100' } };
     validatePublicConnectionQuery('xorBurns', ['ID_ASC'], filter);

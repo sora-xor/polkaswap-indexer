@@ -1,5 +1,9 @@
 # Pi private statistics initialization
 
+> Historical record. `initialize-pi-stats-recovery` opened RocksDB candidates and was removed
+> with RocksDB after `3ed713b`; `git show 3ed713b` retains the commands described
+> here. The databases they initialized are unchanged.
+
 The Pi operator path is separate from the MOF2 ordinary-copy initializer. It
 accepts only the retained, byte-verified APFS COW candidate at
 `/Users/administrator/apps/pi-indexer-recovery-20261009/restores/pi-stats-history-private-20261101`.

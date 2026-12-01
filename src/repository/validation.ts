@@ -243,7 +243,7 @@ const assertValidDocumentPosition = (name: 'blockHeight' | 'timestamp', value: u
 
 const PLAIN_DECIMAL_PATTERN = /^-?\d+(?:\.\d+)?$/;
 
-/** Decimal domain shared by RocksDB keys and PostgreSQL NUMERIC expressions. */
+/** Decimal domain shared by Kasumi keys and PostgreSQL NUMERIC expressions. */
 export const assertValidIndexedDecimal = (value: unknown, field = 'numeric field'): void => {
   if (value === null || value === undefined) return;
   if (typeof value !== 'string' && typeof value !== 'number') {

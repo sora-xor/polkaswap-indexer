@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readConfig } from '../src/config.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import { createGraphQLHandler } from '../src/server.js';
 import { ChainIndexer } from '../src/worker/chain.js';
+import { kasumiEnvironment } from './support/kasumi.js';
 
 import type { IndexerCollection, IndexerDocument } from '../src/repository/types.js';
 
@@ -18,20 +19,17 @@ type RetentionControls = {
   shouldPersistBackfillNetworkAggregate: (document: IndexerDocument, timestamp: number) => boolean;
 };
 
-describe('all-history snapshot preservation with native RocksDB', () => {
+describe('all-history snapshot preservation with Kasumi', () => {
   let temporary: string;
-  let repository: RocksRepository;
+  let repository: KasumiRepository;
 
   beforeEach(async () => {
     temporary = await mkdtemp(join(tmpdir(), 'polkaswap-all-history-'));
-    vi.stubEnv('STORAGE_ENGINE', 'rocksdb');
-    vi.stubEnv('ROCKSDB_PATH', join(temporary, 'indexer.rocksdb'));
-    vi.stubEnv('ROCKSDB_BLOCK_CACHE_MB', '16');
-    vi.stubEnv('ROCKSDB_WRITE_BUFFER_MANAGER_MB', '16');
-    vi.stubEnv('ROCKSDB_DOCUMENT_CACHE_MAX', '0');
-    vi.stubEnv('ROCKSDB_DOCUMENT_CACHE_MAX_BYTES', '0');
+    for (const [name, value] of Object.entries(kasumiEnvironment(join(temporary, 'indexer.kasumi')))) vi.stubEnv(name, value);
+    vi.stubEnv('KASUMI_DOCUMENT_CACHE_MAX', '0');
+    vi.stubEnv('KASUMI_DOCUMENT_CACHE_MAX_BYTES', '0');
     vi.stubEnv('CHAIN_SNAPSHOT_RETENTION_MODE', 'all');
-    repository = new RocksRepository(readConfig());
+    repository = new KasumiRepository(readConfig());
     await repository.prepare();
   });
 
@@ -65,7 +63,7 @@ describe('all-history snapshot preservation with native RocksDB', () => {
     expect(await repository.get('updatesStreams','chainState')).toEqual(checkpoint);
     await repository.validateCompactIndexes();
     await repository.close();
-    repository = new RocksRepository(readConfig());
+    repository = new KasumiRepository(readConfig());
     await repository.prepare();
     for (const document of documents) expect(await repository.get(document.collection,document.id)).toEqual(document);
     const {yoga} = createGraphQLHandler(readConfig(),repository);

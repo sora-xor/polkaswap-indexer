@@ -1,15 +1,24 @@
+import { unexecutedBridgeCall } from '../ethereum-bridge-history.js';
+import { countAccountCreationEvents } from '../account-creation-events.js';
+import { accountCreationMarker, loadAccountCreationPrefix, observeAccountCreationCoverage, type AccountCreationPrefix } from '../account-creation-coverage.js';
+import { loadClosedVaultHistory, matchesFinalizedVaultInventory, type ClosedVaultHistory } from '../closed-vault-history.js';
+import { historyWireAlias } from '../history-transaction-alias.js';
+import { canonicalCodecHex, wireBlockHex, wireExtrinsicHash } from '../scale-block.js';
+import { loadHistoricalTonswapCampaign, matchesHistoricalTonswapAnchors, loadPublicBurnPrefix, observePublicBurnActivity, type VerifiedPublicBurnPrefix } from '../public-burn-activity.js';
 import { admitPointBlock, initializePointsRecovery, pointAccount, pointBlockDocuments, pointValuation, referralPointDocuments, POINTS_REFERRAL_PREFIX, POINTS_RECOVERY_ID } from '../points-recovery.js';
 import { RecoveryQueryContexts } from '../recovery-query-context.js';
 import { RecoveryMetadataCache } from '../recovery-metadata-cache.js';
 import { decodeRecoveryHeader } from '../recovery-header.js';
-import { decodeRecoveryBlock, recoveryMetadataWitness, RECOVERY_EVENTS_KEY, RECOVERY_TIMESTAMP_KEY } from '../recovery-metadata.js';
-import { RECOVERY_CHECKPOINT, resolveBurnOwner, validateBurnRecoveryPolicy } from '../burn-recovery.js';
-import { assertNotStatsRecovery, requireStatsRecoveryState, restrictStatsRecoveryWrites, statsBlockCursor, statsReconciliationPending, verifyStatsCoreReconciliation, validateStatsRecoveryAdmission } from '../stats-recovery.js';
+import { decodeRecoveryBlock, RecoveryBlockDecoder, recoveryMetadataWitness, RECOVERY_EVENTS_KEY, RECOVERY_TIMESTAMP_KEY } from '../recovery-metadata.js';
+import { recoveryDecodingPolicy } from '../recovery-runtime-upgrades.js';
+import { burnAtoms, RECOVERY_CHECKPOINT, resolveBurnOwner, validateBurnRecoveryPolicy, type BurnRecoveryPolicy } from '../burn-recovery.js';
+import { STATS_CURSOR_ID, statsEvidenceDigest, assertNotStatsRecovery, requireStatsRecoveryState, restrictStatsRecoveryWrites, statsBlockCursor, statsReconciliationPending, verifyStatsCoreReconciliation, validateStatsRecoveryAdmission } from '../stats-recovery.js';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 
 import { ApiPromise, WsProvider } from '@polkadot/api';
+import { Struct, u8 } from '@polkadot/types';
 import type { OverrideBundleType } from '@polkadot/types/types';
 import soraTypes from '../runtime/sora-legacy-types.json' with { type: 'json' };
 
@@ -109,6 +118,7 @@ type CallLike = {
 
 type BlockExtrinsicContext = {
   id: string;
+  wireHash?: string;
   extrinsicIndex?: number;
   module: string;
   method: string;
@@ -161,7 +171,9 @@ type PoolState = {
   poolAccount: string;
   poolTokenSupply: bigint;
   liquidityUSD: string;
+  liquidityUSDExact?: string | null;
   priceUSD: string;
+  priceUSDExact?: string | null;
 };
 
 type SnapshotTypeName = 'DEFAULT' | 'HOUR' | 'DAY' | 'MONTH' | 'BLOCK';
@@ -627,6 +639,8 @@ const BRIDGE_PROXY_HISTORY_BACKFILL_BATCH_SIZE = 500;
 const BRIDGE_PROXY_HISTORY_BACKFILL_RPC_CONCURRENCY = 16;
 const XOR_SUPPLY_REPAIR_RPC_CONCURRENCY = 8;
 const FINALIZED_HEAD_RETRY_DELAY_MS = 5_000;
+/** A Stats backlog session publishes the verified core at least once per this many committed blocks. */
+const STATS_BACKLOG_SESSION_MAX_BLOCKS = 3_600;
 const FINALIZED_HEAD_POLL_INTERVAL_MS = 1_000;
 const DERIVED_STATE_REFRESH_RETRY_DELAY_MS = 15_000;
 const CHAIN_RPC_TIMEOUT_MS = 15_000;
@@ -890,14 +904,6 @@ const parseChainTimestamp = (codec: unknown, label: string): ParsedChainTimestam
   return { seconds: timestamp, milliseconds: text };
 };
 
-const canonicalCodecHex = (codec: unknown, label: string): string => {
-  const value = (codec as { toHex?: () => unknown } | null)?.toHex?.();
-  if (typeof value !== 'string' || !/^0x[0-9a-f]*$/i.test(value) || (value.length - 2) % 2 !== 0) {
-    throw new Error(`${label} did not expose canonical SCALE bytes`);
-  }
-  return value.toLowerCase();
-};
-
 const isPrunedHistoricalStateErrorValue = (error: unknown): boolean => {
   const message = error instanceof Error ? error.message : String(error);
   return message.includes('State already discarded') || message.includes('unknown Block');
@@ -1009,6 +1015,25 @@ const decimalToString = (value: bigint, decimals = DECIMALS, precision = 18): st
 };
 
 const scaledToString = (value: bigint, precision = 10): string => decimalToString(value, 18, precision);
+
+/** Current fixed-point marks carry their full precision. Absence in the qualified route map is meaningful. */
+const exactAssetPrice = (prices: Map<string, bigint>, id: string): string | null => {
+  const price = prices.get(id);
+  return price === undefined ? null : scaledToString(price, 18);
+};
+
+/** Price the complete reserve inventory, including zero legs whose asset has no mark. */
+const exactPoolLiquidity = (
+  baseReserve: bigint, targetReserve: bigint, basePrice: bigint | undefined, targetPrice: bigint | undefined,
+  baseDecimals: number | undefined, targetDecimals: number | undefined,
+): string | null => {
+  if ((baseReserve !== 0n && (basePrice === undefined || baseDecimals === undefined)) ||
+      (targetReserve !== 0n && (targetPrice === undefined || targetDecimals === undefined))) return null;
+  const precision = Math.max(baseDecimals ?? 0, targetDecimals ?? 0);
+  const base = baseReserve * (basePrice ?? 0n) * 10n ** BigInt(precision - (baseDecimals ?? 0));
+  const target = targetReserve * (targetPrice ?? 0n) * 10n ** BigInt(precision - (targetDecimals ?? 0));
+  return decimalToString(base + target, 18 + precision, 18 + precision);
+};
 
 const decimalStringToScaled = (value: unknown): bigint => {
   const text = String(value ?? '0');
@@ -1429,7 +1454,7 @@ export const createXorBurnDocumentsFromEvents = (
     if (!burn) return [];
 
     const extrinsic = burn.extrinsicIndex === null ? undefined : extrinsics[burn.extrinsicIndex];
-    const txHash = extrinsic?.hash?.toString?.();
+    const txHash = extrinsic && wireExtrinsicHash(extrinsic);
     const id = `${blockHash.toLowerCase()}:${eventIndex}`;
     const campaign = extrinsic && getTonswapCampaign(extrinsic.method.section, extrinsic.method.method, getUtilityCalls(extrinsic));
     const nexusRecipient = extrinsic ? getExtrinsicNexusRecipient(extrinsic) : undefined;
@@ -1467,6 +1492,36 @@ export const createXorBurnDocumentsFromEvents = (
     ];
   });
 };
+
+/** Reject incomplete event fields or missing extrinsics before publishing a network-wide economic total. */
+export function publicXorBurnReceipts(...args: Parameters<typeof createXorBurnDocumentsFromEvents>): IndexerDocument[] {
+  const [, , , signedBlock, events] = args;
+  const amounts = new Map<number, bigint>();
+  for (const [index, { event, phase }] of events.entries()) {
+    if (event.section !== 'assets' || event.method.toLowerCase() !== 'burn') continue;
+    const values = event.data.toArray?.() ?? [];
+    const [first, second, amount] = values;
+    if (values.length !== 3 || first == null || second == null ||
+        (!canonicalSoraAssetId(first) && !canonicalSoraAssetId(second))) {
+      throw new Error('Unrecognized assets.Burn event layout');
+    }
+    if (canonicalSoraAssetId(first) !== XOR && canonicalSoraAssetId(second) !== XOR) continue;
+    // The executing runtime encodes the event amount as an unsigned u128. Do not coerce malformed values into zero.
+    const units = String(amount);
+    if (!/^(?:0|[1-9]\d{0,38})$/.test(units) || BigInt(units) >= (1n << 128n) ||
+        (phase.isApplyExtrinsic && !signedBlock.block.extrinsics[phase.asApplyExtrinsic.toNumber()])) {
+      throw new Error('Incomplete finalized XOR burn evidence');
+    }
+    amounts.set(index, BigInt(units));
+  }
+  if (!amounts.size) return [];
+  const receipts = createXorBurnDocumentsFromEvents(...args);
+  if (receipts.length !== amounts.size || receipts.some(({ data }) =>
+    typeof data.eventIndex !== 'number' || typeof data.amount !== 'string' || burnAtoms(data.amount) !== amounts.get(data.eventIndex))) {
+    throw new Error('Finalized XOR burn amounts disagree with the event receipts');
+  }
+  return receipts;
+}
 
 const collectAssetsInto = (value: unknown, assets: Set<string>): void => {
   if (!value) return;
@@ -1829,6 +1884,10 @@ const assetMovementFromEvent = (record: EventRecord): AssetMovement | null => {
 
   if (event.section === 'assets') {
     if (event.method === 'Transfer') {
+      // Historical tuple versions emit (from, to, assetId, amount); named and earlier asset-first forms also exist.
+      if (!data.assetId && !data.currencyId && canonicalSoraAssetId(data.arg2)) {
+        return { assetId: String(data.arg2), sender: firstString(data, ['arg0']), recipient: firstString(data, ['arg1']), amount: data.arg3 };
+      }
       return {
         assetId: firstString(data, ['assetId', 'currencyId', 'arg0']),
         sender: firstString(data, ['from', 'source', 'arg1']),
@@ -1894,7 +1953,7 @@ const FailedBridgeRequestStatuses = new Set(['Failed', 'Refunded']);
 const CompletedBridgeRequestStatus = 'Done';
 
 /** Finds the asset movement that belongs to an inbound bridge request, scoped by decoded message hints when present. */
-const findIncomingBridgeMovement = (events: EventRecord[], expectedRecipient = '', expectedAssetId = ''): AssetMovement | null => {
+const findIncomingBridgeMovement = (events: EventRecord[], expectedRecipient = '', expectedAssetId = '', exactZero = false): AssetMovement | null => {
   for (const event of events) {
     const movement = assetMovementFromEvent(event);
     if (!movement?.assetId || !movement.recipient || movement.amount === undefined || movement.amount === null) continue;
@@ -1902,7 +1961,7 @@ const findIncomingBridgeMovement = (events: EventRecord[], expectedRecipient = '
     if (expectedAssetId && movement.assetId !== expectedAssetId) continue;
 
     try {
-      if (codecToBigInt(movement.amount) > 0n) return movement;
+      if (exactZero ? codecToBigInt(movement.amount) === 0n : codecToBigInt(movement.amount) > 0n) return movement;
     } catch {
       continue;
     }
@@ -2125,7 +2184,12 @@ const createHistoryData = (
 
   if (module === 'ethBridge' && method === 'transferToSidechain') {
     const assetId = firstString(args, ['assetId']);
-    const { requestHash, status } = bridgeRequestUpdate(events);
+    if (findEvent(events, 'system', 'ExtrinsicFailed')) return { ...result, data: unexecutedBridgeCall(args) };
+    const registered = findEvent(events, 'ethBridge', 'RequestRegistered');
+    const registeredHash = firstString(registered ?? {}, ['hash', 'requestHash', 'arg0']);
+    const update = bridgeRequestUpdate(events);
+    const requestHash = isNonzeroCanonicalSubstrateHash(registeredHash) ? registeredHash : '';
+    const status = requestHash && update.requestHash === requestHash ? update.status : '';
     return {
       data: {
         ...createAmountData(assetId, args.amount, prices, assets),
@@ -2239,6 +2303,7 @@ const createBridgeProxyIncomingContext = (
 
   return {
     ...base,
+    wireHash: undefined,
     id: `${request.requestHash}-mint`,
     module: 'bridgeProxy',
     method: 'mint',
@@ -2540,6 +2605,15 @@ export class ChainIndexer {
   private readonly recoveryQueryProviders = new WeakMap<ApiPromise, WsProvider>();
   private readonly recoveryQueryContexts = new Map<ApiPromise, RecoveryQueryContexts>();
   private recoveryMetadataCache: RecoveryMetadataCache | null = null;
+  private readonly closedVaultHistory: ClosedVaultHistory | null = null;
+  private readonly historicalTonswapCampaign: VerifiedPublicBurnPrefix | null = null;
+  private historicalTonswapVerified = false;
+  private historicalTonswapRetryAt = 0;
+  private readonly publicBurnPrefix: VerifiedPublicBurnPrefix | null = null;
+  private readonly accountCreationPrefix: AccountCreationPrefix | null = null;
+  private readonly recoveryBlockDecoder: RecoveryBlockDecoder | null = null;
+  /** Admitted policy with reviewed runtime upgrades applied to its execution witnesses only. */
+  private readonly recoveryDecodingPolicy: BurnRecoveryPolicy | null = null;
   private primaryProvider: WsProvider | null = null;
   private observedGenesisHash: string | null = null;
   private legacyBlockApi: ApiPromise | null = null;
@@ -2576,6 +2650,14 @@ export class ChainIndexer {
   private hourlyRetentionSeek: RepositoryQueryArgs['seek'];
   private pendingFinalizedBlock = 0;
   private finalizedHeadDrainRunning = false;
+  /**
+   * Stats mode: the committed checkpoint whose verified core is not yet published, and whether its complete
+   * refresh owes snapshots. Every Stats commit records it; only a successful complete refresh at that
+   * checkpoint clears it, so a failed refresh is retried even when no newer block is indexable.
+   */
+  private statsCoreRefreshOwed: { block: number; includeSnapshots: boolean } | null = null;
+  /** Upper bound of one Stats backlog session, after which it publishes the core before continuing. */
+  private readonly statsBacklogSessionMaxBlocks = STATS_BACKLOG_SESSION_MAX_BLOCKS;
   private finalizedHeadRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private finalizedHeadPollTimer: ReturnType<typeof setInterval> | null = null;
   private finalizedHeadPollRunning = false;
@@ -2648,15 +2730,29 @@ export class ChainIndexer {
   };
 
   constructor(config: ChainIndexerConfig, private readonly repository: IndexerRepository) {
+    if (config.recoveryRuntimeUpgrades && !config.burnRecoveryPolicy) {
+      throw new Error('Recovery runtime upgrades require a pinned recovery policy');
+    }
+    // Decoding-only view; every policy identity, admission and entitlement check keeps the admitted policy.
+    this.recoveryDecodingPolicy = config.burnRecoveryPolicy
+      ? recoveryDecodingPolicy(config.burnRecoveryPolicy, config.recoveryRuntimeUpgrades)
+      : null;
     if (config.statsRecoveryAdmission) {
       const admission = validateStatsRecoveryAdmission(config.statsRecoveryAdmission);
-      if (!isDeepStrictEqual(admission.policy, config.burnRecoveryPolicy) ||
-          config.rocksdbPath !== admission.databasePath || config.storageEngine !== 'rocksdb' ||
+      // The admitted database is the verified Kasumi transfer of the admission's original database.
+      const admittedStorage = config.storageEngine === 'kasumi' && !!config.kasumiTransfer &&
+        config.kasumiTransfer.sourcePath === admission.databasePath && config.kasumiTransfer.destinationPath === config.kasumiPath;
+      if (!isDeepStrictEqual(admission.policy, config.burnRecoveryPolicy) || !admittedStorage ||
           config.chainStartBlock !== admission.prefix.block + 1 || config.hourlyRepairFile ||
           (config.snapshotRetentionMode !== undefined && config.snapshotRetentionMode !== 'all')) {
         throw new Error('Stats/history mode requires its exact policy, admitted database and suffix start');
       }
       this.repository = restrictStatsRecoveryWrites(repository, admission);
+      this.closedVaultHistory = loadClosedVaultHistory(admission, process.env);
+      this.historicalTonswapCampaign = loadHistoricalTonswapCampaign(admission, process.env);
+      this.publicBurnPrefix = loadPublicBurnPrefix(process.env.PUBLIC_BURN_PREFIX_PATH, process.env.PUBLIC_BURN_PREFIX_SHA256, admission);
+      this.accountCreationPrefix = loadAccountCreationPrefix(admission, process.env);
+      this.recoveryBlockDecoder = new RecoveryBlockDecoder(this.recoveryDecodingPolicy!);
     }
     const pageSize = config.derivedStorageEntriesPageSize ?? DEFAULT_DERIVED_STORAGE_ENTRIES_PAGE_SIZE;
     if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 1_000) {
@@ -2697,6 +2793,10 @@ export class ChainIndexer {
       }
     }
     this.publishStatusMetrics();
+    if (this.config.statsRecoveryAdmission) {
+      metrics.setGauge('indexer_worker_stats_backlog_active', {}, 0);
+      metrics.setGauge('indexer_worker_stats_core_refresh_owed', {}, 0);
+    }
   }
 
   getStatus(): ChainIndexerStatus {
@@ -2891,7 +2991,7 @@ export class ChainIndexer {
           parentHash,
           timestampMilliseconds: timestampIdentity.milliseconds,
           finalizedBlock,
-          blockSha256: createHash('sha256').update(Buffer.from(canonicalCodecHex(fetched.signedBlock.block, 'checkpoint repair block').slice(2), 'hex')).digest('hex'),
+          blockSha256: createHash('sha256').update(Buffer.from(wireBlockHex(fetched.signedBlock.block, 'checkpoint repair block').slice(2), 'hex')).digest('hex'),
           eventsSha256: createHash('sha256').update(Buffer.from(canonicalCodecHex(fetched.events, 'checkpoint repair events').slice(2), 'hex')).digest('hex'),
           baselineBlock: targetBlock - 1,
           baselineHash: parentHash,
@@ -3623,6 +3723,7 @@ export class ChainIndexer {
     const resourceTasks: Promise<unknown>[] = [this.invokeFinalizedHeadUnsubscribe(unsubscribe),
       ...[...this.recoveryQueryContexts.values()].map((contexts) => contexts.close())];
     this.recoveryMetadataCache?.close();
+    this.recoveryBlockDecoder?.close();
     this.recoveryQueryContexts.clear();
     if (api) resourceTasks.push(this.disconnectResource(api, 'SORA chain API'));
     if (provider) resourceTasks.push(this.disconnectResource(provider, 'SORA WebSocket provider'));
@@ -3677,6 +3778,7 @@ export class ChainIndexer {
       true,
       true
     );
+    this.noteStatsCoreRefreshed(maintenanceBlock, true);
     return maintenanceBlock;
   }
 
@@ -4682,6 +4784,7 @@ export class ChainIndexer {
         ) ? [index] : []
       );
       const batchDocuments: IndexerDocument[] = [];
+      const aliasPairs: IndexerDocument[][] = [];
       const accountTransactionDocuments: IndexerDocument[] = [];
       const obsoleteAccountTransactionSources = new Map<string, Set<string>>();
 
@@ -4714,7 +4817,9 @@ export class ChainIndexer {
               timestamp,
               historyDocument
             );
-            batchDocuments.push(historyDocument);
+            const alias = historyWireAlias(historyDocument);
+            if (alias) aliasPairs.push([historyDocument, alias]);
+            else batchDocuments.push(historyDocument);
             accountTransactionDocuments.push(...contextAccountTransactionDocuments);
             for (const obsoleteId of this.obsoleteAccountTransactionIdsFromHistory(
               historyDocument,
@@ -4730,6 +4835,7 @@ export class ChainIndexer {
 
       if (this.isStopping()) return;
       await this.upsertDocumentsInCallChunks(batchDocuments);
+      for (const pair of aliasPairs) await this.repository.upsertMany(pair);
       await this.upsertDocumentsInCallChunks(accountTransactionDocuments);
       await this.assertAccountTransactionDocumentsStored(accountTransactionDocuments);
       const canonicalAccountTransactionIds = new Set(
@@ -4816,6 +4922,7 @@ export class ChainIndexer {
       const fee = this.extractNetworkFee(eventsForExtrinsic);
       const context: BlockExtrinsicContext = {
         id,
+        wireHash: wireExtrinsicHash(extrinsic),
         module: extrinsic.method.section,
         method: extrinsic.method.method,
         address,
@@ -5034,7 +5141,7 @@ export class ChainIndexer {
           { blockHeight: { lessThanOrEqualTo: lastIndexed } }] }, orderBy: ['TIMESTAMP_ASC'],
       })) {
         for (const document of page) {
-          if (++boundaryRows > this.config.rocksdbQueryMaxScannedRows) throw new Error('Stats rolling boundary exceeds its bounded row limit');
+          if (++boundaryRows > this.config.kasumiQueryMaxScannedRows) throw new Error('Stats rolling boundary exceeds its bounded row limit');
           if (!Number.isSafeInteger(document.blockHeight) || Number(document.blockHeight) < 0 ||
               Number(document.blockHeight) > lastIndexed || document.id !== `block-${document.blockHeight}` ||
               document.data.type !== 'BLOCK' || document.timestamp !== precedingTimestamp ||
@@ -5195,12 +5302,20 @@ export class ChainIndexer {
 
   private async drainFinalizedHeads(): Promise<void> {
     if (this.isStopping() || !this.api || this.finalizedHeadDrainRunning) return;
+    // Stats mode: after a failure, head notifications and archive polls wait for the scheduled retry instead of
+    // repeating a month-window rebuild or a complete refresh back to back.
+    if (this.config.statsRecoveryAdmission && this.finalizedHeadRetryTimer) return;
 
     this.finalizedHeadDrainRunning = true;
 
     try {
       let nextBlock = (await this.getLastIndexedBlock()) + 1;
       while (!this.isStopping() && nextBlock <= this.pendingFinalizedBlock) {
+        if (this.exceedsStatsBacklogThreshold(nextBlock)) {
+          if (!(await this.drainStatsBacklog(nextBlock))) return;
+          nextBlock = (await this.getLastIndexedBlock()) + 1;
+          continue;
+        }
         try {
           const batchEnd = Math.min(
             nextBlock + this.config.finalizedCatchupPrefetchConcurrency - 1,
@@ -5240,11 +5355,17 @@ export class ChainIndexer {
           if (!this.isStopping()) {
             this.recordError(error);
             console.error(`Failed to index finalized block ${nextBlock}`, error);
+            // The block failed before its commit: keep the core published at the last committed checkpoint
+            // while it is retried. A block that committed and failed its own refresh is retried by the timer.
+            if ((this.statsCoreRefreshOwed?.block ?? nextBlock) < nextBlock) await this.publishOwedStatsCore();
             this.scheduleFinalizedHeadRetry();
           }
           return;
         }
       }
+
+      // A checkpoint whose complete refresh failed is published again, even without a newer block.
+      if (!this.isStopping() && this.statsCoreRefreshOwed !== null && !(await this.publishOwedStatsCore())) return;
 
       if (this.finalizedHeadRetryTimer) {
         clearTimeout(this.finalizedHeadRetryTimer);
@@ -5259,6 +5380,148 @@ export class ChainIndexer {
     } finally {
       this.finalizedHeadDrainRunning = false;
     }
+  }
+
+  /** Stats mode only: whether more finalized blocks than the configured threshold await indexing. */
+  private exceedsStatsBacklogThreshold(nextBlock: number): boolean {
+    const threshold = this.config.statsBacklogThresholdBlocks ?? 0;
+    return Boolean(this.config.statsRecoveryAdmission) && threshold > 0 &&
+      this.pendingFinalizedBlock - nextBlock + 1 > threshold;
+  }
+
+  /**
+   * Drains a Stats-mode finalized backlog with the startup backfill semantics, then publishes the
+   * complete core once through the startup maintenance refresh.
+   *
+   * Each block still commits atomically with its checkpoint, Stats cursor, invalidated core
+   * reconciliation marker and coverage rows; only the serial complete refresh per block is
+   * deferred, so the core stays unavailable (never stale) until the closing refresh. The rolling
+   * network windows are rebuilt once from the stored BLOCK rows, as on startup, and flushed with
+   * the last block of each target. Blocks finalized meanwhile extend the session up to
+   * `statsBacklogSessionMaxBlocks`, so the drain returns to one complete refresh per block only once
+   * caught up, and publishes the core at least once per bound when blocks arrive as fast as it drains.
+   *
+   * @returns true once the session's blocks are published; false when stopping or after a recorded
+   * failure, for which a drain retry is scheduled. A failed block first publishes the core at the last
+   * committed checkpoint, and a failed closing refresh is repeated by the retry even when no further
+   * block is indexable (`publishOwedStatsCore`).
+   */
+  private async drainStatsBacklog(firstBlock: number): Promise<boolean> {
+    let nextBlock = firstBlock;
+    const lastSessionBlock = firstBlock + this.statsBacklogSessionMaxBlocks - 1;
+    let targetBlock = Math.min(this.pendingFinalizedBlock, lastSessionBlock);
+    console.info(
+      `Stats backlog of ${this.pendingFinalizedBlock - firstBlock + 1} finalized blocks exceeds ` +
+        `${this.config.statsBacklogThresholdBlocks}; indexing from SORA block ${firstBlock} with backfill semantics`
+    );
+    metrics.increment('indexer_worker_stats_backlog_sessions_total');
+    metrics.setGauge('indexer_worker_stats_backlog_active', {}, 1);
+    try {
+      const networkAggregateWindows = await this.initializeNetworkBackfillWindows(firstBlock - 1);
+      const backfillRetentionTimestamp = Math.floor(Date.now() / 1_000);
+      const concurrency = this.config.finalizedCatchupPrefetchConcurrency;
+      for (;;) {
+        if (this.isStopping()) return false;
+        if (nextBlock > targetBlock && targetBlock < lastSessionBlock) {
+          // An archive-backed worker learns new heads only between drains, so ask once more.
+          this.pendingFinalizedBlock = Math.max(this.pendingFinalizedBlock, await this.getIndexableFinalizedBlock());
+          if (this.isStopping()) return false;
+        }
+        // Blocks finalized meanwhile join the session up to its bound: its windows hold every committed block.
+        targetBlock = Math.min(Math.max(targetBlock, this.pendingFinalizedBlock), lastSessionBlock);
+        if (nextBlock > targetBlock) break;
+
+        const batchEnd = Math.min(nextBlock + concurrency - 1, targetBlock);
+        const blocks = Array.from({ length: batchEnd - nextBlock + 1 }, (_item, index) => nextBlock + index);
+        const fetchedBlocks = await mapWithConcurrency(blocks, concurrency, (block) => this.fetchBlockByNumber(block));
+        for (let index = 0; index < fetchedBlocks.length; index += 1) {
+          if (this.isStopping()) return false;
+          const block = blocks[index];
+          const fetchedBlockHeight = fetchedBlocks[index].signedBlock.block.header.number.toNumber();
+          if (fetchedBlockHeight !== block) {
+            throw new Error(`Fetched SORA block ${fetchedBlockHeight} while indexing finalized block ${block}`);
+          }
+
+          const valuationState = await this.ensureLiveValuationState(block);
+          await this.indexFetchedBlock(fetchedBlocks[index], {
+            refreshDerivedState: false,
+            networkAggregateWindows,
+            flushNetworkAggregates: block === targetBlock,
+            backfillRetentionTimestamp,
+            historicalValuationState: valuationState,
+            retireExpiredNetworkBlocks: block === targetBlock || block % this.config.chainBatchSize === 0,
+          });
+          if (this.isStopping()) return false;
+          this.promoteLiveValuationState(valuationState);
+          nextBlock = block + 1;
+          metrics.increment('indexer_worker_stats_backlog_blocks_total');
+          if (block % this.config.chainBatchSize === 0) {
+            console.info(`Indexed SORA block ${block}/${targetBlock} (Stats backlog)`);
+          }
+        }
+      }
+
+      const bounded = targetBlock === lastSessionBlock && this.pendingFinalizedBlock > lastSessionBlock;
+      if (!(await this.publishOwedStatsCore())) return false;
+      console.info(bounded
+        ? `Stats backlog session reached its ${this.statsBacklogSessionMaxBlocks}-block bound at SORA block ${targetBlock}; ` +
+          'published the core and continuing'
+        : `Stats backlog indexed through SORA block ${targetBlock}; resuming one complete refresh per block`);
+      return true;
+    } catch (error) {
+      if (!this.isStopping()) {
+        this.recordError(error);
+        console.error(`Failed to index finalized block ${nextBlock}`, error);
+        // Keep the core published at the last committed checkpoint while the failing block is retried.
+        if (this.statsCoreRefreshOwed !== null) await this.publishOwedStatsCore();
+        this.scheduleFinalizedHeadRetry();
+      }
+      return false;
+    } finally {
+      metrics.setGauge('indexer_worker_stats_backlog_active', {}, 0);
+    }
+  }
+
+  /**
+   * Publishes the verified core at the current checkpoint while its complete refresh is owed: the startup
+   * maintenance refresh when snapshots are owed (after a backlog session), otherwise the serial complete
+   * refresh. A failure is recorded and schedules a drain retry, which repeats it even when no newer block
+   * is indexable; a later block's own complete refresh takes the obligation over.
+   */
+  private async publishOwedStatsCore(): Promise<boolean> {
+    const owed = this.statsCoreRefreshOwed;
+    if (owed === null) return true;
+    let block = owed.block;
+    try {
+      block = await this.getLastIndexedBlock();
+      // Every Stats commit records the obligation, so it names the checkpoint; publish the checkpoint regardless.
+      if (block !== owed.block) this.setStatsCoreRefreshOwed({ block, includeSnapshots: owed.includeSnapshots });
+      if (owed.includeSnapshots) {
+        await this.runStartupMaintenance(block);
+      } else {
+        await this.refreshDerivedState(block, await this.indexedProjectionTimestamp(block), false, true);
+        this.noteStatsCoreRefreshed(block, false);
+      }
+      return !this.isStopping() && this.statsCoreRefreshOwed === null;
+    } catch (error) {
+      if (!this.isStopping()) {
+        this.recordError(error);
+        console.error(`Failed to refresh the complete Stats core at SORA block ${block}`, error);
+        this.scheduleFinalizedHeadRetry();
+      }
+      return false;
+    }
+  }
+
+  private setStatsCoreRefreshOwed(owed: { block: number; includeSnapshots: boolean } | null): void {
+    this.statsCoreRefreshOwed = owed;
+    metrics.setGauge('indexer_worker_stats_core_refresh_owed', {}, owed === null ? 0 : 1);
+  }
+
+  /** Clears the publication obligation once a complete refresh at its checkpoint, with any owed snapshots, succeeded. */
+  private noteStatsCoreRefreshed(block: number, includeSnapshots: boolean): void {
+    const owed = this.statsCoreRefreshOwed;
+    if (owed !== null && owed.block === block && (includeSnapshots || !owed.includeSnapshots)) this.setStatsCoreRefreshOwed(null);
   }
 
   private async indexBlockByNumber(block: number, options: IndexBlockOptions = {}): Promise<void> {
@@ -5340,7 +5603,7 @@ export class ChainIndexer {
   ): Promise<FetchedBlockPayload> {
     const runRpc: RpcExecutor =
       executeRpc ?? ((createRequest, label) => this.withRpcTimeout(createRequest, label));
-    const policy = this.config.burnRecoveryPolicy;
+    const policy = this.recoveryDecodingPolicy;
     if (policy) {
       const header = this.config.statsRecoveryAdmission
         ? decodeRecoveryHeader(hash, await runRpc(() => blockApi.rpc.chain.getHeader.raw(hash), `recovery.chain.getHeader.raw(${hash})`))
@@ -5356,11 +5619,13 @@ export class ChainIndexer {
           runRpc(() => blockApi.rpc.state.getStorage.raw(RECOVERY_EVENTS_KEY, hash), `recovery.rawEvents(${hash})`),
           runRpc(() => blockApi.rpc.state.getStorage.raw(RECOVERY_TIMESTAMP_KEY, hash), `recovery.rawTimestamp(${hash})`),
         ]);
-        const decoded = decodeRecoveryBlock(policy, hash, height, String(metadata), rawBlock, String(rawEvents), String(rawTimestamp));
+        const decoded = this.recoveryBlockDecoder
+          ? this.recoveryBlockDecoder.decode(policy, hash, height, String(metadata), rawBlock, String(rawEvents), String(rawTimestamp))
+          : decodeRecoveryBlock(policy, hash, height, String(metadata), rawBlock, String(rawEvents), String(rawTimestamp));
         return {
           fetchedBlock: { requestedHash: hash, signedBlock: decoded.signedBlock,
             events: Array.from(decoded.events) as unknown as EventRecord[], timestamp: Math.floor(Number(decoded.timestampMilliseconds) / 1000) },
-          blockHex: decoded.signedBlock.block.toHex(), eventsHex: decoded.events.toHex(),
+          blockHex: wireBlockHex(decoded.signedBlock.block, `SORA block ${hash}`), eventsHex: decoded.events.toHex(),
           timestampMilliseconds: decoded.timestampMilliseconds,
         };
       }
@@ -5381,7 +5646,7 @@ export class ChainIndexer {
           timestamp: timestamp.seconds,
         },
         blockHex: requireCanonicalBytes
-          ? canonicalCodecHex((signedBlock as { block?: unknown })?.block, `SORA block ${hash}`)
+          ? wireBlockHex((signedBlock as { block?: unknown })?.block, `SORA block ${hash}`)
           : null,
         eventsHex: requireCanonicalBytes ? canonicalCodecHex(eventsCodec, `SORA events ${hash}`) : null,
         timestampMilliseconds: timestamp.milliseconds,
@@ -5415,7 +5680,7 @@ export class ChainIndexer {
         timestamp: timestamp.seconds,
       },
       blockHex: requireCanonicalBytes
-        ? canonicalCodecHex((signedBlock as { block?: unknown })?.block, `SORA block ${hash}`)
+        ? wireBlockHex((signedBlock as { block?: unknown })?.block, `SORA block ${hash}`)
         : null,
       eventsHex: requireCanonicalBytes ? canonicalCodecHex(eventsCodec, `SORA events ${hash}`) : null,
       timestampMilliseconds: timestamp.milliseconds,
@@ -5726,7 +5991,7 @@ export class ChainIndexer {
       const calls = getUtilityCalls(extrinsic as any);
       const callNames = calls.map((call) => `${call.module}.${call.method}`);
       const address = getSigner(extrinsic as any);
-      const history = createHistoryData(
+      let history = createHistoryData(
         extrinsic.method.section,
         extrinsic.method.method,
         args,
@@ -5735,6 +6000,16 @@ export class ChainIndexer {
         valuationPrices,
         valuationAssets
       );
+      if (extrinsic.method.section === 'bridgeMultisig' && extrinsic.method.method === 'asMulti') {
+        const finalized = findEvent(historyEvents, 'ethBridge', 'IncomingRequestFinalized');
+        if (finalized || failed || findEvent(historyEvents, 'bridgeMultisig', 'NewMultisig') ||
+            findEvent(historyEvents, 'bridgeMultisig', 'MultisigApproval')) {
+          const settled = !failed && finalized
+            ? await this.ethereumSettlement(extrinsic.method, args, historyEvents, finalized, canonicalBlockHash, valuationPrices, valuationAssets)
+            : null;
+          history = settled ?? { data: unexecutedBridgeCall(args), from: address, to: '', assets: collectAssets(args) };
+        }
+      }
       const id = extrinsic.hash?.toString?.() || `${blockHeight}-${index}`;
       const fee = this.extractNetworkFee(eventsForExtrinsic);
       if (extrinsic.isSigned && fee > 0n) feePayingSignedTransactions += 1;
@@ -5768,6 +6043,7 @@ export class ChainIndexer {
       currentAccounts.forEach((account) => touchedAccounts.add(account));
       const context = {
         id,
+        wireHash: wireExtrinsicHash(extrinsic),
         extrinsicIndex: index,
         module: extrinsic.method.section,
         method: extrinsic.method.method,
@@ -5809,13 +6085,23 @@ export class ChainIndexer {
       historicalValuationState?.orderBookLiquidityComplete ?? true;
     const vaultEventOccurrences = new Map<string, Map<EventRecord, number>>();
 
-    if (!this.config.statsRecoveryAdmission) {
+    if (statsCursor) {
+      const previous = await this.repository.get('updatesStreams', STATS_CURSOR_ID);
+      observeAccountCreationCoverage(previous, statsCursor, this.accountCreationPrefix);
+      if (this.historicalTonswapCampaign && await this.verifyHistoricalTonswapCampaign()) {
+        statsCursor.data.tonswapCampaignSha256 = this.historicalTonswapCampaign.sha256;
+      }
+      observePublicBurnActivity(previous, statsCursor,
+        () => publicXorBurnReceipts(canonicalBlockHash, blockHeight, timestamp, signedBlock, events, valuationAssets), this.publicBurnPrefix);
+    } else if (!this.config.statsRecoveryAdmission) {
       documents.push(...this.recoveryBurnDocuments(createXorBurnDocumentsFromEvents(canonicalBlockHash, blockHeight, timestamp, signedBlock, events, valuationAssets)));
     }
 
     for (const context of extrinsicContexts) {
       const historyDocument = this.createHistoryElementDocument(context, blockHeight, timestamp, blockHash);
       documents.push(historyDocument);
+      const alias = historyWireAlias(historyDocument);
+      if (alias) documents.push(alias);
       documents.push(...this.createAccountTransactionDocuments(context, blockHeight, timestamp, historyDocument));
       context.accounts.forEach((account) => latestHistoryByAccount.set(account, context.id));
       if (!this.config.statsRecoveryAdmission) this.applyAccountPointUpdates(
@@ -5855,6 +6141,11 @@ export class ChainIndexer {
       .map((account) => pointAccount(account, this.config.burnRecoveryPolicy, blockHeight))
       .filter((key): key is string => key !== null && !existingAccountMeta.has(key))).size;
 
+    // Full finalized Events, including initialization/finalization, define creations.
+    // Legacy first-participation and personal entitlement records remain independent.
+    const creationParentHash = signedBlock.block.header.parentHash?.toString?.().toLowerCase() ?? '';
+    const accountCreationEvents = this.config.statsRecoveryAdmission && isNonzeroCanonicalSubstrateHash(canonicalBlockHash) && isNonzeroCanonicalSubstrateHash(creationParentHash)
+      ? accountCreationMarker(canonicalBlockHash, creationParentHash, countAccountCreationEvents(events), statsEvidenceDigest(this.config.statsRecoveryAdmission)) : null;
     const networkBlockDocument: IndexerDocument = {
       collection: collection('networkSnapshots'),
       id: `block-${blockHeight}`,
@@ -5865,6 +6156,7 @@ export class ChainIndexer {
         type: 'BLOCK',
         timestamp,
         accounts: newAccountCount,
+        ...(accountCreationEvents ? { accountCreationEvents } : {}),
         transactions: feePayingSignedTransactions,
         fees: totalFees.toString(),
         liquidityUSD: orderBookLiquidityComplete ? valuationLiquidityStats.liquidityUSD : null,
@@ -5938,13 +6230,19 @@ export class ChainIndexer {
     ));
     if (pointPrevious && this.config.burnRecoveryPolicy && recoveryValuation) preparedDocuments.push(...pointBlockDocuments(
       this.config.burnRecoveryPolicy, pointPrevious, blockHeight, canonicalBlockHash,
-      canonicalCodecHex(signedBlock.block, 'Soratopia block'),
+      wireBlockHex(signedBlock.block, 'Soratopia block'),
       events.map((event) => canonicalCodecHex(event, 'Soratopia event')),
       preparedDocuments.filter((row) => row.collection === 'accountMeta' || row.collection === 'accountPointSystems' ||
         (row.collection === 'updatesStreams' && row.id.startsWith(POINTS_REFERRAL_PREFIX))),
       recoveryValuation
     ));
     await this.repository.upsertMany(preparedDocuments);
+    if (this.config.statsRecoveryAdmission) {
+      // The commit invalidated the published core. A deferred refresh (backlog session or startup backfill)
+      // owes the closing snapshots, and an unpublished earlier checkpoint carries its snapshot requirement.
+      this.setStatsCoreRefreshOwed({ block: blockHeight, includeSnapshots: (this.statsCoreRefreshOwed?.includeSnapshots ?? false) ||
+        options.refreshDerivedState === false || blockHeight % this.config.snapshotIntervalBlocks === 0 });
+    }
     if (preparedHourlyTargets) this.hourlyHistoryTargets = preparedHourlyTargets;
     this.previousHourlyHistoryBlock = { height: blockHeight, hash: blockHash, timestamp };
     if (historicalValuationState && historicalValuationAdvance) {
@@ -5968,9 +6266,11 @@ export class ChainIndexer {
     this.markDerivedStorageDomainsDirtyFromBlock(extrinsicContexts, events, blockHeight);
 
     if (this.config.statsRecoveryAdmission && (options.refreshDerivedState ?? true)) {
-      // Serial complete refresh at every live suffix block keeps the public core checkpoint coherent.
-      await this.refreshDerivedState(blockHeight, timestamp,
-        blockHeight % this.config.snapshotIntervalBlocks === 0, true);
+      // Serial complete refresh at every live suffix block keeps the public core checkpoint coherent. It also
+      // takes over the snapshots that an unpublished earlier checkpoint still owes.
+      const includeSnapshots = this.statsCoreRefreshOwed?.includeSnapshots ?? blockHeight % this.config.snapshotIntervalBlocks === 0;
+      await this.refreshDerivedState(blockHeight, timestamp, includeSnapshots, true);
+      this.noteStatsCoreRefreshed(blockHeight, includeSnapshots);
       return;
     }
     if ((options.refreshDerivedState ?? true) && shouldRefreshPolkamarktState) {
@@ -7241,7 +7541,7 @@ export class ChainIndexer {
       if (!contexts) {
         const provider = this.recoveryQueryProviders.get(api);
         if (!provider) throw new Error('Stats recovery query lacks its owned canonical provider');
-        contexts = new RecoveryQueryContexts({ policy: this.config.statsRecoveryAdmission.policy,
+        contexts = new RecoveryQueryContexts({ policy: this.recoveryDecodingPolicy ?? this.config.statsRecoveryAdmission.policy,
           rpc: (method, params) => provider.send(method, params, false),
           execute: (request, rpcLabel) => this.withRpcTimeout(request, rpcLabel),
           readMetadata: (stateHash, expectedMetadataHash) => this.readRecoveryMetadata(api, stateHash, expectedMetadataHash),
@@ -7259,6 +7559,53 @@ export class ChainIndexer {
       () => at.call(api, hash),
       `api.at(${label})`
     );
+  }
+
+  /** Resolve the finalized legacy Ethereum request at its exact SORA block before exposing transfer fields. */
+  private async ethereumSettlement(
+    method: { registry: { createType(type: 'Call', raw: string): CallLike } }, args: Record<string, unknown>,
+    events: EventRecord[], finalized: Record<string, unknown>, blockHash: string,
+    prices: Map<string, bigint>, assets: Map<string, AssetInfo>
+  ): Promise<ReturnType<typeof createHistoryData> | null> {
+    const soraHash = firstString(finalized, ['hash', 'requestHash', 'arg0']);
+    if (!isNonzeroCanonicalSubstrateHash(soraHash) || typeof args.call !== 'string') return null;
+    const call = method.registry.createType('Call', args.call);
+    if (call.section !== 'ethBridge') return null;
+    const inner = normalizeCallArgs(call);
+    let network = inner.networkId;
+    if (call.method === 'importIncomingRequest') {
+      const load = inner.loadIncomingRequest;
+      if (!isRecord(load) || !isRecord(load.transaction)) return null;
+      network = load.transaction.networkId;
+    } else if (call.method !== 'finalizeIncomingRequest' || inner.hash !== soraHash) return null;
+    const networkId = runtimeUInt32OrNull(network);
+    if (networkId === null) return null;
+
+    const blockApi = await this.getBlockDataApi();
+    const { query } = await this.fetchApiAtFrom(blockApi, blockHash, 'Ethereum settlement');
+    const { ethBridge } = query as { ethBridge: { requests(network: number, hash: string): Promise<unknown> } };
+    const stored = normalizeValue(await this.withRpcTimeout(() => ethBridge.requests(networkId, soraHash), 'ethBridge.requests at settlement'));
+    if (!isRecord(stored) || !Array.isArray(stored.incoming)) return null;
+    const [request, registeredHash] = stored.incoming;
+    if (registeredHash !== soraHash || !isRecord(request) || !isRecord(request.transfer)) return null;
+    const transfer = request.transfer;
+    const { from, to, txHash } = transfer;
+    if (transfer.networkId !== networkId || typeof from !== 'string' || !/^0x[0-9a-f]{40}$/i.test(from) ||
+        typeof to !== 'string' || !to || !isNonzeroCanonicalSubstrateHash(txHash)) return null;
+    const status = bridgeRequestUpdate(events);
+    if (status.requestHash && (status.requestHash !== txHash || status.status !== 'Done')) return null;
+    const asset = canonicalSoraAssetId(transfer.assetId);
+    if (!asset) return null;
+    if (transfer.amount === null || transfer.amount === undefined) return null;
+    const amount = codecToBigInt(transfer.amount);
+    const movement = findIncomingBridgeMovement(events, to, asset, amount === 0n);
+    if (!movement) return null;
+    const received = codecToBigInt(movement.amount);
+    if (received !== amount && !(transfer.shouldTakeFee === true && received > 0n && received < amount)) return null;
+    return {
+      data: { ...args, ...createAmountData(asset, movement.amount, prices, assets), to, sidechainAddress: from, requestHash: txHash },
+      from: movement.sender, to, assets: [asset],
+    };
   }
 
   private async getProjectionQueryAt(blockHeight: number): Promise<any> {
@@ -7384,7 +7731,25 @@ export class ChainIndexer {
   private parseHistoricalAssetInfo(id: string, value: unknown): AssetInfo | null {
     const unwrapped = this.storageOptionValue(value);
     if (unwrapped === null) return null;
-    let human = toHuman(unwrapped);
+    let human: unknown;
+    const structPrecision = unwrapped instanceof Struct ? unwrapped.get('precision') : undefined;
+    if (unwrapped instanceof Struct && unwrapped.toHuman === Struct.prototype.toHuman &&
+        structPrecision instanceof u8 && structPrecision.toHuman === u8.prototype.toHuman &&
+        structPrecision.toJSON === u8.prototype.toJSON) {
+      // Match Struct.toHuman except that an exact u8 needs no locale formatting.
+      // Convert every other field so codec failures retain the whole-value fallback.
+      try {
+        const fields: Record<PropertyKey, unknown> = {};
+        for (const [key, field] of unwrapped.entries()) {
+          fields[key] = key === 'precision' ? structPrecision.toJSON() : field.toHuman();
+        }
+        human = fields;
+      } catch {
+        human = toJson(unwrapped);
+      }
+    } else {
+      human = toHuman(unwrapped);
+    }
     if (Array.isArray(human)) {
       // AssetInfos gained optional content/description fields before AssetInfosV2.
       // Accept only those two reviewed tuple layouts; their valuation fields are identical.
@@ -7972,6 +8337,7 @@ export class ChainIndexer {
       timestamp,
       data: {
         id: context.id,
+        ...(context.wireHash && context.wireHash !== context.id ? { historyWireHashV1: context.wireHash } : {}),
         type: 'CALL',
         timestamp,
         blockHash,
@@ -9141,7 +9507,11 @@ export class ChainIndexer {
         poolAccount,
         poolTokenSupply: supply,
         liquidityUSD: scaledToString(liquidity, 8),
+        liquidityUSDExact: exactPoolLiquidity(pool.baseAssetReserves, pool.targetAssetReserves,
+          prices.get(pool.baseAssetId), prices.get(pool.targetAssetId), assets.get(pool.baseAssetId)?.decimals,
+          assets.get(pool.targetAssetId)?.decimals),
         priceUSD: scaledToString(prices.get(pool.targetAssetId) ?? 0n, 8),
+        priceUSDExact: exactAssetPrice(prices, pool.targetAssetId),
       };
     });
 
@@ -9276,8 +9646,14 @@ export class ChainIndexer {
         throw new Error('Stats core refresh lacks authoritative complete storage');
       }
       const state = await requireStatsRecoveryState(this.repository, this.config.statsRecoveryAdmission);
-      if (state.lastIndexedBlock === blockHeight) await verifyStatsCoreReconciliation(this.repository,
-        this.config.statsRecoveryAdmission, blockHeight, state.blockHash, marketDocuments);
+      if (state.lastIndexedBlock === blockHeight) {
+        const [nominators, closedVaultHistory] = await Promise.all([
+          this.readFinalizedNominatorCount(query, blockHeight),
+          this.readClosedVaultHistoryPin(query, blockHeight, state.blockTimestamp),
+        ]);
+        await verifyStatsCoreReconciliation(this.repository, this.config.statsRecoveryAdmission, blockHeight,
+          state.blockHash, marketDocuments, nominators, closedVaultHistory);
+      }
       this.completeDerivedStorageReconciliation(blockHeight, true);
       return;
     }
@@ -9726,7 +10102,7 @@ export class ChainIndexer {
         // A byte budget may truncate an offset page before `pageSize`.
         offset += page.items.length;
       }
-      // RocksDB pages can resolve synchronously. Awaiting those promises (or
+      // Kasumi pages can resolve synchronously. Awaiting those promises (or
       // yielding async-generator rows) only drains microtasks; give HTTP I/O
       // and timers a real event-loop turn before reading the next bounded page.
       await yieldToEventLoop();
@@ -10762,6 +11138,7 @@ export class ChainIndexer {
       : new Map<string, IndexerDocument>();
 
     for (const asset of assets.values()) {
+      const priceUSDExact = exactAssetPrice(prices, asset.id);
       const priceUSD = scaledToString(prices.get(asset.id) ?? 0n, 8);
       const assetLiquidity = liquidity.get(asset.id) ?? 0n;
       const assetLiquidityUSD = scaledMul(reserveToNaturalScaled(assetLiquidity, asset.decimals), prices.get(asset.id) ?? 0n);
@@ -10778,7 +11155,8 @@ export class ChainIndexer {
         timestamp,
         data: {
           id: asset.id,
-          priceUSD,
+          priceUSD: priceUSDExact ?? priceUSD,
+          priceUSDExact,
           supply: asset.supply.toString(),
           liquidity: assetLiquidity.toString(),
           liquidityBooks: (analytics.assetOrderBookLiquidity.get(asset.id) ?? 0n).toString(),
@@ -10869,7 +11247,9 @@ export class ChainIndexer {
           targetAssetReserves: pool.targetAssetReserves.toString(),
           chameleonAssetReserves: '0',
           multiplier: 0,
-          priceUSD: pool.priceUSD,
+          priceUSD: pool.priceUSDExact ?? pool.priceUSD,
+          priceUSDExact: pool.priceUSDExact ?? null,
+          liquidityUSDExact: pool.liquidityUSDExact ?? null,
           strategicBonusApy,
           poolTokenSupply: pool.poolTokenSupply.toString(),
           poolTokenPriceUSD: poolTokenPrice,
@@ -11538,7 +11918,7 @@ export class ChainIndexer {
     includeSnapshots: boolean
   ): Promise<IndexerDocument[]> {
     const documents: IndexerDocument[] = [];
-    const priceLevels = this.extractOrderBookPriceLevels(bids, asks);
+    const priceLevels = this.extractOrderBookPriceLevels(bids, asks, limitOrders, blockHeight);
     const orderBookSnapshotIds = includeSnapshots
       ? orderBooks.flatMap(([key]) => {
           const idString = orderBookIdString(parseOrderBookId(key.args[0]));
@@ -11556,7 +11936,7 @@ export class ChainIndexer {
       const data = toJson(value) as Record<string, unknown>;
       const idString = orderBookIdString(id);
       const status = String(data.status ?? 'Stop');
-      const levels = priceLevels.get(idString);
+      const levels = status === 'Trade' ? priceLevels.get(idString) : undefined;
       const reserves =
         analytics.orderBookActiveReserves.get(idString) ?? { baseAssetReserves: 0n, quoteAssetReserves: 0n, liquidityUSD: 0n };
       const aggregate = analytics.orderBooks.get(idString)?.get('DAY') ?? newOrderBookAggregate('0');
@@ -11568,6 +11948,14 @@ export class ChainIndexer {
             : levels?.bestBid
               ? scaledToString(levels.bestBid, 8)
               : aggregate.price.close;
+      // Bids and asks use fixed-18 quote units. An odd midpoint needs a nineteenth decimal.
+      const bid = levels?.bestBid, ask = levels?.bestAsk;
+      const levelPrice = bid !== undefined && ask !== undefined ? decimalToString((bid + ask) * 5n, 19, 19)
+        : bid !== undefined ? scaledToString(bid, 18) : ask !== undefined ? scaledToString(ask, 18) : null;
+      const lastFill = aggregate.lastDeals?.filter(deal => (positiveDecimalStringToScaled(deal.price) ?? 0n) > 0n)
+        .reduce<(typeof aggregate.lastDeals)[number] | undefined>((latest, deal) =>
+          !latest || deal.timestamp > latest.timestamp ? deal : latest, undefined);
+      const priceExact = levelPrice ?? lastFill?.price ?? null;
       const priceChangeDay = percentChange(analytics.orderBookDayOpenPrice.get(idString) ?? price, price);
       const volumeDayUSD = analytics.orderBookDayVolumeUSD.get(idString) ?? aggregate.volumeUSD;
 
@@ -11584,7 +11972,8 @@ export class ChainIndexer {
           baseAssetReserves: reserves.baseAssetReserves.toString(),
           quoteAssetReserves: reserves.quoteAssetReserves.toString(),
           status,
-          price,
+          price: priceExact ?? price,
+          priceExact,
           priceChangeDay,
           volumeDayUSD: scaledToString(volumeDayUSD, 8),
           lastDeals: JSON.stringify(aggregate.lastDeals),
@@ -11627,29 +12016,44 @@ export class ChainIndexer {
     return documents;
   }
 
+  /** Join price-level references to the matching executable order in the same finalized state. */
   private extractOrderBookPriceLevels(
     bids: any[],
-    asks: any[]
+    asks: any[],
+    limitOrders: any[],
+    blockHeight: number
   ): Map<string, { bestBid?: bigint; bestAsk?: bigint }> {
-    const result = new Map<string, { bestBid?: bigint; bestAsk?: bigint }>();
-
-    for (const [key] of bids) {
-      const id = orderBookIdString(parseOrderBookId(key.args[0]));
-      const price = codecToBigInt(key.args[1]);
-      const current = result.get(id) ?? {};
-      current.bestBid = current.bestBid === undefined || price > current.bestBid ? price : current.bestBid;
-      result.set(id, current);
+    const fixedPrice = (value: unknown): bigint => {
+      const unit = toJson(value);
+      // Native order entries use OrderPrice::divisible, with eighteen fixed decimal places.
+      return unit && typeof unit === 'object' && 'isDivisible' in unit && unit.isDivisible !== true ? 0n : codecToBigInt(unit);
+    };
+    const liveOrders = new Set<string>();
+    for (const [key, value] of limitOrders) {
+      const book = orderBookIdString(parseOrderBookId(key.args[0]));
+      const id = codecToBigInt(key.args[1]);
+      const order = toJson(value) as Record<string, unknown> | null;
+      if (!order || id <= 0n || codecToBigInt(order.id) !== id ||
+          (order.side !== 'Buy' && order.side !== 'Sell') || codecToBigInt(order.amount) <= 0n ||
+          codecToBigInt(order.expiresAt) <= BigInt(blockHeight)) continue;
+      const price = fixedPrice(order.price);
+      if (price > 0n) liveOrders.add(`${book}:${order.side}:${price}:${id}`);
     }
 
-    for (const [key] of asks) {
-      const id = orderBookIdString(parseOrderBookId(key.args[0]));
-      const price = codecToBigInt(key.args[1]);
-      const current = result.get(id) ?? {};
-      current.bestAsk = current.bestAsk === undefined || price < current.bestAsk ? price : current.bestAsk;
-      result.set(id, current);
+    const levels = new Map<string, { bestBid?: bigint; bestAsk?: bigint }>();
+    for (const [side, entries] of [['Buy', bids], ['Sell', asks]] as const) {
+      for (const [key, value] of entries) {
+        const book = orderBookIdString(parseOrderBookId(key.args[0]));
+        const price = fixedPrice(key.args[1]);
+        const ids = toJson(value);
+        if (!Array.isArray(ids) || !ids.some(id => liveOrders.has(`${book}:${side}:${price}:${codecToBigInt(id)}`))) continue;
+        const current = levels.get(book) ?? {};
+        if (side === 'Buy') current.bestBid = current.bestBid === undefined || price > current.bestBid ? price : current.bestBid;
+        else current.bestAsk = current.bestAsk === undefined || price < current.bestAsk ? price : current.bestAsk;
+        levels.set(book, current);
+      }
     }
-
-    return result;
+    return levels;
   }
 
   private mergeLimitOrderStorage(limitOrders: any[], assets: Map<string, AssetInfo>, prices: Map<string, bigint>, analytics: Analytics): void {
@@ -12536,6 +12940,50 @@ export class ChainIndexer {
     };
   }
 
+  /** The admitted mainnet's finalized historical interval is immutable. Recheck on restart and retry transient RPC failures. */
+  private async verifyHistoricalTonswapCampaign(): Promise<boolean> {
+    if (this.historicalTonswapVerified) return true;
+    if (!this.api || !this.historicalTonswapCampaign || Date.now() < this.historicalTonswapRetryAt) return false;
+    this.historicalTonswapRetryAt = Date.now() + 60_000;
+    try {
+      this.historicalTonswapVerified = await matchesHistoricalTonswapAnchors(this.historicalTonswapCampaign,
+        async height => (await this.withRpcTimeout(() => this.api!.rpc.chain.getBlockHash(height), 'historical TONSWAP boundary')).toHex(),
+        hash => this.fetchBlockTimestamp(hash));
+    } catch { return false; }
+    return this.historicalTonswapVerified;
+  }
+
+  /** Bind the historical archive to its canonical anchor and the full open-ID set at this finalized state. */
+  private async readClosedVaultHistoryPin(query: { kensetsu?: Parameters<typeof matchesFinalizedVaultInventory>[1] },
+    block: number, timestamp: number): Promise<string | null> {
+    const history = this.closedVaultHistory;
+    if (!history || !this.api || !query.kensetsu || block < history.throughBlock || timestamp < history.throughTimestamp) return null;
+    try {
+      const [anchor, matches] = await Promise.all([
+        this.withRpcTimeout(() => this.api!.rpc.chain.getBlockHash(history.throughBlock), 'closed vault archive anchor'),
+        this.withRpcTimeout(() => matchesFinalizedVaultInventory(history, query.kensetsu!), 'finalized vault inventory'),
+      ]);
+      return anchor.toHex() === history.throughHash && matches ? history.sha256 : null;
+    } catch { return null; }
+  }
+
+  /** Read the counted staking map's u32 at the same finalized state as the core projections. */
+  private async readFinalizedNominatorCount(query: any, height: number): Promise<number | null> {
+    if (typeof query.staking?.counterForNominators !== 'function') return null;
+    try {
+      const value = await this.withRpcTimeout<{ toRawType(): string; toU8a(): Uint8Array }>(
+        () => query.staking.counterForNominators(), `staking.counterForNominators(${height})`
+      );
+      if (value.toRawType() !== 'u32') return null;
+      const bytes = value.toU8a();
+      if (bytes.length !== 4) return null;
+      const count = Buffer.from(bytes).readUInt32LE();
+      return count <= 0x7fffffff ? count : null;
+    } catch {
+      return null;
+    }
+  }
+
   private createStakingDocuments(nominators: any[], blockHeight: number, timestamp: number): IndexerDocument[] {
     return nominators.map(([key]) => {
       const id = String(key.args[0]);
@@ -12691,14 +13139,20 @@ export class ChainIndexer {
     blockHeight: number,
     timestamp: number
   ): IndexerDocument {
-    const priceData = Object.fromEntries([...assetIds].map((id) => [id, scaledToString(prices.get(id) ?? 0n, 8)]));
+    const pricesExact: Record<string, string> = {};
+    const priceData: Record<string, string> = {};
+    for (const id of assetIds) {
+      const exact = exactAssetPrice(prices, id);
+      if (exact !== null) pricesExact[id] = exact;
+      priceData[id] = exact ?? '0';
+    }
 
     return {
       collection: collection('updatesStreams'),
       id: 'price',
       blockHeight,
       timestamp,
-      data: { id: 'price', block: blockHeight, data: JSON.stringify(priceData) },
+      data: { id: 'price', block: blockHeight, data: JSON.stringify(priceData), pricesExact },
     };
   }
 

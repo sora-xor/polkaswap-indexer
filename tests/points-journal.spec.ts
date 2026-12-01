@@ -7,12 +7,13 @@ import { ATTACKER_ACCOUNT, RECOVERY_CHECKPOINT, type BurnRecoveryPolicy } from '
 import { SORA_MAINNET_GENESIS_HASH } from '../src/soraIdentity.js';
 import { readConfig } from '../src/config.js';
 import { MemoryRepository } from '../src/repository/memory.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import { INDEXER_COLLECTIONS, type IndexerDocument } from '../src/repository/types.js';
 import { initializePointsRecovery, admitPointBlock, pointBlockDocuments, pointValuation, pointsDigest, pointJournalId,
   initialPointJournalCursor, validatePointJournalEntry, exportPointJournalRange, POINTS_RECOVERY_ID, POINTS_VALUATION_PREFIX,
   POINT_JOURNAL_MAX_BLOCKS, POINT_JOURNAL_MAX_LINE_BYTES, type PointJournalEntry } from '../src/points-recovery.js';
 import { exportPointJournalFile, validatePointJournalFile, pointJournalLines } from '../src/scripts/points-journal.js';
+import { kasumiConfig, MEMORY_KASUMI_MODULE } from './support/kasumi.js';
 
 // Synthetic block/event bytes exercise commitment transport only, never historical authentication.
 const h = (n: number) => '0x' + n.toString(16).padStart(64, '0');
@@ -23,7 +24,7 @@ const policy: BurnRecoveryPolicy = { version: 1, policyHash: h(1), releaseManife
 const { releaseManifestHash: _release, postForkAnchor: _anchor, metadata: _metadata, ...allocation } = policy;
 const sha = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
 const folders: string[] = [];
-afterEach(async () => { vi.restoreAllMocks(); await Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true, force: true }))); });
+afterEach(async () => { vi.unstubAllEnvs(); vi.restoreAllMocks(); await Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true, force: true }))); });
 async function folder() { const path = await realpath(await mkdtemp(join(tmpdir(), 'points-journal-test-'))); folders.push(path); return path; }
 async function fixture(count = 2) {
   const repo = new MemoryRepository(); await initializePointsRecovery(repo, policy, 1);
@@ -47,7 +48,7 @@ async function collect(repo: MemoryRepository, first = 1, last = 2) {
   return { rows, summary };
 }
 async function archive() {
-  const dir = await folder(); const databaseCopy = join(dir, 'stopped-copy'); await mkdir(databaseCopy); await writeFile(join(databaseCopy, 'CURRENT'), 'synthetic-stopped-copy');
+  const dir = await folder(); const databaseCopy = join(dir, 'stopped-copy'); await mkdir(databaseCopy); await writeFile(join(databaseCopy, 'MANIFEST'), 'synthetic-stopped-copy');
   const policyPath = join(dir, 'allocation.json'); const raw = JSON.stringify(allocation); await writeFile(policyPath, raw);
   const options = { databaseCopy, policy: policyPath, policySha256: sha(raw), first: 1, last: 2, output: join(dir, 'export') };
   const { repo } = await fixture(); const result = await exportPointJournalFile(options, { openRepository: async () => repo });
@@ -164,7 +165,7 @@ describe('bounded offline point journal transport', () => {
   it('rejects changed stopped-copy bytes and live policy fields', async () => {
     const { options, dir } = await archive(); const { repo } = await fixture();
     await expect(exportPointJournalFile({ ...options, output: join(dir, 'changed') }, { openRepository: async () => {
-      await writeFile(join(options.databaseCopy, 'CURRENT'), 'changed'); return repo;
+      await writeFile(join(options.databaseCopy, 'MANIFEST'), 'changed'); return repo;
     } })).rejects.toThrow('database copy changed');
     const raw = JSON.stringify(policy); await writeFile(options.policy, raw);
     await expect(exportPointJournalFile({ ...options, policySha256: sha(raw), output: join(dir, 'live') })).rejects.toThrow('future live fields');
@@ -173,16 +174,14 @@ describe('bounded offline point journal transport', () => {
 
 describe('stopped-copy output boundary and command line', () => {
   async function inputs() {
-    const dir = await folder(); const databaseCopy = join(dir, 'stopped-copy'); await mkdir(databaseCopy);
-    const policy = join(dir, 'allocation.json'); const raw = JSON.stringify(allocation); await writeFile(policy, raw);
+    const dir = await folder(); const databaseCopy = join(dir, 'stopped-copy'); const policy = join(dir, 'allocation.json');
+    const raw = JSON.stringify(allocation); await writeFile(policy, raw);
     return { dir, databaseCopy, policy, policySha256: sha(raw) };
   }
-  /** Persist the synthetic journal rows into a real closed native copy, as an operator's stopped copy would be. */
-  async function nativeCopy() {
+  /** Persist the synthetic journal rows into a closed Kasumi copy, as an operator's stopped copy would be. */
+  async function closedCopy() {
     const paths = await inputs(); const { repo } = await fixture();
-    const native = new RocksRepository({ ...readConfig(), storageEngine: 'rocksdb', rocksdbPath: paths.databaseCopy,
-      rocksdbDocumentCompression: 'none', rocksdbBlockCacheMb: 16, rocksdbWriteBufferManagerMb: 16, rocksdbParallelism: 1,
-      rocksdbDocumentCacheMax: 0, rocksdbDocumentCacheMaxBytes: 0 });
+    const native = new KasumiRepository({ ...readConfig(), ...kasumiConfig(paths.databaseCopy) });
     try {
       await native.prepare();
       for (const collection of INDEXER_COLLECTIONS) { const rows = await repo.list(collection); if (rows.length) await native.upsertMany(rows); }
@@ -199,12 +198,13 @@ describe('stopped-copy output boundary and command line', () => {
   }
 
   it('refuses an output inside the stopped copy before creating it or opening the database', async () => {
-    const { databaseCopy, policy, policySha256 } = await inputs(); await writeFile(join(databaseCopy, 'CURRENT'), 'synthetic-stopped-copy');
+    const { databaseCopy, policy, policySha256 } = await inputs(); await mkdir(databaseCopy);
+    await writeFile(join(databaseCopy, 'MANIFEST'), 'synthetic-stopped-copy');
     const openRepository = vi.fn();
     await expect(exportPointJournalFile({ databaseCopy, policy, policySha256, first: 1, last: 2, output: join(databaseCopy, 'export') },
       { openRepository })).rejects.toThrow('output must be outside database copy');
     expect(openRepository).not.toHaveBeenCalled();
-    expect(await readdir(databaseCopy)).toEqual(['CURRENT']);
+    expect(await readdir(databaseCopy)).toEqual(['MANIFEST']);
   });
 
   it.each<[string[], string]>([
@@ -220,8 +220,9 @@ describe('stopped-copy output boundary and command line', () => {
     await expect(cli(...args)).rejects.toThrow(message);
   });
 
-  it('exports a real read-only native copy through the default opener and validates it from the command line', async () => {
-    const { dir, databaseCopy, policy, policySha256 } = await nativeCopy();
+  it('exports a read-only Kasumi copy through the default opener and validates it from the command line', async () => {
+    vi.stubEnv('KASUMI_NATIVE_MODULE', MEMORY_KASUMI_MODULE);
+    const { dir, databaseCopy, policy, policySha256 } = await closedCopy();
     const before = (await readdir(databaseCopy)).sort();
     const output = join(dir, 'export');
     const exported = JSON.parse(await cli('export', '--database-copy', databaseCopy, '--policy', policy, '--policy-sha256', policySha256,

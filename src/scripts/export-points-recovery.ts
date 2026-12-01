@@ -42,17 +42,19 @@ export async function inventory(path: string): Promise<Record<string, { sha256: 
     }
   };
   await visit(path);
-  need(Object.keys(result).length > 0 && 'CURRENT' in result, 'not an existing stopped RocksDB copy');
+  need(Object.keys(result).length > 0 && 'MANIFEST' in result, 'not an existing stopped Kasumi copy');
   return result;
 }
 
-/** Fixed offline read-only repository; no environment, database URL, RPC, or service configuration. */
-export async function openReadOnly(databaseCopy: string): Promise<IndexerRepository> {
-  const { RocksRepository } = await import('../repository/rocksdb.js');
-  return RocksRepository.openReadOnly({ storageEngine: 'rocksdb', rocksdbPath: databaseCopy,
-    rocksdbWatchQueueMax: 1, rocksdbQueryMaxScannedRows: 100_000, rocksdbDocumentCacheMax: 0,
-    rocksdbDocumentCacheMaxBytes: 0, rocksdbBlockCacheMb: 64, rocksdbWriteBufferManagerMb: 0,
-    rocksdbEnableStats: false, rocksdbParallelism: 1 } as AppConfig);
+/**
+ * Fixed offline read-only repository; no database URL, RPC, or service configuration. The only input besides the
+ * copy is the absolute Kasumi addon path (`KASUMI_NATIVE_MODULE`); its read-only handle never writes the copy.
+ */
+export async function openReadOnly(databaseCopy: string, addon = process.env.KASUMI_NATIVE_MODULE): Promise<IndexerRepository> {
+  const { KasumiRepository } = await import('../repository/kasumi.js');
+  return KasumiRepository.openReadOnly({ storageEngine: 'kasumi', kasumiPath: databaseCopy, kasumiNativeModule: addon,
+    kasumiWatchQueueMax: 1, kasumiQueryMaxScannedRows: 100_000, kasumiDocumentCacheMax: 0,
+    kasumiDocumentCacheMaxBytes: 0 } as AppConfig);
 }
 
 export async function writeNew(path: string, value: unknown): Promise<{ sha256: string; bytes: number }> {
@@ -79,40 +81,45 @@ export async function exportPointRecoveryFile(options: PointExportOptions,
   need(await realpath(dirname(output)) === dirname(output), 'output parent must be existing and unaliased');
   const relativeOutput = relative(options.databaseCopy, output);
   need(relativeOutput.startsWith('..' + '/') || isAbsolute(relativeOutput), 'output must be outside the database copy');
-  const before = await inventory(options.databaseCopy);
-  const guard = async () => {
-    need(pointsDigest(await inventory(options.databaseCopy)) === pointsDigest(before), 'database copy changed');
-    need(pointsDigest(await hashFile(options.policy)) === pointsDigest(policyPin), 'policy changed');
-  };
-  await mkdir(output); // exclusive; never replace prior evidence
-  const startedPin = await writeNew(join(output, 'STARTED.json'), { schema: 'sora-nexus-soratopia-live-export-start-v1',
-    databaseCopy: options.databaseCopy, databaseFiles: before, policy: policyPin, nodeVersion: process.version,
-    readOnlyRequested: true, externalReplayVerified: false, productionReady: false });
+  // The read-only handle stays open from the first inventory through the final check, so Kasumi refuses a writer
+  // for the whole time the files are pinned and the receipt says they were unchanged.
+  const unlocked = await inventory(options.databaseCopy); // refuses a non-Kasumi copy before any open
   const repository = await (dependencies.openRepository ?? openReadOnly)(options.databaseCopy);
-  let ledger;
   try {
+    const before = await inventory(options.databaseCopy);
+    need(pointsDigest(before) === pointsDigest(unlocked), 'database copy changed');
+    const guard = async () => {
+      need(pointsDigest(await inventory(options.databaseCopy)) === pointsDigest(before), 'database copy changed');
+      need(pointsDigest(await hashFile(options.policy)) === pointsDigest(policyPin), 'policy changed');
+    };
+    await mkdir(output); // exclusive; never replace prior evidence
+    const startedPin = await writeNew(join(output, 'STARTED.json'), { schema: 'sora-nexus-soratopia-live-export-start-v1',
+      databaseCopy: options.databaseCopy, databaseFiles: before, policy: policyPin, nodeVersion: process.version,
+      readOnlyRequested: true, externalReplayVerified: false, productionReady: false });
     await repository.prepare?.();
+    // A ready marker is not evidence: validate every derived index of the pinned copy before exporting from it.
+    await (repository as { validateCompactIndexes?: () => Promise<void> }).validateCompactIndexes?.();
     const storedPolicy = await pointsQueryIdentity(repository);
     need(pointsDigest(storedPolicy) === pointsDigest(policy), 'configured/live repository policy mismatch');
-    ledger = await exportPointsRecovery(repository, policy);
+    const ledger = await exportPointsRecovery(repository, policy);
+    await guard();
+    const ledgerPin = await writeNew(join(output, 'soratopia-entitlements.json'), ledger);
+    const receipt = { schema: 'sora-nexus-soratopia-live-export-v1', databaseCopy: options.databaseCopy,
+      databaseInventorySha256: pointsDigest(before), databaseUnchanged: true, readOnlyRequested: true,
+      policy: policyPin, started: { file: 'STARTED.json', ...startedPin }, ledger: { file: 'soratopia-entitlements.json', ...ledgerPin },
+      liveAdmission: { releaseManifestHash: policy.releaseManifestHash, postForkAnchor: policy.postForkAnchor },
+      checkpoint: policy.checkpoint, policyHash: policy.policyHash, checkpointReceiptRoot: ledger.checkpointReceiptRoot,
+      projectionLedgerRoot: ledger.projectionLedgerRoot, externalReplayVerified: false, preReleaseGenerationVerified: false, productionReady: false };
+    await guard();
+    const receiptPin = await writeNew(join(output, 'EXPORT.json'), receipt);
+    const directory = await open(output, 'r'); try { await directory.sync(); } finally { await directory.close(); }
+    await guard();
+    need((await readdir(output)).sort().join(',') === 'EXPORT.json,STARTED.json,soratopia-entitlements.json' &&
+      pointsDigest(await hashFile(join(output, 'STARTED.json'))) === pointsDigest(startedPin) &&
+      pointsDigest(await hashFile(join(output, 'soratopia-entitlements.json'))) === pointsDigest(ledgerPin) &&
+      pointsDigest(await hashFile(join(output, 'EXPORT.json'))) === pointsDigest(receiptPin), 'export bytes changed');
+    return { receipt: join(output, 'EXPORT.json'), ...receiptPin, externalReplayVerified: false, productionReady: false };
   } finally { await repository.close(); }
-  await guard();
-  const ledgerPin = await writeNew(join(output, 'soratopia-entitlements.json'), ledger);
-  const receipt = { schema: 'sora-nexus-soratopia-live-export-v1', databaseCopy: options.databaseCopy,
-    databaseInventorySha256: pointsDigest(before), databaseUnchanged: true, readOnlyRequested: true,
-    policy: policyPin, started: { file: 'STARTED.json', ...startedPin }, ledger: { file: 'soratopia-entitlements.json', ...ledgerPin },
-    liveAdmission: { releaseManifestHash: policy.releaseManifestHash, postForkAnchor: policy.postForkAnchor },
-    checkpoint: policy.checkpoint, policyHash: policy.policyHash, checkpointReceiptRoot: ledger.checkpointReceiptRoot,
-    projectionLedgerRoot: ledger.projectionLedgerRoot, externalReplayVerified: false, preReleaseGenerationVerified: false, productionReady: false };
-  await guard();
-  const receiptPin = await writeNew(join(output, 'EXPORT.json'), receipt);
-  const directory = await open(output, 'r'); try { await directory.sync(); } finally { await directory.close(); }
-  await guard();
-  need((await readdir(output)).sort().join(',') === 'EXPORT.json,STARTED.json,soratopia-entitlements.json' &&
-    pointsDigest(await hashFile(join(output, 'STARTED.json'))) === pointsDigest(startedPin) &&
-    pointsDigest(await hashFile(join(output, 'soratopia-entitlements.json'))) === pointsDigest(ledgerPin) &&
-    pointsDigest(await hashFile(join(output, 'EXPORT.json'))) === pointsDigest(receiptPin), 'export bytes changed');
-  return { receipt: join(output, 'EXPORT.json'), ...receiptPin, externalReplayVerified: false, productionReady: false };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

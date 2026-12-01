@@ -135,6 +135,21 @@ describe('bridge and vault history projections', () => {
     const history = await project('bridgeMultisig', 'approve', { note: 'request' }, [event('assets', 'Unknown', {}), event('tokens', 'Unknown', {}), event('balances', 'Unknown', {}), event('other', 'Transfer', {}), event('assets', 'Transfer', { assetId: XOR, to: 'bob', amount: '0' })]);
     expect(history.data).toEqual({ note: 'request' }); expect(history.dataTo).toBe('');
   });
+  it('uses the Ethereum bridge registration for an outgoing request, retaining the distinct wire tx id', async () => {
+    const hash = '0x' + '1'.repeat(64);
+    const to = '0x' + '2'.repeat(40);
+    const args = { assetId: { code: XOR }, to, amount: raw };
+    const row = await project('ethBridge', 'transferToSidechain', args, [
+      event('bridgeProxy', 'RequestStatusUpdate', { arg0: '0x' + '3'.repeat(64), arg1: 'InQueue' }),
+      event('ethBridge', 'RequestRegistered', { arg0: hash }),
+    ]);
+    expect(row.data).toMatchObject({ requestHash: hash, assetId: XOR, amount: '2', sidechainAddress: to });
+    expect(row.id).not.toBe(hash);
+    expect(row.data).not.toHaveProperty('status');
+    const failed = await project('ethBridge', 'transferToSidechain', args, [event('system', 'ExtrinsicFailed', {})]);
+    expect(failed.data).not.toHaveProperty('amount');
+    expect(failed.data).not.toHaveProperty('requestHash');
+  });
   it.each(['CDPCreated', 'CDPClosed'])('uses %s event metadata for legacy vault calls', async method => {
     expect((await project('kensetsu', 'close', {}, [event('kensetsu', method, { cdpId: 7, collateralAssetId: XOR, stablecoinAssetId: QUOTE, collateralAmount: raw, debt: raw })])).data).toMatchObject({ id: '7', collateralAssetId: XOR, debtAssetId: QUOTE, collateralAmount: '2', debtAmount: '2', collateralAmountUSD: '6' });
   });

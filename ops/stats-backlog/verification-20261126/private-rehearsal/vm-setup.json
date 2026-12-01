@@ -1,0 +1,133 @@
+{
+ "campaignOverrideSha256": "9d2399a7ead849f025ecbb398973e682c1943c2b6e4fa1a922d171bfd932e3c9",
+ "chain": {
+  "h0": 28600000,
+  "rate": 0.5,
+  "t0": 1795762931.871614
+ },
+ "liveDatabaseInode": 262674,
+ "liveDropIns": [
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/90-calendar.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/95-kasumi.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/96-public-burn.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/97-data-integrity.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/98-history-staking.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/99-activity-coverage.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-100-wire-suffix.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-101-closed-vaults.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-102-current-quotes.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-103-backed-books.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-104-historical-tonswap.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-105-tonswap-campaign-data.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-106-verified-incoming.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-107-extended-incoming.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-108-earlier-accounts.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-108a-current-participation.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-109-complete-evidence-scopes.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-110-archived-network-days.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-111-verified-network-day-extension.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-112-account-creations.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-113-runtime-141.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-114-runtime-142.conf",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-115-bridge-history.conf"
+ ],
+ "liveExecStart": [
+  {
+   "argv": "/usr/bin/env --chdir=/srv/services/pi-stats-recovery-20261107/bridge-history-20261120/release PORT=4039 WORKER_METRICS_PORT=9469 STORAGE_ENGINE=kasumi KASUMI_PATH=/srv/services/pi-stats-recovery-20261107/kasumi-20261109/data/live KASUMI_NATIVE_MODULE=/srv/services/pi-stats-recovery-20261107/kasumi-20261109/tools/kasumi-live.node KASUMI_TRANSFER_RECEIPT=/srv/services/pi-stats-recovery-20261107/kasumi-20261109/rollout/transfer.json KASUMI_TRANSFER_SHA256=4fa9919623b24b8431b913580a592ea85e09e5981aea328129944c77027794f7 STATS_EARLIER_ACCOUNT_FILE=/srv/services/pi-stats-recovery-20261107/archived-network-counter-days-20261110/inputs/ad1318fe0a3c0a2e8cfd9eb96c63f6ef1ad5429e8b33050c59fbc8053b83e3b1/manifest.json STATS_EARLIER_ACCOUNT_SHA256=ad1318fe0a3c0a2e8cfd9eb96c63f6ef1ad5429e8b33050c59fbc8053b83e3b1 STATS_INCOMING_BRIDGE_FILE=/srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/inputs/b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3/manifest.json STATS_INCOMING_BRIDGE_SHA256=b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3 PUBLIC_BURN_HISTORY_PATH=/srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/inputs/e289ce86b8cfb90906867faaef18769e659acc983244f1aa9eda15a6c65317ac/manifest.json PUBLIC_BURN_HISTORY_SHA256=e289ce86b8cfb90906867faaef18769e659acc983244f1aa9eda15a6c65317ac STATS_ARCHIVED_COUNTER_FILE=/srv/services/pi-stats-recovery-20261107/verified-network-day-extension-20261110/inputs/c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22/counters.json STATS_ARCHIVED_COUNTER_SHA256=c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22 STATS_ACCOUNT_CREATION_FILE=/srv/services/pi-stats-recovery-20261107/account-creations-20261111/inputs/4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c/manifest.json STATS_ACCOUNT_CREATION_SHA256=4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c SORA_RECOVERY_RUNTIME_UPGRADES_FILE=/srv/services/pi-stats-recovery-20261107/runtime-142-20261120/inputs/8ab0cd70e28668e1a5e027ca7b416a93de0d730c7ddb6bb19ca65cf220e6f836/runtime-upgrades.json SORA_RECOVERY_RUNTIME_UPGRADES_SHA256=8ab0cd70e28668e1a5e027ca7b416a93de0d730c7ddb6bb19ca65cf220e6f836 ETH_BRIDGE_HISTORY_REPAIR_FILE=/srv/services/pi-stats-recovery-20261107/bridge-history-20261120/inputs/d23a3edcfe37b2190f8b25ada26e52fcbea91fdc5108064140401080c3a56a0a/bridge-history.json ETH_BRIDGE_HISTORY_REPAIR_SHA256=d23a3edcfe37b2190f8b25ada26e52fcbea91fdc5108064140401080c3a56a0a /opt/node-v24.22.2-linux-x64/bin/node --max-old-space-size=6144 /srv/services/pi-stats-recovery-20261107/bridge-history-20261120/release/dist/src/combined.js",
+   "code": "(null)",
+   "status": "0/0"
+  }
+ ],
+ "liveExecStartPre": [
+  {
+   "argv": "/usr/bin/env --chdir=/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release /usr/bin/sha256sum --strict --status -c ARTIFACTS.sha256",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py preflight 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b 92a44b810be9286f8c6fa8c37f991f8afef18669a4ea9ad4c2bd721b9990d751 production",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/verified-incoming-bridge-20261109/ops/preflight.py eb03f44004657e06a154564e8fbc2adacb929d551d32cc42578788c8a97f93d4 production",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/incoming-bridge-extension-20261110/ops/preflight.py 2dd89907868b73f36a77d22db4b60fb96b70b8675c4dc80de7a5ab15059f2c8b production",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/earlier-account-participation-20261110/ops/preflight.py b413d7d2ff7e51e5733a2255fa34466796da137d52cf303bfc700e060175c3b6 production",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/current-signer-evidence-20261110/ops/preflight.py 6460428d318d7cdf8c97ae2859f8091826426364ded72068414a57adcd80c139 production",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/ops/preflight.py b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3 production",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/archived-network-counter-days-20261110/ops/preflight.py aa62309e14525d3f4196aa2e916daef2b2bdc3704160028dd989ffd101162fdd production",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/verified-network-day-extension-20261110/ops/preflight.py c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22 production",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/account-creations-20261111/ops/preflight.py 4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c production",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/runtime-141-20261115/ops/preflight.py 11d2c6ef68cf3332d65da969eaa26f24b874bd897b26e4054fc672eaf25e63d7 production",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/runtime-142-20261120/ops/witness.sha256",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/bridge-history-20261120/ops/bridge.sha256",
+   "code": "exited",
+   "status": "0"
+  }
+ ],
+ "shim": [
+  {
+   "argv": [
+    "/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py",
+    "preflight",
+    "9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+    "92a44b810be9286f8c6fa8c37f991f8afef18669a4ea9ad4c2bd721b9990d751",
+    "production"
+   ],
+   "exactPins": 365,
+   "pid": 3903,
+   "selected": "zz-115-bridge-history.conf",
+   "standInPins": 221,
+   "stubbed": [
+    "verify_account_launch",
+    "verify_appended_witness",
+    "verify_archived_inputs",
+    "verify_complete_evidence",
+    "verify_counter_extension",
+    "verify_creation_inputs",
+    "verify_upgrade_inputs",
+    "verify_witness_launch"
+   ]
+  }
+ ]
+}
