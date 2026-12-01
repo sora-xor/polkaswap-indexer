@@ -765,11 +765,18 @@ const historySwapTimestampPlanSupported = (
   const allowedFields = fieldSet('module', 'method', 'dataAssets', 'timestamp');
   if ([...selectedFields].some((field) => !allowedFields.has(field))) return false;
   const values = collectConjunctiveExactValues(filter);
-  return values.get('module') === 'liquidityProxy' && values.get('method') === 'swap' &&
+  if (values.get('module') !== 'liquidityProxy' || !numericFieldUsesOnlyRangePredicates(filter, 'timestamp')) {
+    return false;
+  }
+  // The network-volume view seeks the global timestamp index between both endpoints.
+  // Every visited row, including a different module, still consumes the repository scan budget.
+  if (selectedFields.size === 2 && selectedFields.has('timestamp') && selectedFields.has('module')) {
+    return numericFieldHasBoundedConjunctiveRange(filter, 'timestamp');
+  }
+  return values.get('method') === 'swap' &&
     hasConjunctiveField(filter, 'dataAssets', (condition) => isRecord(condition) && 'contains' in condition) &&
     hasConjunctiveField(filter, 'timestamp', (condition) => !isRecord(condition) ||
-      ['equalTo', 'eq', 'greaterThan', 'gt', 'greaterThanOrEqualTo', 'gte'].some((operator) => !isNullish(condition[operator]))) &&
-    numericFieldUsesOnlyRangePredicates(filter, 'timestamp');
+      ['equalTo', 'eq', 'greaterThan', 'gt', 'greaterThanOrEqualTo', 'gte'].some((operator) => !isNullish(condition[operator])));
 };
 
 const findConjunctiveOrBranches = (filter: Record<string, unknown>): Record<string, unknown>[] | null => {

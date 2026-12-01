@@ -336,6 +336,37 @@ describe('public GraphQL repository query policy', () => {
     ).toThrow();
   });
 
+  it('keeps global timestamp history scans bounded and limited to liquidityProxy volume reads', () => {
+    const filter = (module: string, timestamp: Record<string, number>) => ({
+      and: [
+        { timestamp },
+        { module: { equalTo: module } },
+      ],
+    });
+
+    expect(() =>
+      validatePublicConnectionQuery(
+        'historyElements',
+        ['TIMESTAMP_DESC', 'ID_DESC'],
+        filter('liquidityProxy', { greaterThan: 100, lessThanOrEqualTo: 200 })
+      )
+    ).not.toThrow();
+    expect(() =>
+      validatePublicConnectionQuery(
+        'historyElements',
+        ['TIMESTAMP_DESC', 'ID_DESC'],
+        filter('liquidityProxy', { greaterThan: 100 })
+      )
+    ).toThrow('bounded public storage plan');
+    expect(() =>
+      validatePublicConnectionQuery(
+        'historyElements',
+        ['TIMESTAMP_DESC', 'ID_DESC'],
+        filter('assets', { greaterThan: 100, lessThanOrEqualTo: 200 })
+      )
+    ).toThrow('bounded public storage plan');
+  });
+
   it('bounds public decimal syntax and precision', () => {
     const validate = (value: unknown) =>
       validatePublicConnectionQuery('assets', ['ID_ASC'], { liquidity: { greaterThan: value } });
