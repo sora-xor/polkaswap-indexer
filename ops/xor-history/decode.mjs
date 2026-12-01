@@ -33,21 +33,33 @@ function asset(codec) {
   if (!isHash(hex)) throw Error('Unknown asset encoding ' + hex);
   return hex;
 }
-function transfer(event) {
-  const s = event.section.toLowerCase(),
-    m = event.method.toLowerCase(),
-    d = event.data;
-  if (m !== 'transfer' && m !== 'transferred') return;
-  let from, to, value;
-  if (s === 'balances') [from, to, value] = d;
-  else if (s === 'assets') {
-    if (asset(d[2]) !== xor) return;
-    [from, to, , value] = d;
-  } else if (s === 'tokens' || s === 'currencies') {
-    if (asset(d[0]) !== xor) return;
-    [, from, to, value] = d;
+function directXorSend(ext) {
+  if (!ext.isSigned) return;
+  const { section, method, args } = ext.method;
+  let to, amount;
+  if (section === 'assets' && method === 'transfer') {
+    if (asset(args[0]) !== xor) return;
+    [, to, amount] = args;
+  } else if (section === 'currencies' && method === 'transfer') {
+    if (asset(args[1]) !== xor) return;
+    [to, , amount] = args;
+  } else if (
+    (section === 'currencies' && method === 'transferNativeCurrency') ||
+    (section === 'balances' && ['transfer', 'transferKeepAlive', 'transferAllowDeath'].includes(method))
+  ) {
+    [to, amount] = args;
   } else return;
-  return { from: owner(from), to: owner(to), amount: units(value) };
+  return { from: owner(ext.signer), to: owner(to), amount: units(amount) };
+}
+function nativeTransfer(event) {
+  if (event.section !== 'balances') return;
+  const { method, data } = event;
+  let from, to, value;
+  if (method === 'Transfer' || method === 'ReserveRepatriated') [from, to, value] = data;
+  else if (method === 'TransferOnHold' || method === 'TransferAndHold') [, from, to, value] = data;
+  else return;
+  const move = { from: owner(from), to: owner(to), amount: units(value) };
+  if (method === 'Transfer' || (move.from !== move.to && move.amount !== '0')) return move;
 }
 export function project(r, height, hash, body, rawEvents) {
   const hdr = r.createType('Header', body.header);
@@ -57,61 +69,58 @@ export function project(r, height, hash, body, rawEvents) {
   const records = r.createType('Vec<EventRecord>', rawEvents);
   if (records.toHex() !== rawEvents) throw Error('Event bytes did not round-trip at ' + height);
   const xts = body.extrinsics;
-  const decodeXT = (index) => {
-    const ext = r.createType('Extrinsic', xts[index]);
-    // A general v5 codec can wrap the length/version twice. Hash only original wire bytes.
-    return ext;
-  };
+  const decodeXT = (index) => r.createType('Extrinsic', xts[index]);
   const stamp = decodeXT(0);
   if (stamp.method.section !== 'timestamp' || stamp.method.method !== 'set')
     throw Error('Missing timestamp inherent at ' + height);
   const timestamp = Number(BigInt(stamp.method.args[0].toString()) / 1000n);
   if (!Number.isSafeInteger(timestamp) || timestamp <= 0) throw Error('Invalid block timestamp');
   const groups = new Map();
+  let runtimeUpdated = false;
   for (const [i, record] of records.entries()) {
     const { phase, event } = record;
     const index = phase.isApplyExtrinsic ? phase.asApplyExtrinsic.toNumber() : xts.length;
     if (phase.isApplyExtrinsic && index >= xts.length) throw Error('Invalid extrinsic phase');
     let g = groups.get(index);
     if (!g) {
-      g = { perPallet: new Map(), counts: new Map(), moves: [], fees: new Map(), failed: false };
+      g = { moves: [], debits: new Map(), reportedFees: new Map(), failedAt: null, succeededAt: null };
       groups.set(index, g);
     }
     const s = event.section.toLowerCase(),
       m = event.method.toLowerCase(),
       d = event.data;
-    if (s === 'system' && m === 'extrinsicfailed') g.failed = true;
-    if (s === 'transactionpayment' && m === 'transactionfeepaid') g.fees.set(owner(d[0]), units(d[1]));
-    if (s === 'xorfee' && m === 'feewithdrawn' && !g.fees.has(owner(d[0]))) g.fees.set(owner(d[0]), units(d[1]));
-    const move = transfer(event);
-    if (!move) continue;
-    const key = [move.from, move.to, move.amount].join('/');
-    const pallet = s + '/' + key,
-      count = (g.perPallet.get(pallet) ?? 0) + 1;
-    g.perPallet.set(pallet, count);
-    // Tokens/Currencies, Balances and Assets can mirror a single movement.
-    if (count > (g.counts.get(key) ?? 0)) {
-      g.counts.set(key, count);
-      g.moves.push({ ...move, event: i, success: true });
+    if (s === 'system' && m === 'codeupdated') runtimeUpdated = true;
+    if (s === 'system' && m === 'extrinsicfailed') g.failedAt = i;
+    if (s === 'system' && m === 'extrinsicsuccess') g.succeededAt = i;
+    if (s === 'transactionpayment' && m === 'transactionfeepaid') g.reportedFees.set(owner(d[0]), units(d[1]));
+    if (s === 'xorfee' && m === 'feewithdrawn') {
+      if (d.length !== 2 && d.length !== 3) throw Error('Unknown fee debit');
+      const payer = owner(d[0]);
+      // The native fee pallet knows the charged asset and the actual payer, including sponsors.
+      const fee = d.length === 2 || asset(d[1]) === xor ? BigInt(units(d[d.length - 1])) : 0n;
+      g.debits.set(payer, (g.debits.get(payer) ?? 0n) + fee);
     }
+    // Native XOR lives in Balances. Legacy Assets.Transfer was also emitted
+    // when a wrapped balance transfer failed. It cannot prove a receipt.
+    const move = nativeTransfer(event);
+    if (move) g.moves.push({ ...move, event: i, success: true });
   }
   const rows = [];
   for (const [xt, g] of groups) {
-    if (g.failed && xt < xts.length && !g.moves.length) {
-      const ext = decodeXT(xt);
-      if (ext.isSigned && ext.method.section === 'assets' && ext.method.method === 'transfer') {
-        const [id, to, amount] = ext.method.args;
-        if (asset(id) === xor)
-          g.moves.push({
-            from: owner(ext.signer),
-            to: owner(to),
-            amount: units(amount),
-            event: 0,
-            success: false,
-          });
+    if (xt > 0 && xt < xts.length && (g.failedAt !== null || g.succeededAt !== null)) {
+      const attempted = directXorSend(decodeXT(xt));
+      if (attempted && g.failedAt !== null) {
+        g.moves.push({ ...attempted, event: g.failedAt, success: false });
+      } else if (attempted && (attempted.amount === '0' || attempted.from === attempted.to)) {
+        // A successful direct self-send or zero send may have no ledger event.
+        const recorded = g.moves.some(
+          (m) => m.from === attempted.from && m.to === attempted.to && m.amount === attempted.amount,
+        );
+        if (!recorded) g.moves.push({ ...attempted, event: g.succeededAt, success: true });
       }
     }
     if (!g.moves.length) continue;
+    // Hash the original wire bytes, including the outer compact length.
     const txHash = xt < xts.length ? blake2AsHex(xts[xt], 256) : hash;
     const byOwner = new Map();
     for (const move of g.moves) {
@@ -122,7 +131,7 @@ export function project(r, height, hash, body, rawEvents) {
       }
     }
     for (const [a, moves] of byOwner) {
-      let fee = g.fees.get(a) ?? null;
+      let fee = (g.debits.size ? g.debits.get(a)?.toString() : g.reportedFees.get(a)) ?? null;
       for (const move of moves) {
         const pays = move.from === a;
         rows.push({
@@ -137,5 +146,5 @@ export function project(r, height, hash, body, rawEvents) {
       }
     }
   }
-  return { height, hash, parent: body.header.parentHash, timestamp, rows };
+  return { height, hash, parent: body.header.parentHash, timestamp, rows, runtimeUpdated };
 }

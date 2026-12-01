@@ -4,16 +4,16 @@ Pi serves `GET /xor-history/v1/accounts/{ss58}` on its production hostname. This
 
 The feed accepts `first` (1–100), an opaque `after` cursor, an optional extrinsic `hash`, and an optional `throughBlock` to resume a fixed snapshot. Each response includes `genesisHash`, `fromBlock`, `throughBlock`, `complete`, `edges` and `hasNextPage`. Cursors bind the account, hash filter, snapshot and last ledger position. A missing hash or empty account yields a successful empty page only when the replay has caught up. While replaying or disconnected from finality, the API sends HTTP 503 with its last checkpoint. It never promotes a sparse set of example transactions into a complete account history.
 
-Amounts and fees are decimal strings in raw XOR base units. Each transfer appears once per participating account. A failed direct XOR send belongs to its sender. For single-leg transactions `ordinal` is zero. Multiple legs for an account retain their original event positions. Transfer rows emitted outside an extrinsic use the canonical block hash.
+Amounts and fees are decimal strings in raw XOR base units. Each transfer appears once per participating account. The Balances pallet records ordinary transfers and movements of reserved or held native XOR between accounts. A failed direct XOR send with an explicit amount belongs to its sender. A successful direct self-send can appear even when the ledger emits no movement. When available, XorFee supplies the fee actually withdrawn and identifies its payer. For single-leg transactions `ordinal` is zero. Multiple legs for an account retain their original event positions. Transfer rows emitted outside an extrinsic use the canonical block hash.
 
 ## Run a separate replay
 
 Use Node 24 with the indexer's installed JavaScript dependencies. Run the following commands from the project root. The worker checks the genesis and post-fork identity of its inputs, commits contiguous blocks and resumes from its last committed parent. A historical runtime decoding error leaves the checkpoint before that block.
 
 ```sh
-node --test ops/xor-history/store.test.mjs
-node ops/xor-history/replay.mjs /var/lib/pi-xor-history/history.sqlite https://mof2.sora.org/archive http://127.0.0.1:9944
-node ops/xor-history/serve.mjs /var/lib/pi-xor-history/history.sqlite /run/pi-xor-history/api.sock
+node --test ops/xor-history/*.test.mjs
+node ops/xor-history/replay.mjs /var/lib/pi-xor-history/history-v2.sqlite https://mof2.sora.org/archive http://127.0.0.1:9944
+node ops/xor-history/serve.mjs /var/lib/pi-xor-history/history-v2.sqlite /run/pi-xor-history/api.sock
 ```
 
 The replay accepts a separate optional block-body endpoint. Production uses the canonical node on Pi for bodies and the canonical historical gateway for event state. Both inputs must agree on network and fork. To check specific finalized blocks without advancing a checkpoint, set `XOR_SAMPLE_HEIGHTS` to comma-separated heights and use an isolated database path.

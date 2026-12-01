@@ -51,33 +51,40 @@ async function tip() {
   return Number(BigInt(header.number));
 }
 const definitions = new Map();
-async function runtime(hash) {
-  const code = await one(archive, 'state_getStorageHash', codeKey, hash);
+async function runtime(hash, knownCode) {
+  const code = knownCode ?? (await one(archive, 'state_getStorageHash', codeKey, hash));
   if (!isHash(code)) throw Error('Missing runtime code');
   // At the recovery checkpoint the child's code substitute differs from its parent.
   const key = hash === '0x7f7c253fa72f32e7b03f32bdc9ae456fd7174fb131b689be6d876006124129f0' ? hash : code;
-  if (!definitions.has(key)) definitions.set(key, registry(await one(archive, 'state_getMetadata', hash)));
+  if (!definitions.has(key)) {
+    const definition = registry(await one(archive, 'state_getMetadata', hash));
+    // Replaying from genesis crosses many runtimes. Older registries can be
+    // reconstructed from their executing parent's hash if ever needed again.
+    if (definitions.size >= 3) definitions.delete(definitions.keys().next().value);
+    definitions.set(key, definition);
+  }
   return definitions.get(key);
 }
 async function fetchChunk(start, size) {
   const heights = Array.from({ length: size }, (_, i) => i + start);
   // The local node can supply finalized bodies and hashes. The historical archive
   // independently admits each hash before returning its event state.
-  const hashes = await rpc(
+  const [parentHash, ...hashes] = await rpc(
     local || archive,
-    heights.map((n) => ['chain_getBlockHash', [n]]),
+    [start - 1, ...heights].map((n) => ['chain_getBlockHash', [n]]),
   );
-  const [signed, events] = await Promise.all([
+  const [signed, [code, ...events]] = await Promise.all([
     rpc(
       local || archive,
       hashes.map((h) => ['chain_getBlock', [h]]),
     ),
-    rpc(
-      archive,
-      hashes.map((h) => ['state_getStorage', [eventsKey, h]]),
-    ),
+    rpc(archive, [
+      ['state_getStorageHash', [codeKey, parentHash]],
+      ...hashes.map((h) => ['state_getStorage', [eventsKey, h]]),
+    ]),
   ]);
-  let r = await runtime(signed[0].block.header.parentHash);
+  if (signed[0].block.header.parentHash !== parentHash) throw Error('Discontinuous chunk parent');
+  let r = await runtime(parentHash, code);
   const result = [];
   for (let i = 0; i < heights.length; i++) {
     const b = signed[i].block;
@@ -85,7 +92,7 @@ async function fetchChunk(start, size) {
       if (b.header.parentHash !== hashes[i - 1]) throw Error('Discontinuous chunk');
       const prior = signed[i - 1].block.header;
       // A runtime-environment-updated digest applies to the next child.
-      if (prior.digest.logs.some((log) => log.startsWith('0x08')) || heights[i] === 28191818)
+      if (result[i - 1].runtimeUpdated || prior.digest.logs.some((log) => log.startsWith('0x08')) || heights[i] === 28191818)
         r = await runtime(b.header.parentHash);
     }
     try {
@@ -127,7 +134,7 @@ async function main() {
       const free = statfsSync(dirname(file));
       if (free.bavail * free.bsize < Number(process.env.XOR_MIN_FREE_BYTES ?? 1073741824))
         throw Error('Storage reserve reached');
-      const target = await tip(),
+      let target = await tip(),
         checked = Math.floor(Date.now() / 1000);
       const start = checkpoint(db).height + 1;
       if (start > target + 1) throw Error('Finality regressed');
@@ -148,6 +155,12 @@ async function main() {
           const stat = statfsSync(dirname(file));
           if (stat.bavail * stat.bsize < Number(process.env.XOR_MIN_FREE_BYTES ?? 1073741824))
             throw Error('Storage reserve reached');
+          if (Math.floor(Date.now() / 1000) - checked >= 60) {
+            const head = await tip();
+            if (head < target) throw Error('Finality regressed');
+            target = head;
+            checked = Math.floor(Date.now() / 1000);
+          }
         }
       }
       appendBlocks(db, [], target, checked);
