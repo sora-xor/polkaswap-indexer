@@ -43,58 +43,133 @@ export function appendBlocks(db, blocks, finalized, checked) {
     for (const block of blocks) {
       if (block.height !== height + 1 || block.parent !== hash || !isHash(block.hash) || block.height > finalized)
         throw Error('Discontinuous or unfinalized canonical history at ' + block.height);
-      for (const r of block.rows) insert.run(r.account, block.height, r.xt, r.event, r.hash, r.ordinal,
-        block.timestamp, r.from, r.to, r.amount, r.fee, Number(r.success));
+      for (const r of block.rows)
+        insert.run(
+          r.account,
+          block.height,
+          r.xt,
+          r.event,
+          r.hash,
+          r.ordinal,
+          block.timestamp,
+          r.from,
+          r.to,
+          r.amount,
+          r.fee,
+          Number(r.success),
+        );
       height = block.height;
       hash = block.hash;
     }
     if (height > finalized) throw Error('Finality behind checkpoint');
-    db.prepare('UPDATE progress SET height=?,hash=?,finalized=?,checked=? WHERE singleton=1').run(height,hash,finalized,checked);
+    db.prepare('UPDATE progress SET height=?,hash=?,finalized=?,checked=? WHERE singleton=1').run(
+      height,
+      hash,
+      finalized,
+      checked,
+    );
     db.exec('COMMIT');
-  } catch (error) { db.exec('ROLLBACK'); throw error; }
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 export class FeedError extends Error {
-  constructor(status,message) { super(message); this.status = status; }
+  constructor(status, message, coverage) {
+    super(message);
+    this.status = status;
+    this.coverage = coverage;
+  }
 }
 function number(value, max) {
-  if (!/^(0|[1-9][0-9]*)$/.test(value) || Number(value)>max) throw new FeedError(400,'Invalid integer');
+  if (!/^(0|[1-9][0-9]*)$/.test(value) || Number(value) > max) throw new FeedError(400, 'Invalid integer');
   return Number(value);
 }
-export function readPage(db, address, params, now = Math.floor(Date.now()/1000)) {
+export function readPage(db, address, params, now = Math.floor(Date.now() / 1000)) {
   let owner;
-  try { owner=accountId(address); } catch { throw new FeedError(400,'Invalid account'); }
-  const {height,finalized,checked} = checkpoint(db);
+  try {
+    owner = accountId(address);
+  } catch {
+    throw new FeedError(400, 'Invalid account');
+  }
+  const { height, finalized, checked } = checkpoint(db);
   // A stopped or catching-up writer must not advertise an empty or complete history.
-  if (height === 0 || height < finalized || checked < now-90 || checked > now+10)
-    throw new FeedError(503,'Canonical XOR history is synchronizing');
-  const first = number(params.get('first') ?? '20',100);
-  if (!first) throw new FeedError(400,'Invalid page size');
+  if (height === 0 || height < finalized || checked < now - 90 || checked > now + 10)
+    throw new FeedError(503, 'Canonical XOR history is synchronizing', {
+      genesisHash,
+      fromBlock: 1,
+      throughBlock: height,
+      finalizedBlock: finalized,
+      complete: false,
+    });
+  const first = number(params.get('first') ?? '20', 100);
+  if (!first) throw new FeedError(400, 'Invalid page size');
   const hash = params.get('hash');
-  if (hash !== null && !isHash(hash)) throw new FeedError(400,'Invalid hash');
-  const scope=createHash('sha256').update(genesisHash+'/'+owner+'/'+(hash??'')).digest('hex').slice(0,32);
-  let through=number(params.get('throughBlock')??String(height),height), key;
-  if (!through) throw new FeedError(400,'Invalid snapshot');
+  if (hash !== null && !isHash(hash)) throw new FeedError(400, 'Invalid hash');
+  const scope = createHash('sha256')
+    .update(genesisHash + '/' + owner + '/' + (hash ?? ''))
+    .digest('hex')
+    .slice(0, 32);
+  let through = number(params.get('throughBlock') ?? String(height), height),
+    key;
+  if (!through) throw new FeedError(400, 'Invalid snapshot');
   if (params.has('after')) {
     try {
-      const cursor=params.get('after');
-      if (cursor.length>256 || !/^[A-Za-z0-9_-]+$/.test(cursor)) throw Error();
-      const [version,binding,snapshot,...position]=JSON.parse(Buffer.from(cursor,'base64url').toString());
-      if (version!==1 || binding!==scope || !Number.isSafeInteger(snapshot) || snapshot<1 || snapshot>height ||
-          (params.has('throughBlock') && through!==snapshot) || position.length!==3 ||
-          position.some(n=>!Number.isSafeInteger(n)||n<0) || position[0]<1 || position[0]>snapshot) throw Error();
-      through=snapshot;key=position;
-    } catch { throw new FeedError(400,'Invalid history cursor'); }
+      const cursor = params.get('after');
+      if (cursor.length > 256 || !/^[A-Za-z0-9_-]+$/.test(cursor)) throw Error();
+      const [version, binding, snapshot, ...position] = JSON.parse(Buffer.from(cursor, 'base64url').toString());
+      if (
+        version !== 1 ||
+        binding !== scope ||
+        !Number.isSafeInteger(snapshot) ||
+        snapshot < 1 ||
+        snapshot > height ||
+        (params.has('throughBlock') && through !== snapshot) ||
+        position.length !== 3 ||
+        position.some((n) => !Number.isSafeInteger(n) || n < 0) ||
+        position[0] < 1 ||
+        position[0] > snapshot
+      )
+        throw Error();
+      through = snapshot;
+      key = position;
+    } catch {
+      throw new FeedError(400, 'Invalid history cursor');
+    }
   }
-  const args=[owner,through];
-  let where='account=? AND block<=?';
-  if(hash){where+=' AND hash=?';args.push(hash);}
-  if(key){where+=' AND (block,xt,event)<(?,?,?)';args.push(...key);}
-  const rows=db.prepare('SELECT * FROM history WHERE '+where+' ORDER BY block DESC,xt DESC,event DESC LIMIT ?').all(...args,first+1);
-  return {genesisHash,fromBlock:1,throughBlock:through,complete:true,hasNextPage:rows.length>first,
-    edges:rows.slice(0,first).map(r=>({
-      cursor:Buffer.from(JSON.stringify([1,scope,through,r.block,r.xt,r.event])).toString('base64url'),
-      node:{hash:r.hash,block:r.block,ordinal:r.ordinal,timestamp:r.timestamp,from:r.sender,to:r.recipient,
-        amount:r.amount,fee:r.fee,success:Boolean(r.success)}
-    }))};
+  const args = [owner, through];
+  let where = 'account=? AND block<=?';
+  if (hash) {
+    where += ' AND hash=?';
+    args.push(hash);
+  }
+  if (key) {
+    where += ' AND (block,xt,event)<(?,?,?)';
+    args.push(...key);
+  }
+  const rows = db
+    .prepare('SELECT * FROM history WHERE ' + where + ' ORDER BY block DESC,xt DESC,event DESC LIMIT ?')
+    .all(...args, first + 1);
+  return {
+    genesisHash,
+    fromBlock: 1,
+    throughBlock: through,
+    complete: true,
+    hasNextPage: rows.length > first,
+    edges: rows.slice(0, first).map((r) => ({
+      cursor: Buffer.from(JSON.stringify([1, scope, through, r.block, r.xt, r.event])).toString('base64url'),
+      node: {
+        hash: r.hash,
+        block: r.block,
+        ordinal: r.ordinal,
+        timestamp: r.timestamp,
+        from: r.sender,
+        to: r.recipient,
+        amount: r.amount,
+        fee: r.fee,
+        success: Boolean(r.success),
+      },
+    })),
+  };
 }

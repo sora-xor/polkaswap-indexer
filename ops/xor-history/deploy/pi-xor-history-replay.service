@@ -7,13 +7,13 @@ Wants=network-online.target
 User=pi-indexer
 Group=pi-indexer
 WorkingDirectory=/opt/pi-xor-history/current
-ExecStart=/opt/node-v24.22.2-linux-x64/bin/node ops/xor-history/replay.mjs /var/lib/pi-xor-history/history.sqlite https://mof2.sora.org/archive
+ExecStart=/opt/node-v24.22.2-linux-x64/bin/node ops/xor-history/replay.mjs /var/lib/pi-xor-history/history.sqlite https://mof2.sora.org/archive http://127.0.0.1:9944
 Restart=on-failure
 RestartSec=20
 StateDirectory=pi-xor-history
 StateDirectoryMode=0750
 Environment=XOR_MIN_FREE_BYTES=85899345920
-Environment=XOR_PARALLEL=2
+Environment=XOR_PARALLEL=1
 UMask=0027
 NoNewPrivileges=yes
 ProtectHome=yes
