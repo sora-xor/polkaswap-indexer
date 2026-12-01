@@ -8,7 +8,10 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   buildAssetHourlyCloseDocumentsAtBoundary,
   HOURLY_HISTORY_ASSETS,
+  MAX_HOURLY_HISTORY_TARGETS,
+  validateHourlyHistoryTargets,
 } from '../worker/hourly-history.js';
+import type { HourlyHistoryTarget } from '../worker/hourly-history.js';
 import type { IndexerDocument, IndexerRepository } from '../repository/types.js';
 import { HOURLY_ARCHIVE_ENDPOINT, HOURLY_GENESIS_HASH } from './hourly-backfill-constants.js';
 
@@ -27,7 +30,7 @@ export type HourlyBackfillObservation = {
   prices: Array<{ id: string; value: string }>;
   pools: Array<{ baseAssetId: string; targetAssetId: string; baseAssetReserves: string; targetAssetReserves: string }>;
   priceRoutes?: Array<{ id: string; poolIds: string[] }>;
-  /** The retained list includes every same-state direct XOR pool for the seven major assets. */
+  /** Every same-state direct XOR pool for the manifest's targets is retained. */
   xorPoolsComplete?: true;
 };
 export type HourlyBackfillRow = HourlyBackfillObservation & {
@@ -36,18 +39,22 @@ export type HourlyBackfillRow = HourlyBackfillObservation & {
   before: HourlyBackfillBlock;
   after: HourlyBackfillBlock;
 };
-export type HourlyBackfillManifest = {
+type HourlyBackfillManifestFields = {
   kind: 'polkaswap-hourly-backfill';
-  version: 1;
   archiveEndpoint: string;
   genesisHash: string;
   startAt: number;
   endAt: number;
   finalized: HourlyBackfillBlock;
 };
+export type HourlyBackfillManifest = HourlyBackfillManifestFields & (
+  { version: 1 } | { version: 2; targets: HourlyHistoryTarget[] }
+);
 
 /** Read-only historical source. All timestamps use chain seconds; token values stay integer strings. */
 export interface HourlyBackfillSource {
+  /** Scope whose direct XOR pools are complete in observations; absent for original caller-defined sources. */
+  readonly targets?: readonly HourlyHistoryTarget[];
   lowerBoundHeight?: number;
   progress?(): Record<string, unknown>;
   genesisHash(): Promise<string>;
@@ -79,25 +86,32 @@ function assertBlock(value: unknown): asserts value is HourlyBackfillBlock {
 }
 
 function assertManifest(value: unknown): asserts value is HourlyBackfillManifest {
-  fields(value, ['kind', 'version', 'archiveEndpoint', 'genesisHash', 'startAt', 'endAt', 'finalized']);
+  fields(value, ['kind', 'version', 'archiveEndpoint', 'genesisHash', 'startAt', 'endAt', 'finalized',
+    ...(record(value) && value.version === 2 ? ['targets'] : [])]);
   assertBlock(value.finalized);
-  if (value.kind !== 'polkaswap-hourly-backfill' || value.version !== 1 ||
+  if (value.kind !== 'polkaswap-hourly-backfill' || (value.version !== 1 && value.version !== 2) ||
       value.archiveEndpoint !== HOURLY_ARCHIVE_ENDPOINT || value.genesisHash !== HOURLY_GENESIS_HASH ||
       !integer(value.startAt) || !integer(value.endAt) || value.startAt % HOUR || value.endAt % HOUR ||
       value.endAt <= value.startAt || value.endAt - value.startAt > MAX_HOURS * HOUR ||
       value.endAt > value.finalized.timestamp) {
     throw new Error('Invalid hourly repair manifest or finalized range');
   }
+  if (value.version === 2) validateHourlyHistoryTargets(value.targets);
+}
+
+function manifestTargets(manifest: HourlyBackfillManifest): readonly HourlyHistoryTarget[] {
+  return manifest.version === 1 ? HOURLY_HISTORY_ASSETS : manifest.targets;
 }
 
 /** Reconstruct only the canonical snapshot documents from bounded, explicit historical observations. */
-function documentsForRow(row: HourlyBackfillRow, previous?: Map<string, IndexerDocument>): IndexerDocument[] {
+function documentsForRow(row: HourlyBackfillRow, manifest: HourlyBackfillManifest, previous?: Map<string, IndexerDocument>): IndexerDocument[] {
   const pools = row.pools.map((pool) => ({ ...pool, baseAssetReserves: BigInt(pool.baseAssetReserves), targetAssetReserves: BigInt(pool.targetAssetReserves) }));
   return buildAssetHourlyCloseDocumentsAtBoundary({
     before: row.before,
     after: row.after,
     genesisHash: HOURLY_GENESIS_HASH,
     denominator: row.denominator,
+    targets: manifestTargets(manifest),
     assets: new Map(row.assets.map((asset) => [asset.id, asset])),
     prices: new Map(row.prices.map((price) => [price.id, BigInt(price.value)])),
     pools,
@@ -110,6 +124,8 @@ function documentsForRow(row: HourlyBackfillRow, previous?: Map<string, IndexerD
 }
 
 function assertRow(value: unknown, boundary: number, manifest: HourlyBackfillManifest): asserts value is HourlyBackfillRow {
+  const targets = manifestTargets(manifest);
+  const targetIds = new Set(targets.map((target) => target.id));
   fields(value, ['kind', 'boundary', 'before', 'after', 'denominator', 'assets', 'prices', 'pools',
     ...(record(value) && 'priceRoutes' in value ? ['priceRoutes'] : []),
     ...(record(value) && 'xorPoolsComplete' in value ? ['xorPoolsComplete'] : [])]);
@@ -122,7 +138,7 @@ function assertRow(value: unknown, boundary: number, manifest: HourlyBackfillMan
       value.after.height > manifest.finalized.height || value.after.timestamp > manifest.finalized.timestamp ||
       typeof value.denominator !== 'string' || !/^[1-9]\d{0,38}$/.test(value.denominator) ||
       BigInt(value.denominator) >= (1n << 128n) || !Array.isArray(value.assets) || !Array.isArray(value.prices) ||
-      value.assets.length > 128 || value.prices.length > HOURLY_HISTORY_ASSETS.length ||
+      value.assets.length > (manifest.version === 1 ? 128 : MAX_HOURLY_HISTORY_TARGETS) || value.prices.length > targets.length ||
       !Array.isArray(value.pools) || value.pools.length > 512) {
     throw new Error(`Invalid hourly repair evidence at ${boundary}`);
   }
@@ -139,7 +155,7 @@ function assertRow(value: unknown, boundary: number, manifest: HourlyBackfillMan
   const pricedIds = new Set<string>();
   for (const price of value.prices) {
     fields(price, ['id', 'value']);
-    if (typeof price.id !== 'string' || !ids.has(price.id) || !HOURLY_HISTORY_ASSETS.some((asset) => asset.id === price.id) || pricedIds.has(price.id) ||
+    if (typeof price.id !== 'string' || !ids.has(price.id) || !targetIds.has(price.id) || pricedIds.has(price.id) ||
         typeof price.value !== 'string' || !/^[1-9]\d{0,119}$/.test(price.value)) {
       throw new Error(`Invalid historical price at ${boundary}`);
     }
@@ -159,7 +175,7 @@ function assertRow(value: unknown, boundary: number, manifest: HourlyBackfillMan
     poolIds.add(key);
   }
   if (value.priceRoutes !== undefined) {
-    if (!Array.isArray(value.priceRoutes) || value.priceRoutes.length > HOURLY_HISTORY_ASSETS.length) throw new Error('Invalid hourly price routes');
+    if (!Array.isArray(value.priceRoutes) || value.priceRoutes.length > targets.length) throw new Error('Invalid hourly price routes');
     const routed = new Set<string>();
     for (const route of value.priceRoutes) {
       fields(route, ['id', 'poolIds']);
@@ -170,22 +186,26 @@ function assertRow(value: unknown, boundary: number, manifest: HourlyBackfillMan
     }
     if (routed.size !== pricedIds.size) throw new Error('Missing hourly price route evidence');
   }
-  documentsForRow(value as HourlyBackfillRow);
+  documentsForRow(value as HourlyBackfillRow, manifest);
 }
 
 /** Prepare a bounded finalized window. A binary search finds the adjacent blocks proving every hour close. */
 export async function* prepareHourlyBackfill(
   source: HourlyBackfillSource,
-  options: { hours?: number; endAt?: number } = {}
+  options: { hours?: number; endAt?: number; targets?: readonly HourlyHistoryTarget[] } = {}
 ): AsyncGenerator<HourlyBackfillManifest | HourlyBackfillRow> {
   const hours = options.hours ?? 168;
   if (!integer(hours) || hours < 1 || hours > MAX_HOURS) throw new Error('hours must be between 1 and 2160');
+  const targets = options.targets === undefined ? undefined : validateHourlyHistoryTargets(options.targets);
+  if (source.targets !== undefined && !isDeepStrictEqual(validateHourlyHistoryTargets(source.targets), targets ?? HOURLY_HISTORY_ASSETS)) {
+    throw new Error('Archive observation targets do not match the requested artifact scope');
+  }
   if (await source.genesisHash() !== HOURLY_GENESIS_HASH) throw new Error('Archive genesis does not match SORA');
   const finalized = await source.finalized();
   assertBlock(finalized);
   const endAt = options.endAt ?? Math.floor(finalized.timestamp / HOUR) * HOUR;
   const manifest: HourlyBackfillManifest = {
-    kind: 'polkaswap-hourly-backfill', version: 1, archiveEndpoint: HOURLY_ARCHIVE_ENDPOINT,
+    kind: 'polkaswap-hourly-backfill', ...(targets === undefined ? { version: 1 as const } : { version: 2 as const, targets }), archiveEndpoint: HOURLY_ARCHIVE_ENDPOINT,
     genesisHash: HOURLY_GENESIS_HASH, startAt: endAt - hours * HOUR, endAt, finalized,
   };
   assertManifest(manifest);
@@ -242,9 +262,12 @@ export async function* prepareHourlyBackfill(
 export async function writeHourlyBackfillArtifact(
   source: HourlyBackfillSource,
   path: string,
-  options: { hours?: number; endAt?: number; onProgress?: (hours: number) => void } = {}
+  options: { hours?: number; endAt?: number; targets?: readonly HourlyHistoryTarget[]; onProgress?: (hours: number) => void } = {}
 ): Promise<{ path: string; sha256: string; hours: number; documents: number; missing: Record<string, number> }> {
   const output = resolve(path);
+  const explicitTargets = options.targets === undefined ? undefined : validateHourlyHistoryTargets(options.targets);
+  const targets = explicitTargets ?? HOURLY_HISTORY_ASSETS;
+  const preparation = { hours: options.hours, endAt: options.endAt, targets: explicitTargets };
   const partial = `${output}.partial`;
   await mkdir(dirname(output), { recursive: true });
   const handle = await open(partial, 'wx', 0o600);
@@ -252,22 +275,25 @@ export async function writeHourlyBackfillArtifact(
   let bytes = 0;
   let hours = 0;
   let documents = 0;
-  const missing = Object.fromEntries(HOURLY_HISTORY_ASSETS.map((asset) => [asset.symbol, 0]));
+  // V1 retains symbol keys byte-for-byte; explicit scopes use IDs so repeated symbols cannot collide.
+  const missing = Object.fromEntries(targets.map((asset) => [options.targets === undefined ? asset.symbol : asset.id, 0]));
+  let manifest: HourlyBackfillManifest | undefined;
   try {
-    for await (const row of prepareHourlyBackfill(source, options)) {
+    for await (const row of prepareHourlyBackfill(source, preparation)) {
       const line = `${JSON.stringify(row)}\n`;
       bytes += Buffer.byteLength(line);
       if (Buffer.byteLength(line) > MAX_LINE_BYTES || bytes > MAX_ARTIFACT_BYTES) throw new Error('Hourly repair artifact exceeds byte limit');
       await handle.writeFile(line);
       digest.update(line);
       if (row.kind === 'hour') {
-        const generated = documentsForRow(row);
+        const generated = documentsForRow(row, manifest!);
         documents += generated.length;
-        for (const asset of HOURLY_HISTORY_ASSETS) {
-          if (!row.prices.some((price) => price.id === asset.id)) missing[asset.symbol]! += 1;
+        for (const asset of targets) {
+          if (!row.prices.some((price) => price.id === asset.id)) missing[options.targets === undefined ? asset.symbol : asset.id]! += 1;
         }
-        options.onProgress?.(++hours);
-      }
+        hours += 1;
+        options.onProgress?.(hours);
+      } else manifest = row;
     }
     await handle.sync();
     await handle.close();
@@ -317,7 +343,7 @@ export async function readHourlyBackfillArtifact(path: string, sha256: string): 
 
 /**
  * Run only through the existing database owner before live snapshot writes begin.
- * Never opens another RocksDB handle, mutates current assets, or rewinds chainState.
+ * Never opens another Kasumi handle, mutates current assets, or rewinds chainState.
  * A crash may leave completed hours; replay verifies/skips those and safely finishes.
  */
 export async function applyHourlyBackfillFile(
@@ -328,17 +354,37 @@ export async function applyHourlyBackfillFile(
   if (options.genesisHash !== manifest.genesisHash || !integer(options.finalizedHeight) || options.finalizedHeight < manifest.finalized.height) {
     throw new Error('Hourly repair does not match the active finalized chain');
   }
-  const receiptId = `hourlyHistoryRepair-v1-${options.sha256}`;
+  const receiptId = `hourlyHistoryRepair-v${manifest.version}-${options.sha256}`;
+  const catalogueId = 'hourlyHistoryTargets-v1';
+  const catalogue = manifest.version === 2 ? await repository.get('updatesStreams', catalogueId) : null;
+  let mergedTargets: HourlyHistoryTarget[] | undefined;
+  if (manifest.version === 2) {
+    if (catalogue && (catalogue.data.id !== catalogueId || !integer(catalogue.blockHeight) || catalogue.blockHeight > options.finalizedHeight)) {
+      throw new Error('Invalid hourly history target catalogue');
+    }
+    const existing = catalogue ? validateHourlyHistoryTargets(catalogue.data.targets) : [];
+    const merged = new Map(HOURLY_HISTORY_ASSETS.map((target) => [target.id, { ...target }]));
+    for (const target of [...existing, ...manifest.targets]) {
+      // Requested symbols belong to an artifact's scope; later renames do not replace prior catalogue provenance.
+      if (!merged.has(target.id)) merged.set(target.id, { ...target });
+    }
+    mergedTargets = validateHourlyHistoryTargets([...merged.values()].sort((left, right) => left.id.localeCompare(right.id)));
+  }
   const receipt = await repository.get('updatesStreams', receiptId);
   if (receipt?.data.sha256 === options.sha256 && receipt.data.complete === true) {
+    if (manifest.version === 2 && (receipt.data.artifactVersion !== 2 ||
+        !isDeepStrictEqual(receipt.data.targets, manifest.targets) || receipt.data.documents !== rows.length * manifest.targets.length ||
+        !catalogue || !isDeepStrictEqual(validateHourlyHistoryTargets(catalogue.data.targets), mergedTargets))) {
+      throw new Error('Completed hourly repair target scope or catalogue mismatch');
+    }
     return { status: 'already-applied', hours: rows.length, documents: Number(receipt.data.documents), changed: 0 };
   }
   let documents = 0;
   let changed = 0;
   for (const row of rows) {
-    const ids = documentsForRow(row).map((document) => document.id);
+    const ids = documentsForRow(row, manifest).map((document) => document.id);
     const previous = await repository.getMany('assetSnapshots', ids);
-    const merged = documentsForRow(row, previous);
+    const merged = documentsForRow(row, manifest, previous);
     const updates = merged.filter((document) => !isDeepStrictEqual(previous.get(document.id), document));
     if (updates.length) await repository.upsertMany(updates);
     const persisted = await repository.getMany('assetSnapshots', ids);
@@ -348,12 +394,23 @@ export async function applyHourlyBackfillFile(
     documents += merged.length;
     changed += updates.length;
   }
+  if (mergedTargets) {
+    const targetDocument: IndexerDocument = {
+      collection: 'updatesStreams', id: catalogueId, blockHeight: options.finalizedHeight, timestamp: manifest.endAt,
+      data: { id: catalogueId, targets: mergedTargets },
+    };
+    await repository.upsert(targetDocument);
+    if (!isDeepStrictEqual(await repository.get('updatesStreams', catalogueId), targetDocument)) {
+      throw new Error('Hourly history target catalogue write verification failed');
+    }
+  }
   await repository.upsert({
     collection: 'updatesStreams', id: receiptId,
     blockHeight: manifest.finalized.height, timestamp: manifest.endAt,
     data: { id: receiptId, complete: true, sha256: options.sha256, startAt: manifest.startAt,
       endAt: manifest.endAt, hours: rows.length, documents, archiveEndpoint: manifest.archiveEndpoint,
-      genesisHash: manifest.genesisHash, finalized: manifest.finalized },
+      genesisHash: manifest.genesisHash, finalized: manifest.finalized,
+      ...(manifest.version === 2 ? { artifactVersion: 2, targets: manifest.targets } : {}) },
   });
   return { status: 'applied', hours: rows.length, documents, changed };
 }
@@ -362,8 +419,8 @@ export async function applyHourlyBackfillFile(
 async function main(): Promise<void> {
   const args = new Map<string, string>();
   for (const arg of process.argv.slice(2)) {
-    const match = /^--(hours|end|output)=(.+)$/.exec(arg);
-    if (!match || args.has(match[1]!)) throw new Error('Usage: backfill-hourly-history --output=path [--hours=168] [--end=ISO8601]');
+    const match = /^--(hours|end|output|targets)=(.+)$/.exec(arg);
+    if (!match || args.has(match[1]!)) throw new Error('Usage: backfill-hourly-history --output=path [--hours=168] [--end=ISO8601] [--targets=JSON-file]');
     args.set(match[1]!, match[2]!);
   }
   if (!args.has('output')) throw new Error('--output is required');
@@ -372,11 +429,22 @@ async function main(): Promise<void> {
   if (!integer(hours) || hours < 1 || hours > MAX_HOURS || (endAt !== undefined && (!integer(endAt) || endAt % HOUR))) {
     throw new Error('Invalid --hours or --end: use 1–2160 hours and an exact UTC hour');
   }
+  let targets: HourlyHistoryTarget[] | undefined;
+  if (args.has('targets')) {
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    for await (const chunk of createReadStream(args.get('targets')!, { highWaterMark: 16 * 1_024 })) {
+      const buffer = Buffer.from(chunk);
+      if ((bytes += buffer.byteLength) > MAX_LINE_BYTES) throw new Error('Hourly history target file exceeds byte limit');
+      chunks.push(buffer);
+    }
+    targets = validateHourlyHistoryTargets(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))));
+  }
   const { createArchiveHourlyBackfillSource } = await import('./hourly-backfill-archive.js');
-  const source = await createArchiveHourlyBackfillSource();
+  const source = await createArchiveHourlyBackfillSource({ targets });
   try {
     const result = await writeHourlyBackfillArtifact(source, args.get('output')!, {
-      hours, endAt, onProgress: (completed) => {
+      hours, endAt, targets, onProgress: (completed) => {
         if (completed <= 3 || completed % 12 === 0) console.info(JSON.stringify({ preparedHours: completed, ...source.progress?.() }));
       },
     });

@@ -1,0 +1,37 @@
+{
+  "observedAt": "2026-11-21T17:41:33.441572+00:00",
+  "publicGraphql": {
+    "_health": {
+      "latestIndexedBlock": 28455132,
+      "latestIndexedBlockHash": "0xeef190c7a47e82fa0c3025fb93f1e23b3bc792758139c0be4386a6d710d166c0",
+      "workerLatestFinalizedBlock": 28455132,
+      "workerLastError": null,
+      "workerReady": true,
+      "workerLag": 0,
+      "workerStartupComplete": true
+    },
+    "indexerCapabilities": {
+      "statsReady": true,
+      "historyReady": true,
+      "entitlementsReady": false
+    }
+  },
+  "nodes": [
+    {
+      "endpoint": "https://ws.mof.sora.org",
+      "finalizedHeight": 28455132,
+      "finalizedHash": "0xeef190c7a47e82fa0c3025fb93f1e23b3bc792758139c0be4386a6d710d166c0",
+      "indexedHeight": 28455132,
+      "canonicalHashAtIndexedHeight": "0xeef190c7a47e82fa0c3025fb93f1e23b3bc792758139c0be4386a6d710d166c0"
+    },
+    {
+      "endpoint": "https://mof2.sora.org/archive",
+      "finalizedHeight": 28455132,
+      "finalizedHash": "0xeef190c7a47e82fa0c3025fb93f1e23b3bc792758139c0be4386a6d710d166c0",
+      "indexedHeight": 28455132,
+      "canonicalHashAtIndexedHeight": "0xeef190c7a47e82fa0c3025fb93f1e23b3bc792758139c0be4386a6d710d166c0"
+    }
+  ],
+  "canonical": true,
+  "synced": true
+}

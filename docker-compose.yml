@@ -93,16 +93,19 @@ services:
       retries: 3
     command: ["node", "dist/src/worker/index.js"]
 
-  combined-rocksdb:
+  combined-kasumi:
     build: .
     stop_grace_period: 4m
     logging: *bounded-logging
     profiles:
-      - rocksdb
+      - kasumi
     environment:
       NODE_ENV: development
-      STORAGE_ENGINE: rocksdb
-      ROCKSDB_PATH: /data/polkaswap-indexer.rocksdb
+      STORAGE_ENGINE: kasumi
+      KASUMI_PATH: /data/polkaswap-indexer.kasumi
+      KASUMI_NATIVE_MODULE: /opt/kasumi/kasumi_live_node.node
+      # Development only: create an empty database on first start.
+      KASUMI_CREATE_IF_MISSING: "true"
       HOST: 0.0.0.0
       PORT: 4350
       GRAPHQL_PATH: /graphql
@@ -113,9 +116,17 @@ services:
     ports:
       - "4350:4350"
     volumes:
-      - rocksdb-data:/data
+      - kasumi-data:/data
+      # A Linux build of kasumi-live-node for the image architecture (see README).
+      # A missing host file fails the start instead of creating a directory.
+      - type: bind
+        source: ${KASUMI_NATIVE_MODULE_HOST:-./kasumi/kasumi_live_node.node}
+        target: /opt/kasumi/kasumi_live_node.node
+        read_only: true
+        bind:
+          create_host_path: false
     command: ["node", "dist/src/combined.js"]
 
 volumes:
   postgres-data:
-  rocksdb-data:
+  kasumi-data:

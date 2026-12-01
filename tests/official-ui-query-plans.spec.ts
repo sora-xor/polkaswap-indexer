@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest';
 
 import { POSTGRES_SECONDARY_INDEX_DEFINITIONS } from '../src/db/migrate.js';
 import { validatePublicConnectionQuery } from '../src/graphql/query-policy.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import { createPinnedWalletHistoryFilter } from './pinned-wallet-history-fixture.js';
+import { kasumiConfig } from './support/kasumi.js';
 
 import type { AppConfig } from '../src/config.js';
 import type { RepositoryQueryArgs } from '../src/repository/types.js';
@@ -15,7 +16,6 @@ import type { RepositoryQueryArgs } from '../src/repository/types.js';
 type OfficialConnectionShape = {
   source: string;
   collection: Parameters<typeof validatePublicConnectionQuery>[0];
-  first?: number;
   orderBy?: unknown;
   filter?: Record<string, unknown>;
 };
@@ -23,7 +23,6 @@ type OfficialConnectionShape = {
 type OfficialPhysicalPlan = {
   rocks: string;
   rocksIndexCodes?: readonly string[];
-  documentScan?: boolean;
   postgres: readonly string[];
 };
 
@@ -37,8 +36,7 @@ const boundedTimestampRange = {
 };
 
 /**
- * Every production SubQuery connection in polkaswap-exchange-web@893783ba,
- * including the restored snapshot volume path, plus
+ * Every reachable SubQuery connection in polkaswap-exchange-web@edfac7b plus
  * @soramitsu/soraneo-wallet-web@1.46.3. Duplicate documents that intentionally
  * use the same physical shape are listed so source additions cannot silently
  * escape the compatibility audit.
@@ -85,12 +83,6 @@ const OFFICIAL_CONNECTION_SHAPES: readonly OfficialConnectionShape[] = [
     },
   },
   {
-    source: 'src/indexer/queries/burnXor.ts XorBurnsQuery',
-    collection: 'xorBurns',
-    first: 1_000,
-    orderBy: ['BLOCK_HEIGHT_ASC'],
-  },
-  {
     source: 'src/indexer/queries/burnXor.ts (global)',
     collection: 'historyElements',
     orderBy: ['ID_ASC'],
@@ -133,13 +125,7 @@ const OFFICIAL_CONNECTION_SHAPES: readonly OfficialConnectionShape[] = [
     },
   },
   {
-    source: 'src/indexer/queries/network/volume.ts NetworkVolumeQuery',
-    collection: 'networkSnapshots',
-    orderBy: ['TIMESTAMP_DESC'],
-    filter: { and: [{ type: { equalTo: 'DAY' } }, boundedTimestampRange] },
-  },
-  {
-    source: 'src/indexer/queries/network/volume.ts NetworkFeesQuery',
+    source: 'src/indexer/queries/network/volume.ts',
     collection: 'networkSnapshots',
     orderBy: ['TIMESTAMP_DESC'],
     filter: { and: [{ type: { equalTo: 'DAY' } }, boundedTimestampRange] },
@@ -365,11 +351,6 @@ const OFFICIAL_PHYSICAL_PLANS: readonly OfficialPhysicalPlan[] = [
   { rocks: 'x:a-t', postgres: ['indexer_documents_asset_snapshots_asset_type_timestamp_idx'] },
   { rocks: 'x:a-t', postgres: ['indexer_documents_asset_snapshots_asset_type_timestamp_idx'] },
   {
-    rocks: 'x:missing-b',
-    documentScan: true,
-    postgres: ['indexer_documents_pkey'],
-  },
-  {
     rocks: 'x:history-signature-block-id',
     rocksIndexCodes: ['xb-b'],
     postgres: ['indexer_documents_history_assets_burn_asset_block_idx'],
@@ -379,7 +360,6 @@ const OFFICIAL_PHYSICAL_PLANS: readonly OfficialPhysicalPlan[] = [
     rocksIndexCodes: ['ab-b'],
     postgres: ['indexer_documents_history_assets_burn_address_block_idx'],
   },
-  { rocks: 'x:y-t', postgres: ['indexer_documents_network_snapshots_type_timestamp_idx'] },
   { rocks: 'x:y-t', postgres: ['indexer_documents_network_snapshots_type_timestamp_idx'] },
   { rocks: 'x:y-t', postgres: ['indexer_documents_network_snapshots_type_timestamp_idx'] },
   { rocks: 'x:y-t', postgres: ['indexer_documents_network_snapshots_type_timestamp_idx'] },
@@ -442,8 +422,8 @@ describe('pinned official UI public query plans', () => {
   });
 
   it('keeps the inventory explicit and complete', () => {
-    expect(OFFICIAL_CONNECTION_SHAPES).toHaveLength(39);
-    expect(new Set(OFFICIAL_CONNECTION_SHAPES.map(({ source }) => source)).size).toBe(39);
+    expect(OFFICIAL_CONNECTION_SHAPES).toHaveLength(37);
+    expect(new Set(OFFICIAL_CONNECTION_SHAPES.map(({ source }) => source)).size).toBe(37);
     expect(OFFICIAL_PHYSICAL_PLANS).toHaveLength(OFFICIAL_CONNECTION_SHAPES.length);
   });
 
@@ -457,15 +437,43 @@ describe('pinned official UI public query plans', () => {
     expect(postgresPhysicalIndexes).not.toContain('indexer_documents_history_data_gin_idx');
   });
 
-  it('binds every admitted shape to a compact RocksDB source and an audited Postgres index', async () => {
+  it('seeks both limits of the network swap-volume window and charges all in-range history rows', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'history-volume-window-'));
+    const repository = new KasumiRepository(kasumiConfig(join(tempDir, 'indexer.kasumi'), {
+      kasumiQueryMaxScannedRows: 3,
+    }) as AppConfig);
+    const put = (timestamp: number, module: string) => repository.upsert({
+      collection: 'historyElements', id: String(timestamp), timestamp, data: { timestamp, module },
+    });
+    const shape = {
+      first: PUBLIC_PAGE_SIZE,
+      orderBy: ['TIMESTAMP_DESC', 'ID_DESC'],
+      filter: { and: [
+        { timestamp: { greaterThan: 100 } }, { timestamp: { lessThanOrEqualTo: 200 } },
+        { module: { equalTo: 'liquidityProxy' } },
+      ] },
+      includeTotalCount: true,
+    };
+    try {
+      await repository.prepare();
+      for (const timestamp of [10, 20, 100, 150, 200, 201, 250]) await put(timestamp, 'liquidityProxy');
+      await put(160, 'assets');
+      const result = await repository.query('historyElements', shape);
+      expect(result.items.map((row) => row.id)).toEqual(['200', '150']);
+      expect(result.totalCount).toBe(2);
+      await put(170, 'assets');
+      await expect(repository.query('historyElements', shape)).rejects.toThrow('3 row scan limit');
+    } finally {
+      await repository.close();
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('binds every admitted shape to a compact Kasumi source and an audited Postgres index', async () => {
     const tempDir = await mkdtemp(join(tmpdir(), 'official-query-plan-'));
-    const repository = new RocksRepository({
-      rocksdbPath: join(tempDir, 'indexer.rocksdb'),
-      rocksdbBlockCacheMb: 1,
-      rocksdbWriteBufferManagerMb: 1,
-      rocksdbParallelism: 1,
-      rocksdbEnableStats: false,
-      rocksdbDocumentCacheMax: 10,
+    const repository = new KasumiRepository({
+      ...kasumiConfig(join(tempDir, 'indexer.kasumi')),
+      kasumiDocumentCacheMax: 10,
     } as AppConfig);
     const planner = repository as unknown as {
       selectQuerySource(
@@ -480,24 +488,19 @@ describe('pinned official UI public query plans', () => {
     };
 
     try {
-      OFFICIAL_CONNECTION_SHAPES.forEach(({ source, collection, first, orderBy, filter }, index) => {
+      OFFICIAL_CONNECTION_SHAPES.forEach(({ source, collection, orderBy, filter }, index) => {
         const expected = OFFICIAL_PHYSICAL_PLANS[index];
         expect(expected, source).toBeDefined();
         const plan = planner.selectQuerySource(collection, {
-          first: first ?? PUBLIC_PAGE_SIZE,
+          first: PUBLIC_PAGE_SIZE,
           orderBy,
           filter,
           includeTotalCount: false,
         });
         expect(plan.reason, source).toBe(expected?.rocks);
         expect(plan.ranges.length, source).toBeGreaterThan(0);
-        expect(plan.preservesOrder || plan.boundedSort || expected?.documentScan, source).toBe(true);
-        if (expected?.documentScan) {
-          expect(collection, source).toBe('xorBurns');
-          expect(first, source).toBe(1_000);
-        } else {
-          expect(['x:scan-id', 'x:scan-sort', 'x:missing-t', 'x:missing-b'], source).not.toContain(plan.reason);
-        }
+        expect(plan.preservesOrder || plan.boundedSort, source).toBe(true);
+        expect(['x:scan-id', 'x:scan-sort', 'x:missing-t', 'x:missing-b'], source).not.toContain(plan.reason);
         if (expected?.rocksIndexCodes) {
           expect(
             plan.ranges.map(({ options }) =>

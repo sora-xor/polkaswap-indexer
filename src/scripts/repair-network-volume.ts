@@ -1,16 +1,19 @@
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 import { readConfig } from '../config.js';
-import { RocksRepository } from '../repository/rocksdb.js';
-import { rocksAvailableBytes } from '../repository/rocksdb-maintenance.js';
+import { statfs } from 'node:fs/promises';
+
+import { KasumiRepository } from '../repository/kasumi.js';
 import {
   MAX_REPOSITORY_WRITE_CALL_DOCUMENTS,
 } from '../repository/validation.js';
 import { readPositiveSafeInteger, readStrictBoolean } from './env.js';
+import { buildNetworkCalendarRepairMetadata, type CalendarRepairBlock } from './network-calendar-repair.js';
 import {
-  assertCurrentRocksdbArtifactSource,
-  assertExistingRocksdbDirectory,
-} from './rocksdb-artifact-source.js';
+  assertCurrentKasumiArtifactSource,
+  assertExistingKasumiDirectory,
+} from './kasumi-artifact-source.js';
 
 import type {
   IndexerCollection,
@@ -32,9 +35,9 @@ const DEFAULT_MIN_FREE_GB = 2;
 const DEFAULT_PROGRESS_EVERY = 100_000;
 const WRITE_AMPLIFICATION_RESERVE = 8;
 const GIB = 1024 ** 3;
-const APPLY_CONFIRMATION = 'REPAIR:networkSnapshots.volumeUSD:v1';
-const REPAIR_VERSION = 1;
-const REPAIR_SEMANTICS = 'persisted-exchangeVolumeUSD-or-legacy-liquidityProxy-v1';
+const APPLY_CONFIRMATION = 'REPAIR:networkSnapshots.volumeUSD:v2';
+const REPAIR_VERSION = 2;
+const REPAIR_SEMANTICS = 'verified-block-exchange-volume-calendar-v2';
 const SWAP_METHODS = new Set(['swap', 'swapTransfer', 'swapTransferBatch']);
 const SNAPSHOT_WINDOWS = {
   DEFAULT: 5 * 60,
@@ -47,7 +50,7 @@ const SNAPSHOT_TYPES = ['BLOCK', 'DEFAULT', 'HOUR', 'DAY', 'MONTH'] as const;
 type AggregateSnapshotType = keyof typeof SNAPSHOT_WINDOWS;
 type SnapshotType = (typeof SNAPSHOT_TYPES)[number];
 
-export const NETWORK_VOLUME_REPAIR_MARKER_ID = 'networkVolumeRepair-v1';
+export const NETWORK_VOLUME_REPAIR_MARKER_ID = 'networkVolumeRepair-v2';
 
 export type NetworkVolumeRepairLimits = {
   maxHistoryRows: number;
@@ -95,6 +98,9 @@ export type NetworkVolumeRepairSummary = {
   aggregateSnapshotsScanned: number;
   changedBlockSnapshots: number;
   changedAggregateSnapshots: number;
+  reconciledAggregateCountMismatches: number;
+  preservedUnverifiedAggregates: number;
+  seededCalendarSnapshots: number;
   estimatedWriteBytes: number;
   space: NetworkVolumeRepairSpace;
 };
@@ -108,7 +114,7 @@ type SnapshotInventory = {
   throughBlock: number;
   earliestHistoryTimestamp: number;
   latestSnapshotTimestamp: number;
-  blockSnapshots: Map<number, { id: string; timestamp: number; swaps: number }>;
+  blockSnapshots: Map<number, CalendarRepairBlock>;
   aggregateSnapshots: IndexerDocument[];
   blockSnapshotsScanned: number;
   aggregateSnapshotsScanned: number;
@@ -374,6 +380,12 @@ const documentBlockHeight = (document: IndexerDocument, label: string): number =
     `${label} block height`
   );
 
+/** Rejects malformed fee codecs before building canonical repair evidence. */
+const readCodecFee = (value: unknown, label: string): bigint => {
+  if (typeof value !== 'string' || !/^(0|[1-9]\d*)$/.test(value)) throw new Error(`${label} malformed fees`);
+  return BigInt(value);
+};
+
 const encodedDocumentBytes = (document: IndexerDocument): number =>
   Buffer.byteLength(JSON.stringify(document), 'utf8');
 
@@ -420,7 +432,7 @@ const collectSnapshotInventory = async (
   limits: NetworkVolumeRepairLimits,
   onProgress?: ExecuteNetworkVolumeRepairOptions['onProgress']
 ): Promise<SnapshotInventory> => {
-  const blockSnapshots = new Map<number, { id: string; timestamp: number; swaps: number }>();
+  const blockSnapshots = new Map<number, CalendarRepairBlock>();
   const aggregateSnapshots: IndexerDocument[] = [];
   let blockSnapshotsScanned = 0;
   let aggregateSnapshotsScanned = 0;
@@ -442,9 +454,16 @@ const collectSnapshotInventory = async (
           );
         }
         const label = `networkSnapshots/${document.id}`;
+        // Calendar metadata must be derived from the repaired BLOCK rows. Run
+        // this one-shot repair before starting a calendar-enabled worker.
+        if (Object.hasOwn(document.data, 'calendarFlows') &&
+            !(isRecord(document.data.networkFlowRepair) && document.data.networkFlowRepair.version === REPAIR_VERSION &&
+              ['CANONICAL_BLOCKS', 'LEGACY_UNVERIFIED'].includes(String(document.data.networkFlowRepair.status)))) {
+          throw new Error(`${label} already has calendarFlows; run volume repair before calendar worker startup`);
+        }
         const timestamp = documentTimestamp(document, label);
         const blockHeight = documentBlockHeight(document, label);
-        throughBlock = Math.max(throughBlock, blockHeight);
+        if (type === 'BLOCK') throughBlock = Math.max(throughBlock, blockHeight);
         latestSnapshotTimestamp = Math.max(latestSnapshotTimestamp, timestamp);
 
         if (type === 'BLOCK') {
@@ -454,10 +473,13 @@ const collectSnapshotInventory = async (
           blockSnapshots.set(blockHeight, {
             id: document.id,
             timestamp,
-            swaps: safeNonNegativeInteger(
-              document.data.swaps ?? 0,
-              `${label} swaps`
-            ),
+            swaps: safeNonNegativeInteger(document.data.swaps ?? 0, `${label} swaps`),
+            accounts: safeNonNegativeInteger(document.data.accounts ?? 0, `${label} accounts`),
+            transactions: safeNonNegativeInteger(document.data.transactions ?? 0, `${label} transactions`),
+            fees: readCodecFee(document.data.fees ?? '0', label),
+            volumeUSD: parseNaturalUsd(String(document.data.volumeUSD ?? '0')) ?? (() => { throw new Error(`${label} malformed volumeUSD`); })(),
+            bridgeIncomingTransactions: safeNonNegativeInteger(document.data.bridgeIncomingTransactions ?? 0, `${label} bridgeIncomingTransactions`),
+            bridgeOutgoingTransactions: safeNonNegativeInteger(document.data.bridgeOutgoingTransactions ?? 0, `${label} bridgeOutgoingTransactions`),
           });
           blockSnapshotsScanned += 1;
           earliestHistoryTimestamp = Math.min(earliestHistoryTimestamp, timestamp);
@@ -543,6 +565,10 @@ const scanSwapHistory = async (
 
       const blockHeight = documentBlockHeight(document, `historyElements/${document.id}`);
       const timestamp = documentTimestamp(document, `historyElements/${document.id}`);
+      const retained = inventory.blockSnapshots.get(blockHeight);
+      if (retained && retained.timestamp !== timestamp) {
+        throw new Error(`History timestamp does not match canonical BLOCK ${blockHeight}; repair aborted before writes`);
+      }
       if (reconstructed.volumeUSD === null) {
         throw new Error(
           `Cannot safely value successful liquidityProxy history at block ${blockHeight}; repair aborted before writes`
@@ -646,10 +672,12 @@ const observationWindow = (
   observations: SwapObservation[],
   prefixes: { volumes: bigint[]; counts: number[] },
   from: number,
-  to: number
+  to: number,
+  throughBlock = Number.MAX_SAFE_INTEGER
 ): { count: number; volumeUSD: bigint } => {
   const start = lowerBoundTimestamp(observations, from);
-  const end = upperBoundTimestamp(observations, to);
+  let end = upperBoundTimestamp(observations, to);
+  while (end > start && observations[end - 1]!.blockHeight > throughBlock) end -= 1;
   return {
     count: prefixes.counts[end]! - prefixes.counts[start]!,
     volumeUSD: prefixes.volumes[end]! - prefixes.volumes[start]!,
@@ -690,51 +718,70 @@ const assertSnapshotSwapCounts = (
   }
 };
 
+/**
+ * Reconstructs only windows independently proven by contiguous canonical BLOCK
+ * records. Old aggregate counters are audited, never used as a coverage oracle.
+ */
 const planAggregateUpdates = (
   inventory: SnapshotInventory,
   observations: SwapObservation[]
-): IndexerDocument[] => {
+): { updates: IndexerDocument[]; reconciledAggregateCountMismatches: number; preservedUnverifiedAggregates: number; seededCalendarSnapshots: number } => {
   const prefixes = observationPrefixes(observations);
+  const heights = [...inventory.blockSnapshots.keys()].sort((a, b) => a - b);
+  const at = (index: number): CalendarRepairBlock => inventory.blockSnapshots.get(heights[index]!)!;
+  for (let index = 1; index < heights.length; index += 1) {
+    if (at(index).timestamp < at(index - 1).timestamp) throw new Error('Canonical BLOCK timestamps regress; repair aborted before writes');
+  }
+  const lowerTime = (timestamp: number): number => {
+    let low = 0, high = heights.length;
+    while (low < high) { const middle = Math.floor((low + high) / 2); if (at(middle).timestamp < timestamp) low = middle + 1; else high = middle; }
+    return low;
+  };
+  const sourceIndex = (height: number): number => {
+    let low = 0, high = heights.length;
+    while (low < high) { const middle = Math.floor((low + high) / 2); if (heights[middle]! < height) low = middle + 1; else high = middle; }
+    return low;
+  };
+  const proveRollingWindow = (from: number, to: number, height: number): string | null => {
+    const end = sourceIndex(height);
+    if (heights[end] !== height || at(end).timestamp !== to) return 'source BLOCK height/timestamp does not match the legacy snapshot';
+    let anchor = lowerTime(from) - 1;
+    if (anchor < 0 && heights[0] === 0 && at(0).timestamp <= from) anchor = 0;
+    if (anchor < 0) return 'rolling window has no preceding canonical BLOCK anchor';
+    if (end < anchor || heights[end]! - heights[anchor]! !== end - anchor) return 'rolling window crosses a missing canonical BLOCK';
+    return null;
+  };
+  const volumeObservations: SwapObservation[] = heights.flatMap((height) => {
+    const block = inventory.blockSnapshots.get(height)!;
+    const volumeUSD = block.volumeUSD / (10n ** 10n) * (10n ** 10n);
+    return volumeUSD ? [{ blockHeight: height, timestamp: block.timestamp, volumeUSD, countsTowardPersistedSnapshotSwaps: false }] : [];
+  });
+  const volumePrefixes = observationPrefixes(volumeObservations);
+  const calendars = buildNetworkCalendarRepairMetadata(inventory.blockSnapshots, inventory.aggregateSnapshots, heights.at(-1) ?? 0);
   const updates: IndexerDocument[] = [];
-  const countMismatches: string[] = [];
-  let countMismatchTotal = 0;
-
+  let reconciledAggregateCountMismatches = 0, preservedUnverifiedAggregates = 0;
   for (const document of inventory.aggregateSnapshots) {
     const type = String(document.data.type ?? '') as AggregateSnapshotType;
-    if (!(type in SNAPSHOT_WINDOWS)) {
-      throw new Error(`Unsupported aggregate network snapshot type on ${document.id}: ${type}`);
-    }
+    if (!(type in SNAPSHOT_WINDOWS)) throw new Error(`Unsupported aggregate network snapshot type on ${document.id}: ${type}`);
     const timestamp = documentTimestamp(document, `networkSnapshots/${document.id}`);
-    const window = observationWindow(
-      observations,
-      prefixes,
-      Math.max(0, timestamp - SNAPSHOT_WINDOWS[type]),
-      timestamp
-    );
-    const persistedSwaps = safeNonNegativeInteger(
-      document.data.swaps ?? 0,
-      `networkSnapshots/${document.id} swaps`
-    );
-    if (persistedSwaps !== window.count) {
-      countMismatchTotal += 1;
-      if (countMismatches.length < 10) {
-        countMismatches.push(
-          `${document.id} (snapshot=${persistedSwaps}, reconstructed=${window.count})`
-        );
-      }
-      continue;
-    }
-    if (volumeChanged(document, window.volumeUSD)) {
-      updates.push(withVolume(document, window.volumeUSD));
-    }
+    const height = documentBlockHeight(document, `networkSnapshots/${document.id}`);
+    const from = Math.max(0, timestamp - SNAPSHOT_WINDOWS[type]);
+    const reason = proveRollingWindow(from, timestamp, height);
+    const window = observationWindow(observations, prefixes, from, timestamp, height);
+    const persistedSwaps = safeNonNegativeInteger(document.data.swaps ?? 0, `${document.id} swaps`);
+    if (!reason && persistedSwaps !== window.count) reconciledAggregateCountMismatches += 1;
+    if (reason) preservedUnverifiedAggregates += 1;
+    const canonicalVolume = observationWindow(volumeObservations, volumePrefixes, from, timestamp, height).volumeUSD;
+    const next = reason ? { ...document, data: { ...document.data } } : withVolume(document, canonicalVolume);
+    next.data.networkFlowRepair = reason
+      ? { version: REPAIR_VERSION, status: 'LEGACY_UNVERIFIED', reason }
+      : { version: REPAIR_VERSION, status: 'CANONICAL_BLOCKS' };
+    const calendar = calendars.get(document.id);
+    if (calendar) next.data.calendarFlows = calendar;
+    else delete next.data.calendarFlows;
+    if (!isDeepStrictEqual(next.data, document.data)) updates.push(next);
   }
-
-  if (countMismatchTotal) {
-    throw new Error(
-      `Cannot safely reconcile ${countMismatchTotal} aggregate snapshot swap count(s): ${countMismatches.join(', ')}; repair aborted before writes`
-    );
-  }
-  return updates;
+  return { updates, reconciledAggregateCountMismatches, preservedUnverifiedAggregates, seededCalendarSnapshots: calendars.size };
 };
 
 const scanChangedBlocks = async (
@@ -777,7 +824,9 @@ const planNetworkVolumeRepair = async (
   const inventory = await collectSnapshotInventory(repository, limits, onProgress);
   const scan = await scanSwapHistory(repository, inventory, limits, onProgress);
   assertSnapshotSwapCounts(inventory, scan);
-  const aggregateUpdates = planAggregateUpdates(inventory, scan.observations);
+  for (const [height, block] of inventory.blockSnapshots) block.volumeUSD = scan.retainedBlockVolumes.get(height) ?? 0n;
+  const aggregatePlan = planAggregateUpdates(inventory, scan.observations);
+  const aggregateUpdates = aggregatePlan.updates;
   const changedBlocks = await scanChangedBlocks(
     repository,
     scan.retainedBlockVolumes,
@@ -816,6 +865,9 @@ const planNetworkVolumeRepair = async (
       aggregateSnapshotsScanned: inventory.aggregateSnapshotsScanned,
       changedBlockSnapshots: changedBlocks.changed,
       changedAggregateSnapshots: aggregateUpdates.length,
+      reconciledAggregateCountMismatches: aggregatePlan.reconciledAggregateCountMismatches,
+      preservedUnverifiedAggregates: aggregatePlan.preservedUnverifiedAggregates,
+      seededCalendarSnapshots: aggregatePlan.seededCalendarSnapshots,
       estimatedWriteBytes,
     },
     retainedBlockVolumes: scan.retainedBlockVolumes,
@@ -921,7 +973,7 @@ const verifyAggregateUpdates = async (
     const actual = await repository.get('networkSnapshots', expected.id);
     if (
       !actual ||
-      String(actual.data.volumeUSD ?? '') !== String(expected.data.volumeUSD ?? '')
+      !isDeepStrictEqual(actual.data, expected.data)
     ) {
       throw new Error(`Aggregate network snapshot verification failed for ${expected.id}`);
     }
@@ -988,6 +1040,9 @@ const readCompletedMarker = (
     aggregateSnapshotsScanned: numberField('aggregateSnapshotsScanned'),
     changedBlockSnapshots: numberField('changedBlockSnapshots'),
     changedAggregateSnapshots: numberField('changedAggregateSnapshots'),
+    reconciledAggregateCountMismatches: numberField('reconciledAggregateCountMismatches'),
+    preservedUnverifiedAggregates: numberField('preservedUnverifiedAggregates'),
+    seededCalendarSnapshots: numberField('seededCalendarSnapshots'),
     estimatedWriteBytes: numberField('estimatedWriteBytes'),
   };
 };
@@ -1132,51 +1187,59 @@ const progressToConsole = (progress: NetworkVolumeRepairProgress): void => {
   console.info(details.join('; '));
 };
 
-export const openOfflineNetworkVolumeRepairRepository = async (
-  rocksdbPath: string,
-  _apply: boolean,
-  config: ReturnType<typeof readConfig>
-): Promise<RocksRepository> => {
-  await assertExistingRocksdbDirectory(rocksdbPath);
+const availableBytes = async (path: string): Promise<number> => {
+  const stats = await statfs(path);
+  return Number(stats.bavail) * Number(stats.bsize);
+};
 
-  // Validate through a non-mutating handle before asking RocksDB for its
-  // exclusive writer lock. A typo or unversioned directory must never be
-  // initialized merely because this is an offline maintenance command.
-  let validator: RocksRepository;
+export const openOfflineNetworkVolumeRepairRepository = async (
+  kasumiPath: string,
+  apply: boolean,
+  config: ReturnType<typeof readConfig>
+): Promise<KasumiRepository> => {
+  await assertExistingKasumiDirectory(kasumiPath);
+
+  // Validate through a non-mutating handle before taking Kasumi's exclusive
+  // writer lock. A typo or unversioned directory must never be initialized
+  // merely because this is an offline maintenance command.
+  let validator: KasumiRepository;
   try {
-    validator = RocksRepository.openReadOnly({
+    validator = KasumiRepository.openReadOnly({
       ...config,
-      rocksdbPath,
-      storageEngine: 'rocksdb',
+      kasumiPath,
+      storageEngine: 'kasumi',
     });
   } catch (error) {
     throw new Error(
-      `Cannot inspect RocksDB at ${rocksdbPath}; stop the combined indexer before running the network volume repair`,
+      `Cannot inspect Kasumi at ${kasumiPath}; stop the combined indexer before running the network volume repair`,
       { cause: error }
     );
   }
   try {
     await validator.prepare();
     validator.inspectCurrentSnapshot((database) =>
-      assertCurrentRocksdbArtifactSource(database, rocksdbPath)
+      assertCurrentKasumiArtifactSource(database, kasumiPath)
     );
-  } finally {
+  } catch (error) {
     await validator.close().catch(() => undefined);
+    throw error;
   }
+  // A dry run keeps this read-only view: it writes nothing (not even index preparation), and Kasumi refuses a
+  // writer for as long as it is open, so the scanned snapshot cannot change beneath the plan.
+  if (!apply) return validator;
+  await validator.close().catch(() => undefined);
 
-  let repository: RocksRepository;
+  let repository: KasumiRepository;
   try {
-    // Dry-run deliberately takes the same writer lock as apply mode. It never
-    // calls a write method, but it must prove the combined service is stopped
-    // and that the scanned snapshot cannot change beneath the preflight.
-    repository = new RocksRepository({
+    repository = new KasumiRepository({
       ...config,
-      rocksdbPath,
-      storageEngine: 'rocksdb',
+      kasumiPath,
+      storageEngine: 'kasumi',
+      kasumiCreateIfMissing: false,
     });
   } catch (error) {
     throw new Error(
-      `Cannot open RocksDB exclusively at ${rocksdbPath}; stop the combined indexer before running the network volume repair`,
+      `Cannot open Kasumi exclusively at ${kasumiPath}; stop the combined indexer before running the network volume repair`,
       { cause: error }
     );
   }
@@ -1184,7 +1247,7 @@ export const openOfflineNetworkVolumeRepairRepository = async (
   try {
     await repository.prepare();
     repository.inspectCurrentSnapshot((database) =>
-      assertCurrentRocksdbArtifactSource(database, rocksdbPath)
+      assertCurrentKasumiArtifactSource(database, kasumiPath)
     );
     return repository;
   } catch (error) {
@@ -1198,17 +1261,19 @@ export const runNetworkVolumeRepairCli = async (
 ): Promise<NetworkVolumeRepairSummary> => {
   const config = readConfig();
   const mode = readNetworkVolumeRepairMode(env);
+  if (config.storageEngine !== 'kasumi' || !config.kasumiPath) {
+    throw new Error('The network volume repair requires STORAGE_ENGINE=kasumi and KASUMI_PATH');
+  }
   const repository = await openOfflineNetworkVolumeRepairRepository(
-    config.rocksdbPath,
+    config.kasumiPath,
     mode.apply,
     config
   );
 
   try {
-    const availableBytes = await rocksAvailableBytes(config.rocksdbPath);
     const summary = await executeNetworkVolumeRepair(repository, {
       apply: mode.apply,
-      availableBytes,
+      availableBytes: await availableBytes(config.kasumiPath),
       minimumFreeBytes: mode.minimumFreeBytes,
       limits: mode.limits,
       onProgress: progressToConsole,

@@ -1,0 +1,78 @@
+--- a/src/ethereum-bridge-history.ts
++++ b/src/ethereum-bridge-history.ts
+@@ -36,48 +36,23 @@
+   }
+   if (createHash('sha256').update(raw).digest('hex') !== pin) throw new Error('Ethereum bridge repair pin differs');
+   const manifest: unknown = JSON.parse(raw.toString('utf8'));
+-  if (
+-    !object(manifest) ||
+-    manifest.schema !== 'pi-ethereum-bridge-history-v1' ||
+-    manifest.genesisHash !== SORA_MAINNET_GENESIS_HASH ||
+-    !height(manifest.firstBlock) ||
+-    !height(manifest.throughBlock) ||
+-    manifest.firstBlock > manifest.throughBlock ||
+-    !isNonzeroCanonicalSubstrateHash(manifest.throughHash) ||
+-    !Array.isArray(manifest.records)
+-  )
++  if (!object(manifest) || manifest.schema !== 'pi-ethereum-bridge-history-v1' || manifest.genesisHash !== SORA_MAINNET_GENESIS_HASH ||
++    !height(manifest.firstBlock) || !height(manifest.throughBlock) || manifest.firstBlock > manifest.throughBlock ||
++    !isNonzeroCanonicalSubstrateHash(manifest.throughHash) || !Array.isArray(manifest.records))
+     throw new Error('Invalid Ethereum bridge repair manifest');
+   for (const row of manifest.records) {
+-    if (
+-      !object(row) ||
+-      !isNonzeroCanonicalSubstrateHash(row.id) ||
+-      rows.has(row.id) ||
+-      !isNonzeroCanonicalSubstrateHash(row.blockHash) ||
+-      !height(row.blockHeight) ||
+-      row.blockHeight < manifest.firstBlock ||
+-      row.blockHeight > manifest.throughBlock ||
++    if (!object(row) || !isNonzeroCanonicalSubstrateHash(row.id) || rows.has(row.id) || !isNonzeroCanonicalSubstrateHash(row.blockHash) ||
++      !height(row.blockHeight) || row.blockHeight < manifest.firstBlock || row.blockHeight > manifest.throughBlock ||
+       (row.blockHeight === manifest.throughBlock && row.blockHash !== manifest.throughHash) ||
+-      !(
+-        (row.module === 'bridgeMultisig' && row.method === 'asMulti') ||
+-        (row.module === 'ethBridge' && row.method === 'transferToSidechain')
+-      )
+-    ) {
++      !(row.module === 'bridgeMultisig' && row.method === 'asMulti' || row.module === 'ethBridge' && row.method === 'transferToSidechain')) {
+       throw new Error('Invalid bridge history extrinsic binding');
+     }
+     const t = row.transfer;
+-    if (
+-      t !== null &&
+-      (!object(t) ||
+-        Object.keys(t).sort().join(',') !== 'amount,assetId,requestHash,sidechainAddress,to' ||
+-        !isNonzeroCanonicalSubstrateHash(t.assetId) ||
+-        !isNonzeroCanonicalSubstrateHash(t.requestHash) ||
+-        typeof t.sidechainAddress !== 'string' ||
+-        !/^0x[0-9a-f]{40}$/i.test(t.sidechainAddress) ||
+-        typeof t.amount !== 'string' ||
+-        !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(t.amount) ||
+-        typeof t.to !== 'string' ||
+-        !(row.module === 'ethBridge' ? /^0x[0-9a-f]{40}$/i : /^[1-9A-HJ-NP-Za-km-z]{32,64}$/).test(t.to))
+-    ) {
++    if (t !== null && (!object(t) || Object.keys(t).sort().join(',') !== 'amount,assetId,requestHash,sidechainAddress,to' ||
++      !isNonzeroCanonicalSubstrateHash(t.assetId) || !isNonzeroCanonicalSubstrateHash(t.requestHash) ||
++      typeof t.sidechainAddress !== 'string' || !/^0x[0-9a-f]{40}$/i.test(t.sidechainAddress) ||
++      typeof t.amount !== 'string' || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(t.amount) ||
++      typeof t.to !== 'string' || !(row.module === 'ethBridge' ? /^0x[0-9a-f]{40}$/i : /^[1-9A-HJ-NP-Za-km-z]{32,64}$/).test(t.to))) {
+       throw new Error('Invalid verified bridge history transfer');
+     }
+     rows.set(row.id, row as Row);
+@@ -89,13 +64,8 @@
+ export function ethereumBridgeHistoryData(parent: Record<string, unknown>, rows: EthereumBridgeHistory): unknown {
+   const wire = typeof parent.historyWireHashV1 === 'string' ? rows.get(parent.historyWireHashV1) : undefined;
+   const row = wire ?? (typeof parent.id === 'string' && rows.get(parent.id));
+-  if (
+-    !row ||
+-    row.blockHeight !== parent.blockHeight ||
+-    row.blockHash !== parent.blockHash ||
+-    row.module !== parent.module ||
+-    row.method !== parent.method
+-  )
++  if (!row || row.blockHeight !== parent.blockHeight || row.blockHash !== parent.blockHash ||
++    row.module !== parent.module || row.method !== parent.method)
+     return parent.data;
+   if (row.transfer) return { ...(object(parent.data) ? parent.data : {}), ...row.transfer };
+   return unexecutedBridgeCall(parent.data);

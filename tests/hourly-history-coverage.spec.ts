@@ -13,6 +13,14 @@ import {
 const XOR = HOURLY_HISTORY_ASSETS[0]!.id;
 const KUSD = HOURLY_HISTORY_ASSETS[4]!.id;
 const LLM = HOURLY_HISTORY_ASSETS[6]!.id;
+const additional = [
+  { id: '0x00d1fb79bbd1005a678fbf2de9256b3afe260e8eead49bb07bd3a566f9fe8355', symbol: 'GRT' },
+  { id: '0x0500ed06084001e2d8a5674b9728d2da5ecb0000000000000000000000000000', symbol: 'KCNY' },
+  { id: '0x02000a0000000000000000000000000000000000000000000000000000000000', symbol: 'TBCD' },
+  { id: '0x006a271832f44c93bd8692584d85415f0f3dccef9748fecd129442c8edcb4361', symbol: 'VXOR' },
+  { id: '0x0200090000000000000000000000000000000000000000000000000000000000', symbol: 'XST' },
+  { id: '0x0200080000000000000000000000000000000000000000000000000000000000', symbol: 'XSTUSD' },
+];
 const schema = createSchema();
 const start = HOUR_SECONDS;
 const end = start + HOUR_SECONDS;
@@ -33,6 +41,16 @@ function observation(hour = start, assetId = KUSD, change?: (input: AssetHourlyC
   return buildAssetHourlyCloseDocumentsAtBoundary(source).find((row) => row.data.assetId === assetId)!;
 }
 
+function additionalObservation(hour = start, target = additional[0]!, change?: (input: AssetHourlyCloseInput) => void): IndexerDocument {
+  return observation(hour, target.id, (source) => {
+    source.targets = [target];
+    source.assets.set(target.id, { ...target, symbol: `OLD_${target.symbol}`, decimals: 6 });
+    source.pools = [{ baseAssetId: XOR, targetAssetId: target.id, baseAssetReserves: 1234567890123456789n, targetAssetReserves: 456789n }];
+    source.prices.delete(target.id);
+    change?.(source);
+  });
+}
+
 const proof = (row: IndexerDocument) => row.data.closeEvidence as Record<string, unknown>;
 const pool = (row: IndexerDocument) => proof(row).xorPool as Record<string, unknown>;
 const selection = `assetId symbol start end asOf expectedHours observedHours verifiedHours poolUsableHours
@@ -49,6 +67,29 @@ const execute = (repository: IndexerRepository, variables = args) => graphql({
 });
 
 describe('hourly coverage proof projection', () => {
+  it.each(additional)('validates non-seven $symbol with actual precision/rename and independent USD unavailability', (target) => {
+    const row = additionalObservation(start, target);
+    expect(row.data.closeEvidence).toMatchObject({ requestedSymbol: target.symbol, symbol: `OLD_${target.symbol}`,
+      decimals: 6, availability: 'price-unavailable' });
+    expect(hourlyCloseMetadata(row, target.id, start)).toMatchObject({ proofStatus: 'VERIFIED', poolStatus: 'USABLE', decimals: 6 });
+    proof(row).symbol = '   ';
+    expect(hourlyCloseMetadata(row, target.id, start).proofStatus).toBe('INVALID');
+  });
+
+  it('keeps non-seven unknown/absent/zero/missing-metadata evidence truthful', () => {
+    const target = additional[0]!;
+    const unknown = additionalObservation(start, target, (source) => { delete source.xorPoolsComplete; });
+    const absent = additionalObservation(start, target, (source) => { source.pools = []; });
+    const zero = additionalObservation(start, target, (source) => { source.pools = [{ ...source.pools![0]!, targetAssetReserves: 0n }]; });
+    const noMetadata = additionalObservation(start, target, (source) => { source.assets.delete(target.id); });
+    expect([unknown, absent, zero, noMetadata].map((row) => hourlyCloseMetadata(row, target.id, start).poolStatus))
+      .toEqual(['UNKNOWN', 'ABSENT', 'ZERO_RESERVE', 'UNKNOWN']);
+    expect([unknown, absent, zero, noMetadata].every((row) => hourlyCloseMetadata(row, target.id, start).proofStatus === 'VERIFIED')).toBe(true);
+    expect(hourlyCloseMetadata(noMetadata, target.id, start)).not.toHaveProperty('decimals');
+    proof(unknown).requestedSymbol = '   ';
+    expect(hourlyCloseMetadata(unknown, target.id, start).proofStatus).toBe('INVALID');
+  });
+
   it('retains exact provenance while excluding all prices, reserves and discovery routes', () => {
     const row = observation(start, KUSD, (source) => { source.assets.get(KUSD)!.decimals = 6; });
     expect(hourlyCloseMetadata(row, KUSD, start)).toEqual({
@@ -130,6 +171,39 @@ describe('hourly coverage proof projection', () => {
 });
 
 describe('public hourly coverage resolver', () => {
+  it('accepts canonical unindexed IDs without declaring their missing history ready', async () => {
+    const repository = new MemoryRepository(); const target = additional[0]!;
+    const result = await execute(repository, { ...args, assetId: target.id });
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.assetHourlyCoverage).toMatchObject({ assetId: target.id, symbol: target.id,
+      expectedHours: 1, observedHours: 0, verifiedHours: 0, poolUsableHours: 0, missingHours: 1,
+      latestCompletedAt: null, latestUsableCompletedAt: null });
+  });
+
+  it('uses current valid symbol then verified historical symbol while leaving legacy rows unusable', async () => {
+    const repository = new MemoryRepository(); const target = additional[0]!;
+    const row = additionalObservation(); await repository.upsert(row);
+    let result = await execute(repository, { ...args, assetId: target.id });
+    expect(result.data?.assetHourlyCoverage).toMatchObject({ symbol: 'OLD_GRT', verifiedHours: 1, poolUsableHours: 1 });
+    await repository.upsert({ collection: 'assets', id: target.id, data: { id: target.id, symbol: 'NEW_GRT' } });
+    result = await execute(repository, { ...args, assetId: target.id });
+    expect(result.data?.assetHourlyCoverage).toMatchObject({ symbol: 'NEW_GRT', verifiedHours: 1 });
+    await repository.upsert({ collection: 'assets', id: target.id, data: { id: target.id, symbol: '   ' } });
+    expect((await execute(repository, { ...args, assetId: target.id })).data?.assetHourlyCoverage).toMatchObject({ symbol: 'OLD_GRT' });
+    delete row.data.closeEvidence; await repository.upsert(row);
+    expect((await execute(repository, { ...args, assetId: target.id })).data?.assetHourlyCoverage)
+      .toMatchObject({ symbol: target.id, legacyHours: 1, verifiedHours: 0, poolUsableHours: 0 });
+  });
+
+  it('does not take a symbol descriptor from a duplicated invalid non-seven bucket', async () => {
+    const repository = new MemoryRepository(); const target = additional[0]!;
+    const row = additionalObservation(); const duplicate = structuredClone(row);
+    duplicate.id += '-duplicate'; duplicate.data.id = duplicate.id;
+    await repository.upsertMany([row, duplicate]);
+    expect((await execute(repository, { ...args, assetId: target.id })).data?.assetHourlyCoverage)
+      .toMatchObject({ symbol: target.id, invalidHours: 1, verifiedHours: 0, poolUsableHours: 0 });
+  });
+
   it('separates stored, verified and usable counts and compresses only adjacent equal gaps', async () => {
     const repository = new MemoryRepository();
     const rows = [0, 1, 2, 3, 4, 5, 6, 8].map((index) => observation(start + index * HOUR_SECONDS));

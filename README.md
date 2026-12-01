@@ -6,11 +6,18 @@ The API intentionally exposes SubQuery-compatible GraphQL field names so the
 static Polkaswap UI can use a single external endpoint without depending on
 SubQuery or Subsquid from the browser.
 
+Since 8 November 2026 the public Pi API serves live canonical statistics and
+history at `https://pi.soramitsu.io/graphql`. Account entitlements remain
+unavailable. See the [production runbook](AGENTS.md#production-stats-api-deployment-target)
+for the live service and rollback target, and [post-fork recovery](docs/post-fork-recovery-20261031.md)
+for the retained archive and full-recovery prerequisites.
+
 ## Runtime
 
 - Node.js 24+
 - PostgreSQL 16+
-- Optional embedded RocksDB storage via `STORAGE_ENGINE=rocksdb`
+- Embedded Kasumi storage via `STORAGE_ENGINE=kasumi` (the only embedded engine;
+  RocksDB support was removed after `3ed713b`)
 - GraphQL HTTP and WebSocket endpoint: `/graphql`
 
 ## Local Setup
@@ -36,11 +43,19 @@ worker topology, including its one-shot migration service, with:
 docker compose --profile postgres up --build
 ```
 
-Start the embedded RocksDB combined process without PostgreSQL services with:
+Start the embedded Kasumi combined process without PostgreSQL services with:
 
 ```sh
-docker compose --profile rocksdb up --build
+docker compose --profile kasumi up --build
 ```
+
+The image does not contain the Kasumi Node addon. Build `kasumi-live-node` for
+Linux on the image architecture (see the Kasumi repository's
+`crates/kasumi-live-node/README.md`) and place it at
+`./kasumi/kasumi_live_node.node`, or set `KASUMI_NATIVE_MODULE_HOST` to its
+path; Compose mounts it read-only. The development profile sets
+`KASUMI_CREATE_IF_MISSING=true` so the first start creates an empty database;
+production refuses that option and opens only an existing database.
 
 For targeted local development, Compose automatically enables the profile of
 an explicitly named service. `docker compose up postgres` starts only the
@@ -60,22 +75,42 @@ audited anchor as an immutable `chainIdentity` checkpoint, and validates every
 configured archive endpoint independently. There is no environment override or
 skip switch for this proof.
 
-The direct `@babel/runtime` dependency is intentional: the published
-`@sora-substrate/type-definitions` CommonJS build imports Babel helpers at
-runtime without declaring that package itself.
+The startup identity preflight reads the pinned anchor's `Timestamp.Now` storage
+key directly and accepts only its exact eight-byte SCALE `u64` millisecond value.
+It retains the fixed genesis, anchor hash, and audited timestamp checks without
+downloading historical runtime metadata merely to decode that one known value.
+Connection and individual RPC calls remain bounded at 15 seconds, with no
+automatic reconnect. Normal block indexing still uses runtime metadata and its
+separately configured `CHAIN_RPC_TIMEOUT_MS` budget.
 
-For the embedded RocksDB backend, migrate existing Postgres documents first and
+Legacy archive decoding uses repository-owned, inert SCALE schema data in
+`src/runtime/sora-legacy-types.json`; no external SORA JavaScript package is loaded.
+The API serves the reviewed runtime-130 native aliases at
+`/runtime/sora-mobile-types.json`, and `mobileConfig.substrateTypesUrl` points to
+that route on `https://pi.soramitsu.io`. Ensure the production reverse proxy
+forwards this route to the same API process before deploying the config change.
+See `src/runtime/README.md` for provenance and schema validation.
+
+For the embedded Kasumi backend, migrate existing Postgres documents first and
 then run API and worker in one process so they share the same local database
-handle:
+handle. `KASUMI_PATH` and `KASUMI_NATIVE_MODULE` are absolute paths; the
+migration creates its missing destination itself. It builds the new database
+in a hidden sibling directory (`.<name>.creating-<uuid>`), installs the capture
+and writes its incomplete-migration marker there, and only then renames it to
+`KASUMI_PATH`. If creation fails before that, nothing appears at `KASUMI_PATH`.
+An existing destination is rechecked under the writer lock before the first
+write. The cutover sequence:
 
 ```sh
-STORAGE_ENGINE=rocksdb ROCKSDB_MIGRATION_FOLLOW=true yarn storage:migrate:postgres-to-rocksdb
+export STORAGE_ENGINE=kasumi KASUMI_PATH=/srv/indexer/kasumi KASUMI_NATIVE_MODULE=/opt/kasumi/kasumi_live_node.node
+KASUMI_MIGRATION_FOLLOW=true yarn storage:migrate:postgres-to-kasumi
 # stop the old Postgres API/worker
-STORAGE_ENGINE=rocksdb yarn storage:migrate:postgres-to-rocksdb
-STORAGE_ENGINE=rocksdb yarn storage:verify:rocksdb
-STORAGE_ENGINE=rocksdb yarn storage:backup:rocksdb
+yarn storage:migrate:postgres-to-kasumi
+yarn storage:verify:kasumi
+backup=/mnt/indexer-backups/kasumi-$(date -u +%Y%m%dT%H%M%SZ)
+(set -C; yarn storage:copy:kasumi backup "$KASUMI_PATH" "$backup" > "$backup.receipt.json")
 yarn build
-STORAGE_ENGINE=rocksdb yarn start:combined
+yarn start:combined
 ```
 
 For local exchange development before a full worker backfill has completed, seed
@@ -85,6 +120,13 @@ SOLSWAP burn campaign history used by the burn page stats:
 ```sh
 yarn seed:swap-chart
 ```
+
+Run `yarn test:coverage` with `POSTGRES_TEST_DATABASE_URL` pointing at a disposable
+test database to include the PostgreSQL integration tests. The command and CI
+enforce at least 90.01% line, statement, function, and branch coverage over all `src/**/*.ts` production files,
+including unimported worker and CLI entry points; only TypeScript declarations
+are excluded. Reports are written to `coverage/index.html`,
+`coverage/coverage-summary.json`, and `coverage/lcov.info`.
 
 The UI should point `POLKASWAP_INDEXER_ENDPOINT` at the hosted GraphQL URL:
 `https://pi.soramitsu.io/graphql`.
@@ -110,12 +152,70 @@ schema projects those documents into the fields consumed by Polkaswap:
 - point-system account metadata
 - update streams for fiat prices, APY, asset registration, accounts, and order books
 
-When `STORAGE_ENGINE=rocksdb`, the same document model is stored in RocksDB
-under `ROCKSDB_PATH`. The RocksDB repository keeps secondary indexes for common
+When `STORAGE_ENGINE=kasumi`, the same document model is stored in Kasumi under
+`KASUMI_PATH`, as ordered-binary keys and MessagePack values in one ordered key
+space (the layout the RocksDB backend used, byte for byte; stored metadata names
+such as `rocksdbFormatVersion` keep their original spelling). The repository keeps secondary indexes for common
 timestamp, block-height, equality, and numeric sort query shapes. Public
-GraphQL connections accept only the supported, indexed filter/order policies
-and fail closed before repository execution for unsupported shapes. Bounded
-scan/sort fallback is reserved for trusted internal repository callers.
+GraphQL connections validate supported filter and order shapes before repository
+execution. Asset connections support all declared numeric fields for filtering
+and ordering: price and liquidity orders use existing indexes, while other Asset
+orders and residual filters obey the configured native row-scan limit. Other
+collections retain their indexed query policies.
+
+Swap History seeks a compact timestamp/ID index for each distinct string asset
+on `liquidityProxy.swap` documents. Its exact counts and remaining filter
+predicates retain the configured row-scan limit. Existing address and address-OR
+query plans retain priority over the new asset prefix. On the first writable open,
+`prepare()` derives this index from existing history before the API or worker is
+ready. Each native transaction processes at most 256 documents and stops after
+an 8 MiB retained-value estimate (one larger document remains atomic). Index
+keys and the resume position commit together, so interrupted preparation resumes
+without rewriting history or chain checkpoints. Subsequent opens use its
+completion marker; malformed markers fail closed. A read-only open requires the
+index preparation to have completed. Preparation adds one key per distinct
+string asset in a swap and does not duplicate document payloads.
+Asset prefixes are fixed text of at most 43 characters, keeping keys small even
+for large valid payloads. Ordinary prefixes are 43-character base64url digests. Well-formed strings without U+FFFD hash their exact
+UTF-16 code units. Strings containing U+FFFD or an unpaired surrogate share one
+distinct conservative bucket because the existing native document codec may replace lone
+surrogates during persistence. Every candidate still passes the full filter,
+preserving the existing persisted/cached results and exact counts while charging
+all alias collisions and residual misses to the same scan limit.
+The writable format-1 upgrade atomically sets storage format 2 and the initial
+index progress marker before adding keys. Earlier indexer binaries reject format
+2, preventing an older writer from invalidating the derived index. Rolling back
+to an earlier binary requires restoration of a verified complete pre-upgrade
+database backup; manually downgrading the format marker is unsafe.
+
+For a **fresh** recovery database only, `KASUMI_DOCUMENT_COMPRESSION=brotli`
+selects storage format 3. The default `none` keeps format 2 unchanged, including
+its existing format-1 upgrade. Enabling compression against any existing
+format-1/2 or nonempty unversioned database fails before preparation writes;
+there is no in-place conversion. Every writable format-3 resume must retain the
+`brotli` option. New read-only readers support formats 2 and 3 without a writer
+option; older binaries reject the format-3 marker. Never downgrade that marker.
+Compression changes physical document storage, not normalized amounts, query
+indexes, receipt hashes, journal data or recovery admission. See
+[`docs/document-compression.md`](docs/document-compression.md) for the format,
+bounded decoding rules, compatible tooling and validation requirements.
+
+Collection connections accept `first`, `last`, `offset`, and `after`. Both page
+sizes are limited to 100, and explicit offsets and numeric continuation positions
+are bounded by 100,000. Returned opaque cursors are scoped to the connection,
+order, and filter; existing safe numeric positions remain accepted. `last` selects
+the tail of the requested window before its response byte budget is applied.
+`before` retains the previous API's ignored-argument behavior; it does not select
+a backward cursor window. Asset day/week USD volumes retain their GraphQL `Float`
+output types while their stored decimal values remain lossless.
+
+Bots uses `assetHourlyCoverage` and `AssetSnapshot.closeEvidence` to distinguish
+verified finalized hourly closes from missing, legacy, or invalid history.
+Coverage reads at most 2160 completed UTC hours for one canonical asset ID through
+bounded indexed pages. The worker commits each close with its adjacent finalized
+block evidence and retains its tracked hourly rows in either retention
+mode. Historical repair requires captured, verified archive evidence; see
+[`docs/bot-history.md`](docs/bot-history.md).
 
 The chain worker reads finalized SORA blocks for transaction history and uses
 SORA storage refreshes to maintain the current asset, pool, order-book,
@@ -128,8 +228,14 @@ accounts from that collection over a requested timestamp range for the exchange
 stats page. It rejects ranges longer than 366 days and enforces one 100,000-row
 scan budget across all pages and source collections. Public collection
 connections also enforce collection-specific filter/order policies; unsupported
-shapes fail before repository execution. Scan/sort fallbacks remain available
-only to bounded, trusted internal repository callers.
+shapes fail before repository execution. The Asset query paths and trusted
+internal scan/sort fallbacks retain the native row-scan and response byte limits.
+
+`polkamarktSignals` likewise uses stable ID-keyset pagination rather than a
+top-1,000 approximation. It detects repeated pages and enforces a separate
+100,000-document ceiling for markets and Polkamarkt activity; exceeding either
+ceiling fails the field instead of publishing incomplete volume, liquidity,
+market, account, or accuracy aggregates.
 
 ## Production Notes
 
@@ -183,11 +289,15 @@ the development database fallback.
 For a fresh production deployment, set `CHAIN_START_BLOCK` to the earliest
 block you need indexed; a full-chain backfill is intentionally long. Primary
 and archive SORA URLs must be
-credential-free `wss:` endpoints without query strings or fragments, on
-different hosts. The production worker requires `SORA_ARCHIVE_WS_ENDPOINT`.
+credential-free `wss:` endpoints without query strings or fragments. The
+production worker requires an explicit `SORA_ARCHIVE_WS_ENDPOINT`; it may equal
+`SORA_WS_ENDPOINT` when that node serves the required historical blocks,
+metadata, events, timestamps, and storage. Both RPC handles retain the same
+identity and payload checks when they use one endpoint, but this provides no
+independent operator verification.
 After the chain-neutral schema migration completes and before constructing,
 reading, or writing its runtime repository, the worker proves the reviewed SORA
-mainnet genesis and immutable history anchor independently on both endpoints.
+mainnet genesis and immutable history anchor on both RPC handles.
 The in-process worker repeats the primary proof and validates a self-consistent
 finalized head before it may persist even its first heartbeat. Every archived
 block then has to match the primary endpoint by height/hash, raw SCALE block and
@@ -211,6 +321,64 @@ re-adding it; PostgreSQL restarts that constraint's table scan. Set a positive
 migration timeout only when an operator intentionally wants to cap these
 production-scale scans and concurrent index builds.
 
+In the GraphQL market contract, `probability` is an exact decimal percentage
+from 0 through 100, while `priceYes` and `priceNo` are exact unit prices from 0
+through 1. Every mobile-consumed balance, fee, pool, market, position, and trade
+quantity is serialized through an explicit canonical decimal resolver; unsafe
+legacy JavaScript numbers fail the GraphQL field instead of being rounded into
+a string. Realized and unrealized P&L accept a minus sign; volumes and all other
+mobile quantities remain unsigned. Asset price-change percentages remain
+presentation-only GraphQL floats and are never used for balances or mutations.
+Polkamarkt market identifiers, condition identifiers, and close blocks use the
+custom `UInt32` scalar so the complete runtime `u32` domain remains
+representable beyond GraphQL's signed 32-bit `Int` ceiling.
+
+Batch-claim account trade rows expose every claimed market through the bounded,
+ordered `marketIds` list while retaining `marketId` as the first market for
+legacy clients. Worker projection, repository writes, GraphQL reads, and the
+PostgreSQL check constraint all require those two representations to agree.
+Successful trade and claim rows must have a canonical `marketId`; no-op batch
+claim transactions still count as network activity but are excluded from the
+account-trade connection. The migration removes the superseded v1 Polkamarkt
+u32 constraint under its schema advisory lock only after installing and
+validating the scoped v2 contract, so writes never pass through an unprotected
+replacement gap.
+
+The versioned `accountTransactionsBackfill-v2` projection repairs
+already-indexed history instead of trusting a completed v1 marker. It first
+pages source history and upserts canonical rows in bounded calls, then makes one
+finalized-cutoff `ID_ASC` keyset pass over `accountTransactions`. Each bounded
+transaction page loads only its referenced source-history rows and removes
+obsolete v1-derived identifiers; rows whose source history is missing or cannot
+reconstruct any canonical local account are retained for recovery. The
+validated repository history key is authoritative over any conflicting
+denormalized `data.id`, so corrupt payload metadata cannot redirect projection
+or cleanup identifiers. Every canonical account projection is read back in
+bounded batches after its idempotent upsert; stale-write rejection or partial
+persistence aborts without a completion marker and before focused deletion.
+
+Every keyset/seek page must advance monotonically; repeated, overlapping,
+out-of-order, or invalid-cursor pages abort without a completion marker.
+Reconstruction and pruning share the startup finalized-block cutoff, which is
+recorded in the receipt; history finalized while the repair is running is left
+to normal indexing and cannot abort the fixed snapshot or make it prune newer
+account rows. The completion marker is written only after the full prune pass,
+so interruption remains retry-safe and excluded external identifiers cannot
+remain visible to active-account statistics after a completed upgrade.
+
+Both migration receipts must agree with their validated envelope block;
+malformed receipts are removed before conservative replay so a corrupt high
+block cannot defeat stale-write protection. An account-projection receipt ahead
+of startup finality is removed and replayed, while any source-history row ahead
+of that checkpoint aborts without publishing completion. A structurally valid
+bridge checkpoint ahead of endpoint finality is a hard identity/availability
+error rather than permission to skip history. The later bridge-history repair
+also derives obsolete account-row IDs directly from each verified history
+record, re-reads those candidates in bounded batches, and removes only rows that
+still reference that exact source after its canonical rows are durable. History
+and account writes are independently call-capped; missing or inconsistent rows
+are retained, and the repair never falls back to an unindexed collection scan.
+
 Use `CHAIN_STATE_REFRESH_INTERVAL_BLOCKS` to control how often storage-derived
 collections are refreshed during block processing, and
 `CHAIN_SNAPSHOT_INTERVAL_BLOCKS` to control chart snapshot density. Both default
@@ -218,40 +386,55 @@ to `25` so stats aggregates stay close to finalized block progress. Between
 refreshes, clean storage domains reuse their last RPC result while event-dirty
 domains are reloaded at the next projection; a full
 reconciliation defaults to every `250` blocks and is configurable with
-`CHAIN_STATE_FULL_RECONCILIATION_INTERVAL_BLOCKS`.
+`CHAIN_STATE_FULL_RECONCILIATION_INTERVAL_BLOCKS`. XYK swaps emit no
+`poolXYK` event, so `technical.SwapSuccess` and liquidity-proxy swap events or
+calls dirty Pool XYK reserves. A projection pinned below a later dirty block
+reloads the domain again at the next refresh.
 
 Backfill and finalized catch-up value each block from its exact parent-block
 asset metadata and Pool XYK reserves. The initial archive state is consumed in
-256-entry pages under one retained-byte ceiling; later blocks point-read only
+pages under one retained-byte ceiling. `CHAIN_DERIVED_STORAGE_ENTRIES_PAGE_SIZE`
+selects 1–1,000 entries per pinned storage page (default 256); 1,000 reduces
+archive round trips during recovery without changing the exact block/hash,
+full-reload rules, pagination checks or `CHAIN_DERIVED_STORAGE_LOAD_MAX_BYTES`
+ceiling. A larger page must still fit that existing byte budget and can be
+reverted to 256 if it does not. Later blocks point-read only
 canonical assets and both possible pool-key orientations touched by successful
-events/calls. Ambiguous runtime mutations fail closed to a bounded full reload,
-and valuation advances only after the block documents and `chainState` commit
-atomically. Historical order-book USD stock cannot be reconstructed from pool
+events/calls. Ambiguous runtime mutations fail closed to a bounded full reload.
+That includes every block with XYK swap evidence, because swap events do not
+name a multi-hop route's pools. Valuation advances only after the block
+documents and `chainState` commit atomically. Historical order-book USD stock cannot be reconstructed from pool
 state alone, so `liquidityUSD`, `orderBookLiquidityUSD`, and
 `activeOrderBooks` are `null` until a pinned full projection has recomputed raw
 orders at the same height. The worker never substitutes a misleading zero.
 
-Public asset, pool, order-book, market, and network chart snapshots use only
-`DEFAULT`, `HOUR`, `DAY`, and `MONTH`; per-block entity chart snapshots are not
-stored. `DEFAULT` buckets are retained for 48 hours and ordinary `HOUR` buckets
-for 8 days, while `DAY` and `MONTH` remain available for all-time charts.
-Completed `HOUR` observations for XOR, VAL, PSWAP, DAI, KUSD, LLD, and LLM are
-retained without that limit and expose verified close and direct-XOR-pool
-evidence through `assetSnapshots`. The bounded, uncached
-`assetHourlyCoverage` query reports which historical and newly finalized hours
-are actually usable; see [bot history](docs/bot-history.md).
-Account-liquidity snapshots use `DEFAULT` and the same 48-hour horizon. Raw
-network `BLOCK` rows used by rolling analytics are retained for 31 days.
-Cleanup queries the type/timestamp indexes and deletes a bounded number of
-pages per refresh. Successful deletion is its durable progress marker, so an
-interrupted page is still visible to the next refresh; no retention cursor or
-migration state document is stored.
+`CHAIN_SNAPSHOT_RETENTION_MODE=all` is the default. It preserves historical
+snapshots without age-based deletion and persists completed historical network
+buckets during backfill. Asset, pool, order-book, and market chart projections
+produce `DEFAULT`, `HOUR`, `DAY`, `MONTH`, and `BLOCK` at the configured snapshot
+cadence. Network aggregates use the four time buckets, with a separate network
+`BLOCK` row committed for every indexed block. Account-liquidity snapshots use
+`DEFAULT`. Rolling analytics still reads its bounded time horizon without
+deleting the historical inputs.
+
+Explicitly setting `CHAIN_SNAPSHOT_RETENTION_MODE=rolling` changes history
+availability: entity chart projections omit `BLOCK`, `DEFAULT` buckets are
+retained for 48 hours, `HOUR` for 8 days, and network `BLOCK` inputs for 31 days.
+`DAY` and `MONTH` remain available for all-time charts. Cleanup queries the
+type/timestamp indexes and deletes bounded pages per refresh. Interrupted pages
+remain visible to the next refresh; no retention cursor or migration state
+document is stored. Use `all` when retaining existing historical queries is
+required.
 
 Worker backfill controls are parsed once into each indexer instance's runtime
 configuration. `CHAIN_BACKFILL_PREFETCH_CONCURRENCY` defaults to `1`; finalized
 catch-up inherits that value unless
 `CHAIN_FINALIZED_CATCHUP_PREFETCH_CONCURRENCY` is set explicitly. Both are
-bounded at `256`. Set
+bounded at `256`. In canonical Stats mode, a finalized backlog of more than
+`CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS` blocks (default `64`, `0` disables it)
+is drained with the startup backfill semantics and one closing complete
+refresh, instead of a complete refresh per block; see
+[Stats backlog catch-up](docs/stats-backlog-catchup.md). Set
 `CHAIN_PRICE_STREAM_REFRESH_INTERVAL_BLOCKS` to a positive interval (maximum
 `10,000,000`) to refresh the price stream independently; `0` keeps it coupled
 to normal derived-state refreshes. Outside production,
@@ -335,12 +518,180 @@ backstop, while the TLS edge must overwrite untrusted forwarding headers and
 enforce the attested per-client request, upgrade, connection, body, and header
 limits.
 
-For RocksDB production deployment, use `start:combined` instead of separate API
-and worker processes. RocksDB is embedded local storage; the API and worker must
-share one process-local repository handle for fresh reads and safe writes. The
-standalone API and worker entry points reject `STORAGE_ENGINE=rocksdb` before
-opening the database so a split deployment cannot race accidentally.
-On the MacStadium host, install `ops/run-combined.sh` as
+For Kasumi production deployment, use `start:combined` instead of separate API
+and worker processes. Kasumi is embedded local storage with one exclusive writer;
+the API and worker must share one process-local repository handle for fresh
+reads and safe writes. The standalone API and worker entry points reject
+`STORAGE_ENGINE=kasumi` before opening the database so a split deployment cannot
+race accidentally. `STORAGE_ENGINE=rocksdb` is rejected at startup. The deprecated
+`ROCKSDB_DOCUMENT_COMPRESSION`, `ROCKSDB_DOCUMENT_CACHE_MAX(_BYTES)`,
+`ROCKSDB_WATCH_QUEUE_MAX` and `ROCKSDB_QUERY_MAX_SCANNED_ROWS` names remain
+aliases of their `KASUMI_*` settings (conflicting values fail); the other
+`ROCKSDB_*` tuning variables are ignored. Metric names keep their historical
+`indexer_rocksdb_*`/`rocksdb_*` spelling for existing dashboards.
+
+### Kasumi write durability
+
+By default every Kasumi commit is durable before it returns: a block the worker
+has written is on stable storage (`F_FULLFSYNC` on macOS, `pwritev2(RWF_SYNC)` or
+`fsync` on Linux) when its `upsertMany` resolves, and a WAL that is damaged
+anywhere but in a cut final frame is refused at open. No Compose file, image,
+launcher, workflow or script in this repository changes that, and
+`tests/kasumi-durability.spec.ts` fails if one starts to.
+
+Three settings exist for the operator to choose explicitly. None is recommended
+here; `docs/benchmarks/README.md` has provisional measurements for the decision.
+Interval durability and the read cache are new in `kasumi-live-node`. They were
+measured only with unreleased builds of `cc24334c` plus uncommitted work.
+
+- **The first snapshot, addon `9f6ed075…`,** lacks the properties stated below.
+  It can acknowledge a commit after a recorded synchronization failure. An
+  explicit `sync()` racing the background synchronization can report commits
+  durable after a write-back error. Its cache can exceed `cacheBytes` with
+  large rows. With it, neither a successful `flushWrites()` or close nor the
+  reported durable sequence (in the fence log or the metrics) proves that
+  anything is on stable storage.
+- **WIP6, addon `cde29fb3…`,** is reported by its authors to address these after
+  five review rounds, but it is still uncommitted.
+
+Enable either option only with a released addon whose own review establishes
+these properties. The adapter's option probe cannot tell these builds from a
+release.
+
+- `KASUMI_DURABILITY=interval` (default `commit`) with
+  `KASUMI_SYNC_INTERVAL_MS` (default `1000`, 1 through 600000). A commit returns
+  once its WAL frame is written. Kasumi aims to start a device synchronization
+  the interval after the oldest commit that is not yet durable, and runs one at
+  a time. That is a scheduling target, not a guarantee: a descheduled thread or
+  a slow device delays it.
+  - **Process crash, `SIGKILL`, out-of-memory kill:** the crash itself loses
+    nothing acknowledged, because the frames are in the operating system's page
+    cache. They remain exposed to a later power loss until a synchronization
+    that reaches stable storage covers them: kernel write-back alone may stop at
+    a volatile device cache. The next writer open synchronizes a recovered WAL.
+  - **A failed background synchronization (write-back error, `EIO`):** the same
+    window, without any power loss. The writer is fenced, and the commits above
+    its durable sequence may exist only in the page cache, which some kernels
+    already treat as clean after the failure. See the fence item below before
+    reopening.
+  - **Power loss, kernel crash, or a device that drops its cache:** every
+    acknowledged commit above the last successfully synchronized sequence
+    (`kasumi_durable_sequence`) can be lost, until a synchronization that covers
+    it completes. Normally that is the commits of the last
+    `KASUMI_SYNC_INTERVAL_MS` plus the synchronization that covers them, and one
+    in flight. On a heavily loaded test host, with a 1 s interval, commits waited
+    up to 2.15 s (`docs/benchmarks/README.md`). What survives is always a prefix
+    of the commit order, never a later commit without an earlier one: the same
+    states a process crash can leave with per-commit durability, only older. The
+    worker then indexes the lost blocks again from the stored checkpoint. That
+    checkpoint is committed with each block, but it is not a durability barrier
+    either. The indexed height the service has already reported (`_health`,
+    metrics, GraphQL) can therefore be ahead of what is durable, and can go back
+    after a power loss.
+  - **The loss is usually silent.** Most often the lost frames are simply
+    absent from the WAL, or end in a torn final frame that a strict open
+    truncates, and the service starts normally, with no error, at the older
+    commit sequence. Only when the WAL ends in bytes that cannot begin the next
+    frame (a complete frame that reached the device damaged, zeros, other data)
+    does a default open refuse it (see `KASUMI_WAL_RECOVERY`). The startup
+    warning logs the commit sequence, and the metrics export
+    `kasumi_commit_sequence` and `kasumi_durable_sequence`: after an unclean stop,
+    compare the new sequence and the indexed height with the last values
+    scraped. Anything outside the database that recorded progress from an
+    acknowledged write (GraphQL clients included, which may see heights go
+    back) must tolerate the database being that far behind.
+  - A clean shutdown (`SIGTERM`/`SIGINT`, handled from startup on, with later
+    signals waiting for the first shutdown) and `flushWrites()` synchronize
+    before they return, so with a released addon they leave no window. So does
+    `prepare()`, the first time after index preparation and on every later call. A failed synchronization fences the writer: writes and storage reads
+    fail (documents already in the repository's document cache can still be
+    served), the GraphQL `_health` check reports the repository as not ready,
+    `/metrics` reports `kasumi_open 0` and the unsynchronized commits, the fence
+    is logged once with the commit sequence and the sequence the addon reported
+    durable (also when the failure first shows at close), and the close error is
+    logged with a non-zero exit. **Do not simply restart.** A reopen on the same
+    running kernel can read the failed frames back from the page cache as if
+    they were durable, and resume after them. When they later turn out missing
+    on the device, a strict open refuses the WAL, and valid-prefix discards every
+    commit after them, durable ones included.
+    - Supervisors restart the service on their own. The shipped launchd job
+      does so through `KeepAlive`, and every log rotation stops the process. So
+      does any Compose service given a restart policy: the production Compose
+      file gives its PostgreSQL services `restart: unless-stopped`, while the
+      `combined-kasumi` service in `docker-compose.yml` sets none.
+    - A fenced interval writer therefore writes the marker
+      `<KASUMI_PATH>.fenced.json` beside the database directory, and synchronizes
+      it, as soon as any call meets the fence (a read, a commit, a flush, a
+      health check or the close), with the cause and the sequences. It does so
+      while it still holds the writer lock. While the marker exists, every
+      writer refuses to open the database, whatever its settings. A writer
+      checks before it opens and again once it holds the lock, then releases the
+      lock and refuses. Read-only opens still work. If the marker cannot be written, the log says
+      so: stop the service yourself (`launchctl bootout
+      system/org.polkaswap.indexer`, `docker compose stop`).
+    - The marker narrows the hazard but does not remove it. Three cases leave
+      no marker:
+      - a writer killed after a failed background synchronization, before
+        anything observed the failure, whose restart then looks like one after
+        a crash;
+      - a failed synchronization during a writer's own open, which the binding
+        reports only as an open error;
+      - a marker that could not be written.
+
+      A writer whose marker appeared after its first check also runs native
+      recovery before it refuses.
+    - To resume: note the logged sequences; repair or replace the device;
+      reboot, or otherwise make sure the page cache no longer holds the
+      database's files; remove the marker; then start the service. Compare its
+      commit sequence and indexed height with the logged ones, as after a power
+      loss.
+    - A per-commit writer (the default) fenced by a failed synchronization has
+      the same hazard for its one unacknowledged commit. It writes no marker, so
+      the shipped supervisors restart it on the same kernel: stop the service
+      on the first `kasumi_open 0`.
+  - Flushes and checkpoints inside Kasumi are ordered on the device but, like
+    commits, may become durable only with the next synchronization.
+- `KASUMI_WAL_RECOVERY=valid-prefix` (default `strict`). A strict open, like
+  every Kasumi writer before these options, truncates a recognizable torn final
+  frame and refuses a complete frame whose checksum is invalid, or any other
+  bytes that cannot begin the next frame. With
+  `valid-prefix` the service writer instead discards the whole WAL suffix that
+  starts at the first invalid frame and opens. It is what restarts a service
+  whose WAL a power loss left damaged under interval durability. **The discarded
+  suffix can include acknowledged commits:** Kasumi cannot tell frames that never
+  reached the device from damage to frames that were durable, so with
+  per-commit durability this would discard commits that were reported durable.
+  It is never implied by `KASUMI_DURABILITY`, and an interval writer asks the
+  addon for strict recovery explicitly. Copy the database directory
+  first, set it for the one restart, check the logged commit sequence and the
+  indexed height, then remove it. Before opening, the service checks the WAL with
+  a strict read-only open. When that check fails, it logs an error that
+  valid-prefix may have discarded the tail; when it passes, a warning that
+  nothing was discarded beyond a cut final frame, which a strict open truncates
+  too.
+- `KASUMI_READ_CACHE_BYTES` (default `0`, none): Kasumi's point-read cache for
+  every repository handle the process opens, writer or read-only (the raw handles
+  of the migration, copy and export commands do not take it). It changes memory
+  use and read latency only, never results or durability. A released addon must
+  bound the cache by the budget, with only Kasumi's own working buffers in
+  addition; the first snapshot measured did not for large rows, so do not size
+  memory limits from the budget alone until a release states its bound.
+
+Only the combined service (`start:combined`) applies `KASUMI_DURABILITY` and
+`KASUMI_WAL_RECOVERY`. Offline commands (migration, repairs, audit,
+verification, copies, benchmarks) and the read-only recovery hold ignore both:
+their writers commit durably one commit at a time and refuse a damaged WAL, and a
+read-only handle never commits, synchronizes or truncates. Each non-default
+setting needs a `kasumi-live-node` build that reads the corresponding option;
+with an older addon the service refuses to start rather than silently run with
+other semantics. `kasumi_sync_interval_ms` (0 for per-commit),
+`kasumi_unsynced_commits`, `kasumi_commit_sequence` and `kasumi_durable_sequence`
+(as the addon reports them) are exported with the repository metrics, and the
+service logs a warning at startup whenever either non-default is active.
+
+The following MacStadium/launchd instructions are a historical deployment
+example. Pi now uses systemd on OVH. On the former host,
+install `ops/run-combined.sh` as
 `/Users/administrator/apps/polkaswap-indexer/run-combined.sh` and supervise it
 with `ops/org.polkaswap.indexer.plist` under `/Library/LaunchDaemons`.
 Install the bounded combined-log policy at the same time:
@@ -391,7 +742,7 @@ The final `lsof` output must name the current `combined-launchd.log`, not an
 archived `.0` file. Never signal `api-4350.pid` separately: both PID files name
 the same launchd supervisor.
 
-The Postgres-to-RocksDB migrator installs a versioned capture generation under
+The Postgres-to-Kasumi migrator installs a versioned capture generation under
 `polkaswap_indexer_migration` before export. Source transactions are serialized
 at their first `indexer_documents` statement and held through commit, so the
 append-only 32-byte SHA-256 predecessor chain has the same order as commit
@@ -402,7 +753,7 @@ and source/change-log truncation are rejected. The migration database role must
 be allowed to create its schema and triggers. Hashing uses PostgreSQL 16's core
 `sha256(bytea)` function, so no extension-creation privilege is required.
 
-For a low-downtime cutover, run with `ROCKSDB_MIGRATION_FOLLOW=true`, terminate
+For a low-downtime cutover, run with `KASUMI_MIGRATION_FOLLOW=true`, terminate
 that follower, stop the old Postgres API/worker, then run once without follow
 mode. Follow mode refuses an already sealed source, so a crash during final
 publication must be recovered by rerunning final mode. Final mode takes an
@@ -410,21 +761,22 @@ exclusive source write fence, records an exact sealed high-water mark, replays
 through that receipt, validates every compact index,
 and exhaustively compares every PostgreSQL document and per-collection count in
 bounded batches. Only then does it persist matching source/destination cutover
-receipts and mark the RocksDB artifact `validated_complete`. A killed,
+receipts and mark the Kasumi artifact `validated_complete`. A killed,
 malformed, failed, or merely `in_progress` destination is refused by normal API,
-worker, backup, restore, audit, and combined-process startup.
+worker, audit, and combined-process startup. The PostgreSQL capture objects
+keep their original `rocksdb_*` names so an existing capture generation stays valid.
 
 Migration export and change replay are bounded by both row count and encoded
 bytes. PostgreSQL first returns only ordered identities and conservative JSON
 sizes, then fetches that same prefix in a short repeatable-read snapshot; a
 legal large history payload therefore cannot multiply a 5,000-row fetch into
-unbounded Node memory. `ROCKSDB_MIGRATION_BATCH_BYTES` and
-`ROCKSDB_CHANGE_REPLAY_BATCH_BYTES` default to the repository's 64 MiB write
+unbounded Node memory. `KASUMI_MIGRATION_BATCH_BYTES` and
+`KASUMI_CHANGE_REPLAY_BATCH_BYTES` default to the repository's 64 MiB write
 limit and cannot exceed it. Row limits are capped at 10,000. Lower byte limits
 are safe but must still fit the largest document present in the source plus the
 4 KiB conservative canonical-envelope reserve.
 
-PostgreSQL JSONB supports numeric precision that JavaScript and RocksDB cannot
+PostgreSQL JSONB supports numeric precision that JavaScript and Kasumi documents cannot
 represent. The first-release storage contract therefore rejects integer-valued
 JSON numbers outside JavaScript's safe-integer range and rejects fractional
 JSONB numbers unless their exact value equals the shortest decimal emitted by
@@ -436,13 +788,14 @@ migrator and both verification modes read `data::text` and validate every
 numeric token before `JSON.parse`; an unsafe source can never pass by comparing
 two identically rounded values.
 
-The first release has one mandatory RocksDB format (version 1) and writes
-compact documents/indexes from the first row. There is no pre-v1 upgrade mode:
+The PostgreSQL migrator writes ordinary format-2 compact documents/indexes
+from the first row and requires `KASUMI_DOCUMENT_COMPRESSION=none`. It does not
+create compressed recovery databases. There is no pre-v1 upgrade mode:
 the migrator refuses a non-empty destination without its exact versioned
 destination/run/source state. Rebuild an unversioned or incompatible artifact
 from an empty path.
 
-If the production disk cannot hold Postgres plus RocksDB at the same time, use a
+If the production disk cannot hold Postgres plus Kasumi at the same time, use a
 dry run to inspect reclaimable secondary indexes:
 
 ```sh
@@ -467,13 +820,13 @@ yarn storage:reclaim:postgres-index-space
 ```
 
 This is a migration tradeoff: Postgres remains authoritative, but some old
-Postgres GraphQL queries may slow down until the RocksDB cutover is complete.
+Postgres GraphQL queries may slow down until the Kasumi cutover is complete.
 If you need to run a temporary Postgres-backed API after reclaiming indexes, set
 `SKIP_POSTGRES_MIGRATION=true` so startup does not recreate the dropped indexes.
 After the validated cutover is stable, stop change-log capture with:
 
 ```sh
-yarn storage:cleanup:postgres-rocksdb-capture
+yarn storage:cleanup:postgres-kasumi-capture
 ```
 
 Cleanup uses the same process-wide advisory lock as the migrator, is
@@ -483,8 +836,8 @@ self-contained permanent post-cutover fence and freezes the retained receipt,
 so ordinary updates, deletes, or truncation of capture state cannot reopen the
 source. The append-only change table is retained for
 analysis by default. Deleting only that table is a separate choice requiring
-both `ROCKSDB_DROP_CHANGE_TABLE=true` and the exact acknowledgement
-`ROCKSDB_DROP_CHANGE_TABLE_CONFIRM=DROP:polkaswap_indexer_migration.rocksdb_changes`;
+both `KASUMI_DROP_CHANGE_TABLE=true` and the exact acknowledgement
+`KASUMI_DROP_CHANGE_TABLE_CONFIRM=DROP:polkaswap_indexer_migration.rocksdb_changes`;
 the writer fence and cutover state still remain.
 
 The capture protocol protects ordinary DML and `TRUNCATE`, not a privileged
@@ -492,61 +845,80 @@ The capture protocol protects ordinary DML and `TRUNCATE`, not a privileged
 DDL and trigger-management privileges to the migration operator; the runtime
 worker role should have only the DML privileges it needs.
 
-RocksDB maintenance commands:
+The one-shot `storage:repair:rocksdb-legacy-checkpoint` tool was removed with
+RocksDB; it required a RocksDB destination and its applied receipts stay with
+their databases (`git show 3ed713b:src/scripts/repair-rocksdb-legacy-checkpoint.ts`).
+A legacy PostgreSQL history whose exact checkpoint `BLOCK` is missing can still
+reach Kasumi through the migration; such a database needs that repair ported to
+Kasumi (the projection logic in `src/worker/checkpointRepair.ts` and its tests
+remain) before it is served. No current production database is known to need it.
+
+Kasumi maintenance commands (`STORAGE_ENGINE=kasumi`, `KASUMI_PATH` and
+`KASUMI_NATIVE_MODULE` set):
 
 ```sh
-yarn storage:audit:rocksdb
-yarn storage:verify:rocksdb
-yarn storage:backup:rocksdb
-ROCKSDB_CHECKPOINT_PATH=/path/on/same/filesystem/checkpoint yarn storage:checkpoint:rocksdb
-ROCKSDB_BENCHMARK_PATH=/path/to/offline/checkpoint \
-ROCKSDB_BENCHMARK_ITERATIONS=20 yarn storage:benchmark:rocksdb
-ROCKSDB_COMPACT_PREFIX=indexes yarn storage:compact:rocksdb
-ROCKSDB_COMPACT_PREFIX=all yarn storage:compact:rocksdb
-yarn storage:repair:network-volume
-ROCKSDB_BACKUP_DIR=/mnt/indexer-backups \
-ROCKSDB_RESTORE_PARENT_PATH=/srv/indexer-restores \
-ROCKSDB_RESTORE_BACKUP_ID=42 \
-yarn storage:restore:rocksdb
+yarn storage:audit:kasumi
+yarn storage:verify:kasumi
+# backup: a verified copy of a stopped database into a new directory, with its own new receipt file
+set -C   # never truncate an existing receipt
+yarn storage:copy:kasumi backup /srv/indexer/kasumi /mnt/indexer-backups/kasumi-20261127 \
+  > /mnt/indexer-backups/kasumi-20261127.receipt.json
+# restore: copy only the backup that receipt pins, to a path that does not exist yet
+yarn storage:copy:kasumi restore /mnt/indexer-backups/kasumi-20261127 /srv/indexer/kasumi-restored \
+  /mnt/indexer-backups/kasumi-20261127.receipt.json
+KASUMI_BENCHMARK_PATH=/path/to/offline/copy \
+KASUMI_BENCHMARK_ITERATIONS=20 yarn storage:benchmark:kasumi
 ```
 
-Audit, verification, backup, checkpoint, compaction, and restore validation need
-exclusive access to the embedded database. Stop `start:combined` before running
-them; they fail instead of opening a second live handle. The audit proves the
-exact format marker, document/count metadata, exhaustive compact-index
-validation, and worker lag from the finalized chain head. A sample is diagnostic
-only and cannot satisfy the release gate. Ahead-of-finalized state and
-future-dated worker state are invalid. Set `ROCKSDB_AUDIT_SKIP_CHAIN=true` only
-for an offline audit;
-configure the lag and age bounds with `ROCKSDB_AUDIT_MAX_LAG_BLOCKS` and
-`ROCKSDB_AUDIT_MAX_STATE_AGE_SECONDS`. Repeated
-point reads and worker write comparisons use a bounded owned-clone cache;
-`ROCKSDB_DOCUMENT_CACHE_MAX=0` disables it. Unindexed fallback queries also
-fail closed after `ROCKSDB_QUERY_MAX_SCANNED_ROWS` documents instead of
-materializing and sorting an unbounded collection; refine or index any query
-that reaches this guard.
+Audit, verification, copies and benchmarks open the database through Kasumi's
+`ReadOnlyLiveDatabase` (the addon must include it): they write nothing, and
+Kasumi refuses them while a writer holds the directory and refuses a writer
+while they run. Stop `start:combined` first. The audit proves the exact format
+marker, document/count metadata, exhaustive compact-index validation, and
+worker lag from the finalized chain head, and reports the audited commit
+sequence and allocated bytes. A sample is diagnostic only and cannot satisfy
+the release gate. Ahead-of-finalized state and future-dated worker state are
+invalid. Set `KASUMI_AUDIT_SKIP_CHAIN=true` only for an offline audit; configure
+the lag and age bounds with `KASUMI_AUDIT_MAX_LAG_BLOCKS` and
+`KASUMI_AUDIT_MAX_STATE_AGE_SECONDS`. Repeated point reads and worker write
+comparisons use a bounded owned-clone cache; `KASUMI_DOCUMENT_CACHE_MAX=0`
+disables it. Unindexed fallback queries also fail closed after
+`KASUMI_QUERY_MAX_SCANNED_ROWS` documents instead of materializing and sorting
+an unbounded collection; refine or index any query that reaches this guard.
 
-For low-disk maintenance, compact one completed key range rather than the whole
-database. `ROCKSDB_COMPACT_PREFIX` accepts `indexes`, `documents`,
-`documents:<collection>`, or explicit `all`. There is no implicit full-database
-default. Compaction refuses to start below
-`ROCKSDB_COMPACTION_MIN_FREE_GB`. Benchmarking likewise refuses the live
-RocksDB path and requires an offline checkpoint.
+`storage:copy:kasumi` keeps the source's shared read-only lock for the whole
+copy. It claims the destination name as an empty directory, copies every
+regular file into a private sibling, synchronizes it, compares SHA-256 file pins
+of the source before and after and of the copy, opens the copy read-only beside
+the source and compares the complete ordered key/value streams, and only then
+renames the verified copy onto the empty claim. The final path never holds a
+partial database; a failure removes only the staging directory and the empty
+claim. Its JSON receipt records the commit sequence, the file pins, and `rows`,
+`logicalBytes` and `stateSha256` in `kasumi-live-transfer`'s state digest
+format (`kasumi-live-transfer export-read-only` reproduces it without a writer).
+`restore` requires the backup's receipt and restores only the backup it
+describes: the receipt must be complete, and the backup's path, files, sequence
+and state must all match. It never
+overwrites an existing directory, and it does not validate indexes: run
+`storage:audit:kasumi` on a backup before relying on it.
 
-`storage:backup:rocksdb` flushes the exclusive writer, includes committed WAL,
-and verifies the created backup before exiting. Every backup has mandatory
-native checksum verification plus a complete SHA-256 file manifest; there is no
-integrity-disable mode. Restore verifies that SHA-256 receipt and the native
-checksums before it creates a staging target, verifies both receipts again after
-the native restore to detect concurrent source mutation, then
-generates an unpredictable fresh sibling under
-`ROCKSDB_RESTORE_PARENT_PATH`, validates its format and all compact indexes,
-and prints the stop/switch/restart handoff. It never purges or overwrites the
-live `ROCKSDB_PATH`. Use a backup directory on external storage for the first
-production backup when possible; a
-same-filesystem checkpoint is the safer fallback on a nearly-full root disk
-because RocksDB hard-links immutable files instead of copying the full database.
+A Stats/history writer is bound to its admitted path by its Kasumi transfer
+receipt, so restore it at that path: stop the writer, rename the damaged
+directory aside (never delete it), restore the pinned backup to the original
+path, audit it, then start the writer. Restoring to a different path requires a
+new, separately verified transfer receipt. Kasumi maintains its own files
+inline; there is no separate compaction command. Benchmarking requires
+`STORAGE_ENGINE=kasumi` with the live `KASUMI_PATH`, refuses that path and
+opens an offline copy read-only.
 Keep the old Postgres data directory until rollback is no longer required.
+
+The recovery hold (`dist/src/scripts/serve-recovery-hold.js MANIFEST`) serves a
+stopped database through `ReadOnlyLiveDatabase`. Its manifest uses
+`schemaVersion: 2` with `kasumiPath` and the mandatory `kasumiSequence`, the
+exact commit sequence to serve (Kasumi replays its log no further); unknown
+fields are refused. Audit the database at that sequence before serving it. See
+[`docs/kasumi-read-only-hold.md`](docs/kasumi-read-only-hold.md) for moving a
+retained RocksDB hold onto Kasumi.
 
 The public GraphQL runtime applies a 64 KiB HTTP/WS payload ceiling, disables
 batching and multipart uploads, bounds query depth, expanded fields, aliases,
@@ -581,8 +953,9 @@ docker compose -f docker-compose.production.yml config --quiet
 docker compose -f docker-compose.production.yml up -d
 ```
 
-The five mobile capability values are explicit deployment inputs. Their tester
-defaults are `true,false,true,false,true` in the order shown above.
+The five mobile capability values are required explicit production deployment
+inputs; Compose validation fails if any value is missing or empty. The example
+tester projection is `true,false,true,false,true` in the order shown above.
 `MOBILE_CONFIG_NEXUS_SENDS_AVAILABLE=true` requires Nexus availability, while
 Polkamarkt mutations require Polkamarkt visibility. Taira's remote default
 remains independent because each mobile client applies the Nexus kill switch to
@@ -612,6 +985,13 @@ the 4-second hard process deadline remains below the 5-second container timeout.
 Diagnostics contain only fixed failure codes and never include the database URL
 or raw driver error text.
 
+Before starting this worker against a legacy database without `chainIdentity`,
+run the direct PostgreSQL preflight in [the release checklist](docs/release-checklist.md#legacy-database-identity-preflight).
+The audited historical `BLOCK` row can expire under the worker's 31-day
+retention policy. A healthy current checkpoint does not prove that the row is
+still present; recover it from a verified backup or backfill an empty parallel
+database before cutover.
+
 During rollout, confirm worker health independently of GraphQL:
 
 ```sh
@@ -629,39 +1009,6 @@ Run `yarn audit:dependencies` for the complete dependency graph and
 `yarn audit:dependencies:production` for the shipped runtime graph. Both fail on
 security advisories at low severity or higher; `--no-deprecations` only excludes
 non-security registry maintenance notices from the gate.
-
-### One-shot network volume repair
-
-`storage:repair:network-volume` repairs legacy `networkSnapshots.volumeUSD`
-values without a full database copy or chain reindex. It streams the indexed
-history range, reconstructs successful Liquidity Proxy volume from the exact
-`exchangeVolumeUSD` projection when present and the strict legacy USD fallback
-otherwise, and checks the reconstructed swap count against every affected block
-and aggregate snapshot. An unvalued swap, malformed amount, or count mismatch
-aborts before the first write.
-
-The command is a dry run by default. Stop `start:combined` first: even the dry
-run requires RocksDB's exclusive lock and refuses a live database handle. Review
-the reported changed-row count, estimated write bytes, write-amplification
-reserve, and free-space result. Apply that exact repair with:
-
-```sh
-NETWORK_VOLUME_REPAIR_APPLY=true \
-NETWORK_VOLUME_REPAIR_CONFIRM=REPAIR:networkSnapshots.volumeUSD:v1 \
-yarn storage:repair:network-volume
-```
-
-Apply mode updates only changed `BLOCK`, `DEFAULT`, `HOUR`, `DAY`, and `MONTH`
-snapshot documents in bounded batches, preserves every other field, verifies
-the rewritten values, and writes the `networkVolumeRepair-v1` completion marker
-last. A crash before the marker is safe to resume because the rewrite is
-idempotent. The default preflight keeps 2 GiB free plus eight times the encoded
-changed-document estimate; tune the guarded caps only after a successful dry
-run with `NETWORK_VOLUME_REPAIR_MIN_FREE_GB`,
-`NETWORK_VOLUME_REPAIR_MAX_WRITE_GB`,
-`NETWORK_VOLUME_REPAIR_MAX_HISTORY_ROWS`,
-`NETWORK_VOLUME_REPAIR_MAX_SWAP_OBSERVATIONS`, and
-`NETWORK_VOLUME_REPAIR_MAX_SNAPSHOTS`.
 
 For every production deployment, run the smoke check against the public GraphQL
 endpoint:
@@ -691,14 +1038,26 @@ redirects, uses a 10-second total deadline, accepts exact JSON media types
 1 MiB. Diagnostic overrides are bounded by 60 seconds, 5 MiB, and one hour via
 `POLKASWAP_INDEXER_SMOKE_TIMEOUT_MS`,
 `POLKASWAP_INDEXER_SMOKE_MAX_RESPONSE_BYTES`, and
-`POLKASWAP_INDEXER_SMOKE_MAX_INDEXER_AGE_SEC`.
+`POLKASWAP_INDEXER_SMOKE_MAX_INDEXER_AGE_SEC`. The path from the partial mode Pi serves today to this smoke passing is in [full-service acceptance](docs/full-service-acceptance.md).
+
+Current checkpoint fields share one bounded read per GraphQL execution context.
+`_health`, explicit `chainState`/`chainIdentity` reads, and the stock-only latest
+`BLOCK` connection (`first: 1`, `TIMESTAMP_DESC`, exact `type.equalTo: BLOCK`)
+bypass the cross-request TTL cache. The API reads the actual persisted documents
+between state and worker-status fences, retrying only observed movement at most
+three times. Continued movement returns `CHECKPOINT_VIEW_UNAVAILABLE`; a caller
+may issue a new bounded request. A stable disagreement remains unhealthy, and
+missing or mismatched persisted BLOCK evidence cannot produce healthy status.
+Historical connections retain their existing cache behavior. All capture and
+retry reads consume the operation's existing materialization budget.
 
 Production release evidence is tracked in
 `scripts/production-deployment-evidence.json`. The committed manifest must stay
 blocked on `production-deployment-evidence-missing` and
 `live-production-smoke-failing` until the current public smoke passes and an
 operator records the deployed image digest, git commit, deployment id, PI health
-response, and live smoke timestamp for the intended release. The attested health
+response, the exact five-boolean public `mobileConfig` readback, and live smoke
+timestamp for the intended release. The attested health
 response must
 contain the exact SORA mainnet genesis hash
 `0x7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5`,
@@ -717,13 +1076,105 @@ enforces 600 HTTP requests per client per 60 seconds, permits at most 600
 WebSocket upgrades per client per 60 seconds, and caps concurrent WebSockets at
 16 per client.
 
-Prepare the operator template and run the ready gate before enabling release
-routing:
+Prepare and test the evidence template before deployment:
 
 ```sh
 yarn test:deployment-evidence-template
 yarn generate:deployment-evidence-template --output build/reports/production-deployment-evidence-template.json
 yarn test:deployment-evidence-audit
-yarn audit:deployment-evidence --require-ready
-POLKASWAP_INDEXER_BASE_URL=https://pi.soramitsu.io/graphql yarn smoke:production
 ```
+
+Deploy the reviewed image with its immutable digest on the provisioned target.
+After the migration, API, worker, and internal health pass, route the public
+endpoint to that candidate while keeping the previous service available for
+rollback. Run the public smoke against the routed candidate, record the observed
+health, five mobile booleans, image digest, deployment identity, RPC/TLS
+controls, and smoke timestamp in operator-attested evidence, then run the ready
+audit before declaring the deployment ready or enabling mobile release flags:
+
+```sh
+POLKASWAP_INDEXER_BASE_URL=https://pi.soramitsu.io/graphql yarn smoke:production
+yarn audit:deployment-evidence --require-ready
+```
+
+### Pruned primary timestamp verification
+
+A local pruned SORA primary remains authoritative for canonical hashes and
+finality. If historical `timestamp.now.at` explicitly reports `State already
+discarded`, identity and checkpoint checks may read that exact hash from the
+configured `SORA_ARCHIVE_WS_ENDPOINT`. The archive must independently prove the
+reviewed mainnet genesis and history anchor, and the timestamp must still match
+the audited anchor or stored checkpoint. Connection failures, unknown hashes,
+malformed timestamps, and conflicting identity never trigger this fallback.
+All archive connection and query operations retain their existing time bounds.
+
+The startup identity preflight also treats Substrate's
+`Trie lookup error: Invalid state root: 0x…` at the history anchor as
+unavailable state. The default primary `wss://mof2.sora.org` and
+`wss://ws.mof.sora.org` answer this way because they no longer hold pre-fork
+state at block 26,872,383, so a worker on the default primary needs
+`SORA_ARCHIVE_WS_ENDPOINT=wss://mof2.sora.org/archive` to pass the preflight.
+Without a separate archive, startup stops with an error that names the
+missing setting. The archive gets no further fallback, and other trie errors
+such as `Incomplete database` stay fatal. Checkpoint timestamp checks during
+indexing still fall back only on `State already discarded`. Passing the
+preflight does not make those nodes a backfill source: indexing still reads
+each block's runtime version from the primary, which they refuse for
+pre-fork blocks (`:code hash not found`). Backfill from an earlier
+`CHAIN_START_BLOCK` needs a primary that holds that state, such as the
+archive itself.
+
+This timestamp fallback does not permit replay through a pruned primary:
+`fetchBlockByHash` still requires primary/archive agreement on the complete
+block, events, and timestamp. A restored checkpoint older than the primary's
+retention therefore needs an explicitly approved historical recovery primary.
+Keep that replay isolated from public routing, record the temporary endpoint,
+and retain all identity and payload checks. A return to a pruned primary remains vulnerable to the next gap beyond its
+retention. Use the approved archival endpoint for durable worker reads unless
+a local node retains the full required recovery history. API/database placement
+and the frontend RPC endpoint can remain local. Two handles to the same archive
+retain consistency checks but do not provide independent operator verification.
+Verify fresh progress and complete API qualification before public cutover.
+
+
+Pi runs on the approved OVH host `141.94.30.127` (`mof-ovh`) since 6 November
+2026; the earlier MacStadium host `207.254.29.218` (MOF1) no longer serves it. Since
+8 November 2026 at 11:16:18 UTC, nginx routes the public API to
+`pi-canonical-stats-live.service` on `127.0.0.1:4039/graphql`. The service
+runs as `pi-indexer` under `/srv/services/pi-stats-recovery-20261107`, using
+`release-v3-calendar`, `data/candidate` and `worker-v3-cache2/live.env`. The switch
+receipt is `evidence/public-nginx-switch.json` under that directory.
+
+The live unit’s `90-calendar.conf` drop-in selects the corrected historical
+projection. Its additional preflight validates the runtime manifest. To roll back
+the binary, use the retained base unit and the same current database.
+
+The rollback unit is `/etc/systemd/system/pi-canonical-hold.service`, running as `pi-indexer` from
+`/srv/services/pi/release`. It launches
+`/srv/services/pi/release/dist/src/scripts/serve-recovery-hold.js` with
+`/srv/services/pi/admission/hold-manifest.json`, serving `127.0.0.1:4010/graphql`
+for rollback to the audited prefix through block 28,191,816. Its database is
+`/srv/services/pi/data/canonical`; the unit verifies its admitted file manifest
+before opening it read-only.
+
+Keep any future recovery candidate private until its data and API checks
+pass, and use the bounded canonical archive at `wss://mof2.sora.org/archive`
+under [the archive gateway procedure](docs/archive-gateway.md), never the
+retained abandoned-fork node's unbounded head.
+
+The approved OVH MOF2 node (`51.161.218.175`, `wss://mof2.sora.org`) uses
+`--state-pruning archive-canonical --blocks-pruning archive-canonical`, retaining
+both canonical state and blocks.
+
+### Pi host capacity safeguards
+
+The former MacStadium deployment used a five-minute capacity and
+explicit-retirement guard, maintenance free-space preflights, and supervised
+log rotation. [Host storage safeguards](docs/host-storage-safeguards.md) retains
+that historical policy. The current OVH hold uses systemd journal logging,
+`MemoryHigh=5G`, `MemoryMax=6G`, and a read-only `/srv/services/pi` mount policy.
+
+The [canonical statistics/history mode](docs/canonical-stats-history.md)
+preserves full-recovery admission requirements, exposes partial capabilities and
+never certifies point or burn entitlements. Independently qualify each new
+private clone before running its initializer or worker.

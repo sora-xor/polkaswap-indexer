@@ -5,9 +5,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiPromise } from '@polkadot/api';
 import { ChainIndexer } from '../src/worker/chain.js';
 import { MemoryRepository } from '../src/repository/memory.js';
-import { SORA_LEGACY_IDENTITY_ANCHOR, SORA_MAINNET_GENESIS_HASH } from '../src/soraIdentity.js';
+import {
+  SORA_LEGACY_IDENTITY_ANCHOR,
+  SORA_MAINNET_GENESIS_HASH,
+  SORA_MAX_BLOCK_NUMBER,
+} from '../src/soraIdentity.js';
 import { MAX_REPOSITORY_WRITE_CALL_DOCUMENTS } from '../src/repository/validation.js';
 import { createPersistedWorkerStatusDocument } from '../src/worker/status.js';
+import { estimateRetainedValueBytes } from '../src/cache-weight.js';
 
 import type { IndexerDocument } from '../src/repository/types.js';
 
@@ -158,21 +163,16 @@ const config = {
   postgresWatchQueueMax: 1_000,
   postgresWatchReconnectMinDelayMs: 100,
   postgresWatchReconnectMaxDelayMs: 10_000,
-  rocksdbPath: './data/polkaswap-indexer.rocksdb',
-  rocksdbBlockCacheMb: 512,
-  rocksdbWriteBufferManagerMb: 256,
-  rocksdbParallelism: 4,
-  rocksdbEnableStats: false,
-  rocksdbDocumentCacheMax: 10_000,
-  rocksdbDocumentCacheMaxBytes: 268_435_456,
-  rocksdbWatchQueueMax: 1_000,
-  rocksdbQueryMaxScannedRows: 100_000,
-  rocksdbCompactionMinFreeGb: 10,
+  kasumiDocumentCacheMax: 10_000,
+  kasumiDocumentCacheMaxBytes: 268_435_456,
+  kasumiWatchQueueMax: 1_000,
+  kasumiQueryMaxScannedRows: 100_000,
   soraWsEndpoint: 'wss://mof2.sora.org',
   chainStartBlock: 0,
   chainBatchSize: 25,
   stateRefreshIntervalBlocks: 250,
   snapshotIntervalBlocks: 250,
+  snapshotRetentionMode: 'rolling' as const,
   fullReconciliationIntervalBlocks: 250,
   chainShutdownTimeoutMs: 30_000,
   chainRpcTimeoutMs: 15_000,
@@ -619,7 +619,16 @@ describe('ChainIndexer price derivation', () => {
       'poolIssuance',
       'poolProviders',
     ]);
-    expect(indexer.derivedStorageDomainsForPallet('liquidityProxy', 'Swap')).toEqual([]);
+    // XYK swaps emit no poolXYK event; the hop and proxy evidence must dirty reserves.
+    for (const [pallet, method] of [
+      ['technical', 'SwapSuccess'], ['liquidityProxy', 'Exchange'], ['liquidityProxy', 'BatchSwapExecuted'],
+      ['liquidityProxy', 'XorlessTransfer'], ['liquidityProxy', 'swap'], ['liquidityProxy', 'swapTransfer'],
+      ['liquidityProxy', 'swapTransferBatch'], ['liquidityProxy', 'xorlessTransfer'],
+    ]) {
+      expect(indexer.derivedStorageDomainsForPallet(pallet!, method)).toEqual(['poolReserves']);
+    }
+    expect(indexer.derivedStorageDomainsForPallet('liquidityProxy', 'LiquiditySourceEnabled')).toEqual([]);
+    expect(indexer.derivedStorageDomainsForPallet('liquidityProxy', 'ADARFeeWithdrawn')).toEqual([]);
     expect(indexer.derivedStorageDomainsForPallet('xorFee', 'FeeWithdrawn')).toEqual([]);
     expect(indexer.derivedStorageDomainsForPallet('assets', 'Transfer')).toEqual([]);
     expect(indexer.derivedStorageDomainsForPallet('assets', 'Issued')).toEqual(['assetSupply']);
@@ -1779,6 +1788,58 @@ describe('ChainIndexer price derivation', () => {
     });
   });
 
+  it('normalizes staking unbond amounts to decimal XOR units', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      api: unknown;
+      prices: Map<string, bigint>;
+      indexBlockByHash: (hash: string) => Promise<void>;
+    };
+    indexer.prices = new Map([[XOR, 2n * SCALE]]);
+    indexer.api = {
+      rpc: {
+        chain: {
+          getBlock: async () => ({
+            block: {
+              header: {
+                number: { toNumber: () => 43 },
+                hash: { toString: () => canonicalBlockHash('staking-unbond-block') },
+              },
+              extrinsics: [
+                {
+                  isSigned: true,
+                  signer: { toString: () => 'alice' },
+                  hash: { toString: () => '0xstaking-unbond' },
+                  method: {
+                    section: 'staking',
+                    method: 'unbond',
+                    args: [(3n * SCALE).toString()],
+                    meta: { args: [{ name: 'value' }] },
+                  },
+                },
+              ],
+            },
+          }),
+        },
+      },
+      query: {
+        system: { events: { at: async () => [] } },
+        timestamp: { now: { at: async () => ({ toString: () => '1700000000000' }) } },
+      },
+    };
+
+    markIndexerMainnet(indexer);
+    await indexer.indexBlockByHash(canonicalBlockHash('staking-unbond-block'));
+
+    await expect(repository.get('historyElements', '0xstaking-unbond')).resolves.toMatchObject({
+      data: {
+        module: 'staking',
+        method: 'unbond',
+        data: { amount: '3', amountUSD: '6' },
+      },
+    });
+  });
+
   it('aggregates Polkamarkt batch claims without inventing payouts for skipped markets', async () => {
     const repository = new MemoryRepository();
     const indexer = new ChainIndexer(config, repository) as unknown as {
@@ -1835,18 +1896,29 @@ describe('ChainIndexer price derivation', () => {
     await indexer.indexBlockByHash(canonicalBlockHash('polkamarkt-claims-block'));
 
     const history = await repository.get('historyElements', '0xpolkamarkt-claims');
+    const accountTrade = await repository.get(
+      'accountTransactions',
+      '0xpolkamarkt-claims-alice'
+    );
     expect(history?.data).toMatchObject({
       module: 'polkamarkt',
       method: 'claim_markets',
       dataFrom: 'alice',
       data: {
         marketId: 1,
+        marketIds: [1, 3],
         side: 'claim',
         claimedMarkets: 2,
         requestedMarkets: 3,
         collateralUsd: '5',
         collateralAmountUsd: '5',
       },
+    });
+    expect(accountTrade?.data).toMatchObject({
+      module: 'polkamarkt',
+      marketId: 1,
+      marketIds: [1, 3],
+      side: 'claim',
     });
   });
 
@@ -1874,7 +1946,7 @@ describe('ChainIndexer price derivation', () => {
                   method: {
                     section: 'polkamarkt',
                     method: 'claim_markets',
-                    args: [[1, 1, 1]],
+                    args: [[0, 0, 0]],
                     meta: { args: [{ name: 'marketIds' }] },
                   },
                 },
@@ -1887,7 +1959,7 @@ describe('ChainIndexer price derivation', () => {
         system: {
           events: {
             at: async () => [
-              eventRecord('polkamarkt', 'MarketClaimed', { marketId: 1, trader: 'alice', payout: '0' }, 0),
+              eventRecord('polkamarkt', 'MarketClaimed', { marketId: 0, trader: 'alice', payout: '0' }, 0),
               eventRecord('polkamarkt', 'MarketClaimsBatched', { trader: 'alice', requested: 3, claimed: 1 }, 0),
               eventRecord('xorFee', 'FeeWithdrawn', { amount: SCALE.toString() }, 0),
             ],
@@ -1905,19 +1977,30 @@ describe('ChainIndexer price derivation', () => {
     await indexer.indexBlockByHash(canonicalBlockHash('polkamarkt-zero-claim-block'));
 
     const history = await repository.get('historyElements', '0xpolkamarkt-zero-claim');
+    const accountTrade = await repository.get(
+      'accountTransactions',
+      '0xpolkamarkt-zero-claim-alice'
+    );
     const snapshot = await repository.get('networkSnapshots', 'block-47');
     expect(history?.data).toMatchObject({
       module: 'polkamarkt',
       method: 'claim_markets',
       dataFrom: 'alice',
       data: {
-        marketId: 1,
+        marketId: 0,
+        marketIds: [0],
         side: 'claim',
         claimedMarkets: 1,
         requestedMarkets: 3,
         collateralUsd: '0',
         collateralAmountUsd: '0',
       },
+    });
+    expect(accountTrade?.data).toMatchObject({
+      module: 'polkamarkt',
+      marketId: 0,
+      marketIds: [0],
+      side: 'claim',
     });
     expect(snapshot?.data.volumeUSD).toBe('0');
   });
@@ -1941,7 +2024,7 @@ describe('ChainIndexer price derivation', () => {
               extrinsics: [
                 {
                   isSigned: true,
-                  signer: { toString: () => 'mallory' },
+                  signer: { toString: () => 'alice' },
                   hash: { toString: () => '0xpolkamarkt-bare-claims' },
                   method: {
                     section: 'polkamarkt',
@@ -1959,7 +2042,7 @@ describe('ChainIndexer price derivation', () => {
         system: {
           events: {
             at: async () => [
-              eventRecord('polkamarkt', 'MarketClaimsBatched', { trader: 'mallory', requested: 2, claimed: 0 }, 0),
+              eventRecord('polkamarkt', 'MarketClaimsBatched', { trader: 'alice', requested: 2, claimed: 0 }, 0),
               eventRecord('xorFee', 'FeeWithdrawn', { amount: SCALE.toString() }, 0),
             ],
           },
@@ -1976,10 +2059,17 @@ describe('ChainIndexer price derivation', () => {
     await indexer.indexBlockByHash(canonicalBlockHash('polkamarkt-bare-claims-block'));
 
     const history = await repository.get('historyElements', '0xpolkamarkt-bare-claims');
+    const accountActivity = await repository.get(
+      'accountTransactions',
+      '0xpolkamarkt-bare-claims-alice'
+    );
     expect(history?.data.data).toMatchObject({ marketIds: [1, 2] });
     expect(history?.data.data).not.toMatchObject({ side: 'claim' });
     expect(history?.data.data).not.toHaveProperty('claimedMarkets');
     expect(history?.data.data).not.toHaveProperty('collateralUsd');
+    expect(accountActivity?.data).toMatchObject({ module: 'polkamarkt', method: 'claim_markets' });
+    expect(accountActivity?.data).not.toHaveProperty('marketId');
+    expect(accountActivity?.data).not.toHaveProperty('marketIds');
   });
 
   it('does not attribute batch claim payouts when claim and batch traders disagree', async () => {
@@ -2697,7 +2787,7 @@ describe('ChainIndexer price derivation', () => {
     expect(accountMeta?.data.xorFees).toEqual({ amount: '1', amountUSD: '2' });
   });
 
-  it('indexes utility batch burn calls for burn page stats', async () => {
+  it.each(['0x7b7d', JSON.stringify({ app: 'polkaswap', kind: 'tonswap-xor-burn', version: 1 })])('indexes atomic burn campaign metadata for %s', async (remark) => {
     const repository = new MemoryRepository();
     const indexer = new ChainIndexer(config, repository) as unknown as {
       api: unknown;
@@ -2713,7 +2803,7 @@ describe('ChainIndexer price derivation', () => {
     const remarkCall = {
       section: 'system',
       method: 'remark',
-      args: ['0x7b7d'],
+      args: [remark],
       meta: { args: [{ name: 'remark' }] },
     };
 
@@ -2746,7 +2836,7 @@ describe('ChainIndexer price derivation', () => {
       query: {
         system: {
           events: {
-            at: async () => [],
+            at: async () => [eventRecord('assets', 'Burn', { address: 'alice', assetId: XOR, amount: '10000000000000000000' })],
           },
         },
         timestamp: {
@@ -2761,8 +2851,10 @@ describe('ChainIndexer price derivation', () => {
     await indexer.indexBlockByHash(canonicalBlockHash('block'));
 
     const history = await repository.get('historyElements', '0xbatchburn');
-    const xorBurn = await repository.get('xorBurns', '0xbatchburn');
+    const xorBurn = await repository.get('xorBurns', `${canonicalBlockHash('block')}:0`);
     const chainState = await repository.get('updatesStreams', 'chainState');
+    expect(xorBurn?.data.extrinsicIndex).toBe(0);
+    expect(xorBurn?.data.campaign).toBe(remark === '0x7b7d' ? undefined : 'tonswap');
 
     expect(history?.data).toMatchObject({
       module: 'utility',
@@ -2780,12 +2872,12 @@ describe('ChainIndexer price derivation', () => {
         {
           module: 'system',
           method: 'remark',
-          data: { args: { remark: '0x7b7d' } },
+          data: { args: { remark } },
         },
       ],
     });
     expect(xorBurn?.data).toMatchObject({
-      id: '0xbatchburn',
+      id: `${canonicalBlockHash('block')}:0`,
       address: 'alice',
       amount: '10',
       assetId: XOR,
@@ -3147,6 +3239,7 @@ describe('ChainIndexer price derivation', () => {
     await indexer.indexBlockByHash(canonicalBlockHash('ethincomingblock'));
 
     const history = await repository.get('historyElements', '0xethincoming');
+    const snapshot = await repository.get('networkSnapshots', 'block-43');
     const accountMeta = await repository.get('accountMeta', 'alice');
     const aliceActivity = await repository.get('accountTransactions', '0xethincoming-alice');
     const bridgeSignerActivity = await repository.get('accountTransactions', '0xethincoming-bridge-peer');
@@ -3166,9 +3259,70 @@ describe('ChainIndexer price derivation', () => {
         to: 'alice',
       },
     });
+    expect(snapshot?.data.bridgeIncomingTransactions).toBe(1);
     expect(accountMeta?.data.deposit).toEqual({ incomingUSD: '8', outgoingUSD: '0' });
     expect(aliceActivity?.data).toMatchObject({ accountId: 'alice', historyElementId: '0xethincoming' });
     expect(bridgeSignerActivity).toBeNull();
+  });
+
+  it('does not count bridge approvals without an asset transfer', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      api: unknown;
+      indexBlockByHash: (hash: string) => Promise<void>;
+    };
+    indexer.api = {
+      rpc: {
+        chain: {
+          getBlock: async () => ({
+            block: {
+              header: {
+                number: { toNumber: () => 44 },
+                hash: { toString: () => canonicalBlockHash('bridge-approvals-block') },
+              },
+              extrinsics: [
+                {
+                  isSigned: true,
+                  signer: { toString: () => 'bridge-peer' },
+                  hash: { toString: () => '0xmultisig-approval' },
+                  method: {
+                    section: 'bridgeMultisig',
+                    method: 'approveAsMulti',
+                    args: ['0xrequest'],
+                    meta: { args: [{ name: 'requestHash' }] },
+                  },
+                },
+                {
+                  isSigned: true,
+                  signer: { toString: () => 'bridge-peer' },
+                  hash: { toString: () => '0xeth-approval' },
+                  method: {
+                    section: 'ethBridge',
+                    method: 'approveRequest',
+                    args: ['0xrequest'],
+                    meta: { args: [{ name: 'requestHash' }] },
+                  },
+                },
+              ],
+            },
+          }),
+        },
+      },
+      query: {
+        system: { events: { at: async () => [] } },
+        timestamp: { now: { at: async () => ({ toString: () => '1700000000000' }) } },
+      },
+    };
+
+    markIndexerMainnet(indexer);
+    await indexer.indexBlockByHash(canonicalBlockHash('bridge-approvals-block'));
+
+    await expect(repository.get('networkSnapshots', 'block-44')).resolves.toMatchObject({
+      data: {
+        bridgeIncomingTransactions: 0,
+        bridgeOutgoingTransactions: 0,
+      },
+    });
   });
 
   it('indexes bridgeProxy request events as mint history for EVM incoming restores', async () => {
@@ -4621,13 +4775,26 @@ describe('ChainIndexer price derivation', () => {
 
 
 
-  it('backfills account transaction rows from legacy history without external hex addresses', async () => {
+  it('reprojects legacy account transactions after the completed v1 marker', async () => {
     const repository = new MemoryRepository();
     const indexer = new ChainIndexer(config, repository) as unknown as {
       backfillAccountTransactions: () => Promise<boolean>;
     };
 
     await repository.upsertMany([
+      {
+        collection: 'updatesStreams',
+        id: 'accountTransactionsBackfill-v1',
+        data: {
+          id: 'accountTransactionsBackfill-v1',
+          data: JSON.stringify({
+            processedDocuments: 4,
+            writtenDocuments: 4,
+            lastIndexedBlock: 3,
+            lastTimestamp: 300,
+          }),
+        },
+      },
       {
         collection: 'historyElements',
         id: 'legacy-a',
@@ -4670,6 +4837,65 @@ describe('ChainIndexer price derivation', () => {
           dataTo: '',
         },
       },
+      {
+        collection: 'historyElements',
+        id: 'legacy-polkamarkt',
+        blockHeight: 3,
+        timestamp: 300,
+        data: {
+          id: 'legacy-polkamarkt',
+          blockHeight: 3,
+          timestamp: 300,
+          module: 'polkamarkt',
+          method: 'claim_markets',
+          address: 'alice',
+          dataFrom: 'alice',
+          data: {
+            marketId: 1,
+            marketIds: [1, 3],
+            side: 'claim',
+          },
+        },
+      },
+      {
+        collection: 'accountTransactions',
+        id: 'legacy-a-0xrecipient',
+        blockHeight: 1,
+        timestamp: 100,
+        data: {
+          id: 'legacy-a-0xrecipient',
+          accountId: '0xrecipient',
+          historyElementId: 'legacy-a',
+          blockHeight: 1,
+          timestamp: 100,
+        },
+      },
+      {
+        collection: 'accountTransactions',
+        id: 'legacy-b-0xsender',
+        blockHeight: 2,
+        timestamp: 200,
+        data: {
+          id: 'legacy-b-0xsender',
+          accountId: '0xsender',
+          historyElementId: 'legacy-b',
+          blockHeight: 2,
+          timestamp: 200,
+        },
+      },
+      {
+        collection: 'accountTransactions',
+        id: 'orphaned-history-row',
+        blockHeight: 4,
+        timestamp: 400,
+        data: {
+          id: 'orphaned-history-row',
+          accountId: 'orphan',
+          historyElementId: 'missing-history-source',
+          blockHeight: 4,
+          timestamp: 400,
+        },
+      },
     ]);
 
     await expect(indexer.backfillAccountTransactions()).resolves.toBe(true);
@@ -4677,28 +4903,448 @@ describe('ChainIndexer price derivation', () => {
     const aliceActivity = await repository.get('accountTransactions', 'legacy-a-alice');
     const bobActivity = await repository.get('accountTransactions', 'legacy-b-bob');
     const duplicateAliceActivity = await repository.get('accountTransactions', 'legacy-c-alice');
+    const polkamarktActivity = await repository.get(
+      'accountTransactions',
+      'legacy-polkamarkt-alice'
+    );
     const externalRecipient = await repository.get('accountTransactions', 'legacy-a-0xrecipient');
     const externalSender = await repository.get('accountTransactions', 'legacy-b-0xsender');
+    const missingSourceRow = await repository.get('accountTransactions', 'orphaned-history-row');
     const malformedText = (await repository.list('accountTransactions')).find(
       (document) => document.data.accountId === 'not an account'
     );
     const objectCoercion = await repository.get('accountTransactions', 'legacy-c-carol');
-    const backfillState = await repository.get('updatesStreams', 'accountTransactionsBackfill-v1');
+    const backfillState = await repository.get('updatesStreams', 'accountTransactionsBackfill-v2');
 
     expect(aliceActivity?.data).toMatchObject({ accountId: 'alice', historyElementId: 'legacy-a', timestamp: 100 });
     expect(bobActivity?.data).toMatchObject({ accountId: 'bob', historyElementId: 'legacy-b', timestamp: 200 });
     expect(duplicateAliceActivity?.data).toMatchObject({ accountId: 'alice', historyElementId: 'legacy-c', timestamp: 0 });
+    expect(polkamarktActivity?.data).toMatchObject({
+      accountId: 'alice',
+      module: 'polkamarkt',
+      method: 'claim_markets',
+      marketId: 1,
+      marketIds: [1, 3],
+    });
     expect(externalRecipient).toBeNull();
     expect(externalSender).toBeNull();
+    expect(missingSourceRow?.data).toMatchObject({
+      accountId: 'orphan',
+      historyElementId: 'missing-history-source',
+    });
     expect(malformedText).toBeUndefined();
     expect(objectCoercion).toBeNull();
     expect(backfillState?.data).toMatchObject({
-      id: 'accountTransactionsBackfill-v1',
-      block: 2,
-      data: JSON.stringify({ processedDocuments: 3, writtenDocuments: 3, lastIndexedBlock: 2, lastTimestamp: 200 }),
+      id: 'accountTransactionsBackfill-v2',
+      block: 3,
+      data: JSON.stringify({
+        processedDocuments: 4,
+        writtenDocuments: 4,
+        lastIndexedBlock: 3,
+        lastTimestamp: 300,
+        finalizedBlock: SORA_MAX_BLOCK_NUMBER,
+      }),
     });
     await expect(indexer.backfillAccountTransactions()).resolves.toBe(false);
-    await expect(repository.list('accountTransactions')).resolves.toHaveLength(3);
+    await expect(repository.list('accountTransactions')).resolves.toHaveLength(5);
+  });
+
+  it('reconciles account transactions with one bounded finalized ID-keyset pass', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      backfillAccountTransactions: () => Promise<boolean>;
+    };
+    const retainedOrphans = Array.from({ length: 1_001 }, (_item, index) => {
+      const suffix = String(index).padStart(4, '0');
+      return {
+        collection: 'accountTransactions' as const,
+        id: `orphan-row-${suffix}`,
+        blockHeight: index + 2,
+        timestamp: index + 2,
+        data: {
+          id: `orphan-row-${suffix}`,
+          accountId: `orphan-${suffix}`,
+          historyElementId: `missing-history-${suffix}`,
+          blockHeight: index + 2,
+          timestamp: index + 2,
+        },
+      };
+    });
+
+    await repository.upsertMany([
+      {
+        collection: 'historyElements',
+        id: 'bounded-history',
+        blockHeight: 1,
+        timestamp: 1,
+        data: {
+          id: 'bounded-history',
+          blockHeight: 1,
+          timestamp: 1,
+          address: 'alice',
+          dataTo: '0xexternal',
+        },
+      },
+      {
+        collection: 'accountTransactions',
+        id: 'bounded-history-0xexternal',
+        blockHeight: 1,
+        timestamp: 1,
+        data: {
+          id: 'bounded-history-0xexternal',
+          accountId: '0xexternal',
+          historyElementId: 'bounded-history',
+          blockHeight: 1,
+          timestamp: 1,
+        },
+      },
+      ...retainedOrphans,
+    ]);
+
+    const querySpy = vi.spyOn(repository, 'query');
+    const getManySpy = vi.spyOn(repository, 'getMany');
+    await expect(indexer.backfillAccountTransactions()).resolves.toBe(true);
+
+    const accountTransactionQueries = querySpy.mock.calls.filter(
+      ([collectionName]) => collectionName === 'accountTransactions'
+    );
+    expect(accountTransactionQueries).toHaveLength(2);
+    for (const [, args] of accountTransactionQueries) {
+      expect(args.orderBy).toEqual(['ID_ASC']);
+      expect(args.first).toBe(1_000);
+      expect(args.includeTotalCount).toBe(false);
+      expect(args.filter).toEqual({
+        blockHeight: { lessThanOrEqualTo: SORA_MAX_BLOCK_NUMBER },
+      });
+    }
+    expect(accountTransactionQueries[0]?.[1].keyset).toBeUndefined();
+    expect(accountTransactionQueries[1]?.[1].keyset).toMatchObject({
+      field: 'id',
+      direction: 'asc',
+    });
+    expect(
+      getManySpy.mock.calls.some(([collectionName]) => collectionName === 'accountTransactions')
+    ).toBe(true);
+    expect(
+      getManySpy.mock.calls.some(([collectionName]) => collectionName === 'historyElements')
+    ).toBe(true);
+    for (const [collectionName, ids] of getManySpy.mock.calls) {
+      expect(['accountTransactions', 'historyElements']).toContain(collectionName);
+      expect(ids.length).toBeLessThanOrEqual(1_000);
+    }
+
+    expect(await repository.get('accountTransactions', 'bounded-history-alice')).not.toBeNull();
+    expect(await repository.get('accountTransactions', 'bounded-history-0xexternal')).toBeNull();
+    expect(await repository.get('accountTransactions', 'orphan-row-0000')).not.toBeNull();
+    expect(await repository.get('updatesStreams', 'accountTransactionsBackfill-v2')).not.toBeNull();
+  });
+
+  it('rejects a repeated account-transaction keyset page without publishing completion', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      backfillAccountTransactions: () => Promise<boolean>;
+    };
+
+    await repository.upsertMany([
+      {
+        collection: 'historyElements',
+        id: 'repeated-keyset-history',
+        blockHeight: 1,
+        timestamp: 1,
+        data: {
+          id: 'repeated-keyset-history',
+          blockHeight: 1,
+          timestamp: 1,
+          address: 'alice',
+          dataTo: '0xexternal',
+        },
+      },
+      {
+        collection: 'accountTransactions',
+        id: 'repeated-keyset-history-0xexternal',
+        blockHeight: 1,
+        timestamp: 1,
+        data: {
+          id: 'repeated-keyset-history-0xexternal',
+          accountId: '0xexternal',
+          historyElementId: 'repeated-keyset-history',
+          blockHeight: 1,
+          timestamp: 1,
+        },
+      },
+    ]);
+
+    const query = repository.query.bind(repository);
+    let repeatedPage: Awaited<ReturnType<typeof repository.query>> | undefined;
+    vi.spyOn(repository, 'query').mockImplementation(async (collectionName, args) => {
+      if (collectionName !== 'accountTransactions') return query(collectionName, args);
+      if (repeatedPage) return { ...repeatedPage, hasNextPage: true };
+
+      repeatedPage = await query(collectionName, args);
+      return { ...repeatedPage, hasNextPage: true };
+    });
+
+    await expect(indexer.backfillAccountTransactions()).rejects.toThrow(
+      'Repository accountTransactions ID-keyset page did not advance'
+    );
+
+    expect(await repository.get('accountTransactions', 'repeated-keyset-history-alice')).not.toBeNull();
+    expect(await repository.get('updatesStreams', 'accountTransactionsBackfill-v2')).toBeNull();
+  });
+
+  it('retains projections when stored history cannot prove a canonical local account', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      backfillAccountTransactions: () => Promise<boolean>;
+    };
+
+    await repository.upsertMany([
+      {
+        collection: 'historyElements',
+        id: 'partial-account-history',
+        blockHeight: 1,
+        timestamp: 1,
+        data: {
+          id: 'partial-account-history',
+          blockHeight: 1,
+          timestamp: 1,
+          address: '',
+          dataFrom: '',
+          dataTo: '0xexternal',
+        },
+      },
+      {
+        collection: 'accountTransactions',
+        id: 'partial-account-history-retained-evidence',
+        blockHeight: 1,
+        timestamp: 1,
+        data: {
+          id: 'partial-account-history-retained-evidence',
+          accountId: 'alice',
+          historyElementId: 'partial-account-history',
+          blockHeight: 1,
+          timestamp: 1,
+        },
+      },
+    ]);
+
+    await expect(indexer.backfillAccountTransactions()).resolves.toBe(false);
+
+    expect(
+      await repository.get('accountTransactions', 'partial-account-history-retained-evidence')
+    ).not.toBeNull();
+    expect(await repository.get('updatesStreams', 'accountTransactionsBackfill-v2')).not.toBeNull();
+  });
+
+  it('uses the validated history key instead of a conflicting denormalized data id', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      backfillAccountTransactions: () => Promise<boolean>;
+    };
+    const corruptLegacyHistory: IndexerDocument = {
+      collection: 'historyElements',
+      id: 'authoritative-history-key',
+      blockHeight: 1,
+      timestamp: 1,
+      data: {
+        id: 'conflicting-history-data-id',
+        blockHeight: 1,
+        timestamp: 1,
+        address: 'alice',
+      },
+    };
+
+    await repository.upsertMany([
+      {
+        collection: 'accountTransactions',
+        id: 'authoritative-history-key-alice',
+        blockHeight: 1,
+        timestamp: 1,
+        data: {
+          id: 'authoritative-history-key-alice',
+          accountId: 'alice',
+          historyElementId: 'authoritative-history-key',
+          blockHeight: 1,
+          timestamp: 1,
+        },
+      },
+    ]);
+    const query = repository.query.bind(repository);
+    vi.spyOn(repository, 'query').mockImplementation(async (collectionName, args) =>
+      collectionName === 'historyElements'
+        ? {
+            items: [structuredClone(corruptLegacyHistory)],
+            totalCount: null,
+            pageStart: 0,
+            hasNextPage: false,
+            hasPreviousPage: false,
+          }
+        : query(collectionName, args)
+    );
+
+    await expect(indexer.backfillAccountTransactions()).resolves.toBe(true);
+
+    expect(await repository.get('accountTransactions', 'authoritative-history-key-alice')).not.toBeNull();
+    expect(
+      await repository.get('accountTransactions', 'conflicting-history-data-id-alice')
+    ).toBeNull();
+  });
+
+  it('withholds completion when stale-write guards reject a canonical projection', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      backfillAccountTransactions: () => Promise<boolean>;
+    };
+
+    await repository.upsertMany([
+      {
+        collection: 'historyElements',
+        id: 'stale-guard-history',
+        blockHeight: 1,
+        timestamp: 1,
+        data: {
+          id: 'stale-guard-history',
+          blockHeight: 1,
+          timestamp: 1,
+          address: 'alice',
+        },
+      },
+      {
+        collection: 'accountTransactions',
+        id: 'stale-guard-history-alice',
+        blockHeight: 2,
+        timestamp: 2,
+        data: {
+          id: 'stale-guard-history-alice',
+          accountId: 'bob',
+          historyElementId: 'stale-guard-history',
+          blockHeight: 2,
+          timestamp: 2,
+        },
+      },
+    ]);
+
+    await expect(indexer.backfillAccountTransactions()).rejects.toThrow(
+      'Account transaction projection verification failed after bounded upsert'
+    );
+
+    expect(await repository.get('updatesStreams', 'accountTransactionsBackfill-v2')).toBeNull();
+    expect(
+      (await repository.get('accountTransactions', 'stale-guard-history-alice'))?.data.accountId
+    ).toBe('bob');
+  });
+
+  it('bounds canonical read-back and focused cleanup while retaining inconsistent sources', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      accountTransactionIdsReferencingSources: (
+        candidates: ReadonlyMap<string, ReadonlySet<string>>
+      ) => Promise<string[]>;
+      assertAccountTransactionDocumentsStored: (
+        expectedDocuments: readonly IndexerDocument[]
+      ) => Promise<void>;
+    };
+    const candidates = new Map<string, ReadonlySet<string>>();
+    const documents = Array.from({ length: 1_001 }, (_item, index) => {
+      const suffix = String(index).padStart(4, '0');
+      const id = `focused-cleanup-${suffix}`;
+      const historyElementId = `focused-history-${suffix}`;
+      candidates.set(id, new Set([historyElementId]));
+
+      return {
+        collection: 'accountTransactions' as const,
+        id,
+        blockHeight: index + 1,
+        timestamp: index + 1,
+        data: {
+          id,
+          accountId: 'alice',
+          historyElementId,
+          blockHeight: index + 1,
+          timestamp: index + 1,
+        },
+      };
+    });
+    const inconsistentId = 'focused-cleanup-inconsistent';
+    candidates.set(inconsistentId, new Set(['focused-history-expected']));
+    documents.push({
+      collection: 'accountTransactions',
+      id: inconsistentId,
+      blockHeight: 2_000,
+      timestamp: 2_000,
+      data: {
+        id: inconsistentId,
+        accountId: 'alice',
+        historyElementId: 'focused-history-other',
+        blockHeight: 2_000,
+        timestamp: 2_000,
+      },
+    });
+    await repository.upsertMany(documents);
+
+    const getMany = vi.spyOn(repository, 'getMany');
+    await expect(indexer.assertAccountTransactionDocumentsStored(documents)).resolves.toBeUndefined();
+    const verifiedIds = await indexer.accountTransactionIdsReferencingSources(candidates);
+
+    expect(verifiedIds).toHaveLength(1_001);
+    expect(verifiedIds).not.toContain(inconsistentId);
+    expect(getMany).toHaveBeenCalledTimes(4);
+    for (const [collectionName, ids] of getMany.mock.calls) {
+      expect(collectionName).toBe('accountTransactions');
+      expect(ids.length).toBeLessThanOrEqual(1_000);
+    }
+  });
+
+  it('removes external Sub-network accounts from retained bridge history projections', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      backfillAccountTransactions: () => Promise<boolean>;
+    };
+    const historyElementId = 'legacy-liberland-burn';
+
+    await repository.upsertMany([
+      {
+        collection: 'historyElements',
+        id: historyElementId,
+        blockHeight: 7,
+        timestamp: 700,
+        data: {
+          id: historyElementId,
+          blockHeight: 7,
+          timestamp: 700,
+          module: 'BridgeProxy',
+          method: 'Burn',
+          address: 'alice',
+          dataFrom: 'alice',
+          dataTo: LIBERLAND_ACCOUNT,
+          data: {
+            networkId: 'Liberland',
+            externalNetworkType: 'Sub',
+          },
+        },
+      },
+      {
+        collection: 'accountTransactions',
+        id: `${historyElementId}-${LIBERLAND_ACCOUNT}`,
+        blockHeight: 7,
+        timestamp: 700,
+        data: {
+          id: `${historyElementId}-${LIBERLAND_ACCOUNT}`,
+          accountId: LIBERLAND_ACCOUNT,
+          historyElementId,
+          blockHeight: 7,
+          timestamp: 700,
+        },
+      },
+    ]);
+
+    await expect(indexer.backfillAccountTransactions()).resolves.toBe(true);
+
+    expect(await repository.get('accountTransactions', `${historyElementId}-alice`)).not.toBeNull();
+    expect(
+      await repository.get('accountTransactions', `${historyElementId}-${LIBERLAND_ACCOUNT}`)
+    ).toBeNull();
+    expect(await repository.get('updatesStreams', 'accountTransactionsBackfill-v2')).not.toBeNull();
   });
 
   it('does not trust a corrupt account transaction backfill marker', async () => {
@@ -4710,8 +5356,8 @@ describe('ChainIndexer price derivation', () => {
     await repository.upsertMany([
       {
         collection: 'updatesStreams',
-        id: 'accountTransactionsBackfill-v1',
-        data: { id: 'accountTransactionsBackfill-v1', data: 'not-json' },
+        id: 'accountTransactionsBackfill-v2',
+        data: { id: 'accountTransactionsBackfill-v2', data: 'not-json' },
       },
       {
         collection: 'historyElements',
@@ -4725,9 +5371,64 @@ describe('ChainIndexer price derivation', () => {
     await expect(indexer.backfillAccountTransactions()).resolves.toBe(true);
 
     expect(await repository.get('accountTransactions', 'legacy-corrupt-state-bob')).not.toBeNull();
-    expect((await repository.get('updatesStreams', 'accountTransactionsBackfill-v1'))?.data.data).toBe(
-      JSON.stringify({ processedDocuments: 1, writtenDocuments: 1, lastIndexedBlock: 9, lastTimestamp: 900 })
+    expect((await repository.get('updatesStreams', 'accountTransactionsBackfill-v2'))?.data.data).toBe(
+      JSON.stringify({
+        processedDocuments: 1,
+        writtenDocuments: 1,
+        lastIndexedBlock: 9,
+        lastTimestamp: 900,
+        finalizedBlock: SORA_MAX_BLOCK_NUMBER,
+      })
     );
+  });
+
+  it('restarts v2 account transaction pruning without publishing a partial completion marker', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      backfillAccountTransactions: () => Promise<boolean>;
+    };
+
+    await repository.upsertMany([
+      {
+        collection: 'historyElements',
+        id: 'legacy-interrupted',
+        blockHeight: 11,
+        timestamp: 1_100,
+        data: {
+          id: 'legacy-interrupted',
+          blockHeight: 11,
+          timestamp: 1_100,
+          address: 'alice',
+          dataTo: '0xexternal',
+        },
+      },
+      {
+        collection: 'accountTransactions',
+        id: 'legacy-interrupted-0xexternal',
+        blockHeight: 11,
+        timestamp: 1_100,
+        data: {
+          id: 'legacy-interrupted-0xexternal',
+          accountId: '0xexternal',
+          historyElementId: 'legacy-interrupted',
+          blockHeight: 11,
+          timestamp: 1_100,
+        },
+      },
+    ]);
+
+    const interruptedDelete = vi.spyOn(repository, 'deleteMany').mockRejectedValueOnce(new Error('interrupted delete'));
+    await expect(indexer.backfillAccountTransactions()).rejects.toThrow('interrupted delete');
+
+    expect(await repository.get('accountTransactions', 'legacy-interrupted-alice')).not.toBeNull();
+    expect(await repository.get('accountTransactions', 'legacy-interrupted-0xexternal')).not.toBeNull();
+    expect(await repository.get('updatesStreams', 'accountTransactionsBackfill-v2')).toBeNull();
+
+    interruptedDelete.mockRestore();
+    await expect(indexer.backfillAccountTransactions()).resolves.toBe(true);
+    expect(await repository.get('accountTransactions', 'legacy-interrupted-alice')).not.toBeNull();
+    expect(await repository.get('accountTransactions', 'legacy-interrupted-0xexternal')).toBeNull();
+    expect(await repository.get('updatesStreams', 'accountTransactionsBackfill-v2')).not.toBeNull();
   });
 
   it('does not trust structurally invalid account transaction backfill markers', async () => {
@@ -4739,14 +5440,15 @@ describe('ChainIndexer price derivation', () => {
     await repository.upsertMany([
       {
         collection: 'updatesStreams',
-        id: 'accountTransactionsBackfill-v1',
+        id: 'accountTransactionsBackfill-v2',
         data: {
-          id: 'accountTransactionsBackfill-v1',
+          id: 'accountTransactionsBackfill-v2',
           data: JSON.stringify({
             processedDocuments: '1',
             writtenDocuments: 1,
             lastIndexedBlock: -1,
             lastTimestamp: 900,
+            finalizedBlock: 10,
           }),
         },
       },
@@ -4762,9 +5464,173 @@ describe('ChainIndexer price derivation', () => {
     await expect(indexer.backfillAccountTransactions()).resolves.toBe(true);
 
     expect(await repository.get('accountTransactions', 'legacy-invalid-state-shape-carol')).not.toBeNull();
-    expect((await repository.get('updatesStreams', 'accountTransactionsBackfill-v1'))?.data.data).toBe(
-      JSON.stringify({ processedDocuments: 1, writtenDocuments: 1, lastIndexedBlock: 10, lastTimestamp: 1_000 })
+    expect((await repository.get('updatesStreams', 'accountTransactionsBackfill-v2'))?.data.data).toBe(
+      JSON.stringify({
+        processedDocuments: 1,
+        writtenDocuments: 1,
+        lastIndexedBlock: 10,
+        lastTimestamp: 1_000,
+        finalizedBlock: SORA_MAX_BLOCK_NUMBER,
+      })
     );
+  });
+
+  it('does not trust an account transaction marker whose envelope disagrees with its receipt', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      backfillAccountTransactions: () => Promise<boolean>;
+    };
+
+    await repository.upsertMany([
+      {
+        collection: 'updatesStreams',
+        id: 'accountTransactionsBackfill-v2',
+        blockHeight: 99,
+        data: {
+          id: 'accountTransactionsBackfill-v2',
+          block: 99,
+          data: JSON.stringify({
+            processedDocuments: 1,
+            writtenDocuments: 1,
+            lastIndexedBlock: 10,
+            lastTimestamp: 1_000,
+            finalizedBlock: 10,
+          }),
+        },
+      },
+      {
+        collection: 'historyElements',
+        id: 'legacy-marker-envelope-mismatch',
+        blockHeight: 10,
+        timestamp: 1_000,
+        data: {
+          id: 'legacy-marker-envelope-mismatch',
+          blockHeight: 10,
+          timestamp: 1_000,
+          address: 'alice',
+        },
+      },
+    ]);
+
+    await expect(indexer.backfillAccountTransactions()).resolves.toBe(true);
+
+    expect(
+      await repository.get('accountTransactions', 'legacy-marker-envelope-mismatch-alice')
+    ).not.toBeNull();
+    expect((await repository.get('updatesStreams', 'accountTransactionsBackfill-v2'))?.blockHeight).toBe(10);
+  });
+
+  it('does not trust a coherent account transaction marker ahead of finality', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      backfillAccountTransactions: (finalizedBlock?: number) => Promise<boolean>;
+    };
+
+    await repository.upsertMany([
+      {
+        collection: 'updatesStreams',
+        id: 'accountTransactionsBackfill-v2',
+        blockHeight: 99,
+        data: {
+          id: 'accountTransactionsBackfill-v2',
+          block: 99,
+          data: JSON.stringify({
+            processedDocuments: 1,
+            writtenDocuments: 1,
+            lastIndexedBlock: 99,
+            lastTimestamp: 9_900,
+            finalizedBlock: 99,
+          }),
+        },
+      },
+      {
+        collection: 'historyElements',
+        id: 'legacy-marker-ahead-of-finality',
+        blockHeight: 10,
+        timestamp: 1_000,
+        data: {
+          id: 'legacy-marker-ahead-of-finality',
+          blockHeight: 10,
+          timestamp: 1_000,
+          address: 'alice',
+        },
+      },
+    ]);
+
+    await expect(indexer.backfillAccountTransactions(50)).resolves.toBe(true);
+
+    expect(
+      await repository.get('accountTransactions', 'legacy-marker-ahead-of-finality-alice')
+    ).not.toBeNull();
+    expect((await repository.get('updatesStreams', 'accountTransactionsBackfill-v2'))?.blockHeight).toBe(10);
+  });
+
+  it('keeps one finalized cutoff when newer history arrives between pages', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      backfillAccountTransactions: (finalizedBlock?: number) => Promise<boolean>;
+    };
+
+    await repository.upsertMany([
+      ...Array.from({ length: 1_001 }, (_item, index) => ({
+        collection: 'historyElements' as const,
+        id: `fixed-cutoff-history-${String(index).padStart(4, '0')}`,
+        blockHeight: 50,
+        timestamp: index + 1,
+        data: {
+          id: `fixed-cutoff-history-${String(index).padStart(4, '0')}`,
+          blockHeight: 50,
+          timestamp: index + 1,
+          address: 'alice',
+        },
+      })),
+      {
+        collection: 'accountTransactions' as const,
+        id: 'newer-history-alice',
+        blockHeight: 51,
+        timestamp: 5_100,
+        data: {
+          id: 'newer-history-alice',
+          accountId: 'alice',
+          historyElementId: 'newer-history',
+          blockHeight: 51,
+          timestamp: 5_100,
+        },
+      },
+    ]);
+    const query = repository.query.bind(repository);
+    let injectedNewerHistory = false;
+    vi.spyOn(repository, 'query').mockImplementation(async (collectionName, args) => {
+      const page = await query(collectionName, args);
+      if (collectionName === 'historyElements' && !injectedNewerHistory) {
+        injectedNewerHistory = true;
+        await repository.upsert({
+          collection: 'historyElements',
+          id: 'newer-history',
+          blockHeight: 51,
+          timestamp: 5_100,
+          data: {
+            id: 'newer-history',
+            blockHeight: 51,
+            timestamp: 5_100,
+            address: 'alice',
+          },
+        });
+      }
+      return page;
+    });
+
+    await expect(indexer.backfillAccountTransactions(50)).resolves.toBe(true);
+
+    expect(await repository.get('accountTransactions', 'fixed-cutoff-history-1000-alice')).not.toBeNull();
+    expect(await repository.get('accountTransactions', 'newer-history-alice')).not.toBeNull();
+    const marker = await repository.get('updatesStreams', 'accountTransactionsBackfill-v2');
+    expect(JSON.parse(String(marker?.data.data))).toMatchObject({
+      processedDocuments: 1_001,
+      writtenDocuments: 1_001,
+      lastIndexedBlock: 50,
+      finalizedBlock: 50,
+    });
   });
 
   it('reconstructs missing legacy aggregate windows from stored block snapshots', async () => {
@@ -4903,12 +5769,12 @@ describe('ChainIndexer price derivation', () => {
 
     await indexer.backfillXorBurns(burnBlock + 1);
 
-    const xorBurn = await repository.get('xorBurns', '0xbackfilledburn');
+    const xorBurn = await repository.get('xorBurns', `${burnBlockHash}:0`);
     const chainState = await repository.get('updatesStreams', 'chainState');
     const backfillState = await repository.get('updatesStreams', 'xorBurnsBackfill');
 
     expect(xorBurn?.data).toMatchObject({
-      id: '0xbackfilledburn',
+      id: `${burnBlockHash}:0`,
       address: 'alice',
       amount: '10',
       assetId: XOR,
@@ -5126,6 +5992,40 @@ describe('ChainIndexer price derivation', () => {
     expect(indexer.drainFinalizedHeads).toHaveBeenCalled();
   });
 
+  it('rejects malformed or ahead-of-finality bridge history checkpoints', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      getBridgeProxyHistoryBackfillBlock: (finalizedBlock: number) => Promise<number>;
+    };
+
+    await repository.upsert({
+      collection: 'updatesStreams',
+      id: 'bridgeProxyHistoryBackfill-v1',
+      blockHeight: 7,
+      data: {
+        id: 'bridgeProxyHistoryBackfill-v1',
+        block: 7,
+        data: JSON.stringify({ lastIndexedBlock: '7' }),
+      },
+    });
+    await expect(indexer.getBridgeProxyHistoryBackfillBlock(10)).resolves.toBe(-1);
+    expect(await repository.get('updatesStreams', 'bridgeProxyHistoryBackfill-v1')).toBeNull();
+
+    await repository.upsert({
+      collection: 'updatesStreams',
+      id: 'bridgeProxyHistoryBackfill-v1',
+      blockHeight: 11,
+      data: {
+        id: 'bridgeProxyHistoryBackfill-v1',
+        block: 11,
+        data: JSON.stringify({ lastIndexedBlock: 11 }),
+      },
+    });
+    await expect(indexer.getBridgeProxyHistoryBackfillBlock(10)).rejects.toThrow(
+      'Stored bridgeProxy history backfill checkpoint 11 is ahead of finalized block 10'
+    );
+  });
+
   it('skips bridgeProxy history backfill when the node has pruned historical state', async () => {
     const repository = new MemoryRepository();
     const indexer = new ChainIndexer(config, repository) as unknown as {
@@ -5327,9 +6227,9 @@ describe('ChainIndexer price derivation', () => {
   });
 
 
-  it('publishes current-state maintenance before subscribing to finalized heads', async () => {
+  it.each([false, true])('publishes maintenance before readiness with primary RPC legacy decoding %s', async (legacySoraBlockTypes) => {
     const repository = new MemoryRepository();
-    const indexer = new ChainIndexer(config, repository) as unknown as {
+    const indexer = new ChainIndexer({ ...config, legacySoraBlockTypes }, repository) as unknown as {
       start: () => Promise<void>;
       stop: () => Promise<void>;
       backfill: () => Promise<boolean>;
@@ -5382,14 +6282,24 @@ describe('ChainIndexer price derivation', () => {
         'subscribe',
       ]);
       expect(indexer.getStatus().startupComplete).toBe(true);
+      const primaryOptions = apiCreate.mock.calls[0]?.[0];
+      if (legacySoraBlockTypes) {
+        expect(primaryOptions?.typesBundle?.spec?.sora?.types?.[0].types).toMatchObject({
+          AssetSymbol: 'Text', AssetName: 'Text', BalancePrecision: 'u8',
+        });
+      } else {
+        expect(primaryOptions?.typesBundle).toBeUndefined();
+      }
     } finally {
       await indexer.stop();
       apiCreate.mockRestore();
     }
   });
 
-  it('does not scan historical collections during fresh-store startup maintenance', async () => {
+  it('does not scan historical collections during startup maintenance', async () => {
     const repository = new MemoryRepository();
+    await repository.upsert({ collection: 'networkSnapshots', id: 'block-100', blockHeight: 100, timestamp: 600,
+      data: { id: 'block-100', type: 'BLOCK', timestamp: 600 } });
     const query = vi.spyOn(repository, 'query');
     const list = vi.spyOn(repository, 'list');
     const refreshDerivedState = vi.fn(async () => undefined);
@@ -5403,7 +6313,7 @@ describe('ChainIndexer price derivation', () => {
 
     expect(query).not.toHaveBeenCalled();
     expect(list).not.toHaveBeenCalled();
-    expect(refreshDerivedState).toHaveBeenCalledWith(100, expect.any(Number), true, true);
+    expect(refreshDerivedState).toHaveBeenCalledWith(100, 600, true, true);
   });
 
   it('treats genesis as the fresh checkpoint and rejects malformed persisted chain state', async () => {
@@ -6116,6 +7026,78 @@ describe('ChainIndexer price derivation', () => {
     );
   });
 
+  it.each(['CollateralDeposit', 'DebtPayment'])(
+    'retains repeated %s vault events within and across extrinsics on replay',
+    async (method) => {
+      const repository = new MemoryRepository();
+      const indexer = new ChainIndexer(config, repository) as unknown as {
+        indexFetchedBlock: (block: unknown, options: { refreshDerivedState: boolean }) => Promise<void>;
+      };
+      markIndexerMainnet(indexer);
+      const requestedHash = canonicalBlockHash(`repeated-vault-${method}`);
+      const fetchedBlock = () => ({
+        requestedHash,
+        signedBlock: {
+          block: {
+            header: {
+              number: { toNumber: () => 99 },
+              hash: { toString: () => requestedHash },
+            },
+            extrinsics: [0, 1].map((index) => ({
+              isSigned: true,
+              signer: { toString: () => 'alice' },
+              hash: { toString: () => `0xvault-${index}` },
+              method: { section: 'utility', method: 'batch', args: [], meta: { args: [] } },
+            })),
+          },
+        },
+        events: [
+          eventRecord('kensetsu', method, { cdpId: 'vault-1', amount: SCALE.toString() }, 0),
+          eventRecord('kensetsu', method, { cdpId: 'vault-1', amount: (2n * SCALE).toString() }, 0),
+          eventRecord('kensetsu', method, { cdpId: 'vault-1', amount: (3n * SCALE).toString() }, 1),
+          eventRecord('kensetsu', method, { cdpId: 'vault-2', amount: (4n * SCALE).toString() }, 1),
+        ],
+        timestamp: 1_700_000_000,
+      });
+
+      await indexer.indexFetchedBlock(fetchedBlock(), { refreshDerivedState: false });
+      const first = await repository.list('vaultEvents');
+      expect(first.map(({ data }) => [data.vaultId, data.amount])).toEqual([
+        ['vault-1', '1'], ['vault-1', '2'], ['vault-1', '3'], ['vault-2', '4'],
+      ]);
+      expect(new Set(first.map(({ id }) => id)).size).toBe(4);
+      expect(first[0]?.id).toBe(`vault-1-99-${method}`);
+      expect(first[3]?.id).toBe(`vault-2-99-${method}`);
+      for (const document of first) expect(document.data.id).toBe(document.id);
+
+      await indexer.indexFetchedBlock(fetchedBlock(), { refreshDerivedState: false });
+      expect(await repository.list('vaultEvents')).toEqual(first);
+    }
+  );
+
+  it('keeps repeated vault event records idempotent across synthetic contexts', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      createEventDocuments: (
+        events: unknown[], blockHeight: number, timestamp: number, signer: string,
+        prices: undefined, assets: undefined, occurrences: Map<string, Map<unknown, number>>
+      ) => IndexerDocument[];
+    };
+    const occurrences = new Map<string, Map<unknown, number>>();
+    const events = [1n, 2n].map((amount) => eventRecord('kensetsu', 'CollateralDeposit', {
+      cdpId: 'vault-1', amount: (amount * SCALE).toString(),
+    }));
+    const documents = (records: unknown[]) => indexer.createEventDocuments(
+      records, 99, 1_700_000_000, 'alice', undefined, undefined, occurrences
+    );
+    await repository.upsertMany(documents(events));
+    const first = await repository.list('vaultEvents');
+    expect(first.map(({ data }) => data.amount)).toEqual(['1', '2']);
+
+    await repository.upsertMany(documents([...events].reverse()));
+    expect(await repository.list('vaultEvents')).toEqual(first);
+  });
+
   it('creates storage-derived staking and referral documents', () => {
     const indexer = new ChainIndexer(config, new MemoryRepository()) as unknown as {
       createStakingDocuments: (nominators: unknown[], blockHeight: number, timestamp: number) => unknown[];
@@ -6488,10 +7470,10 @@ describe('ChainIndexer price derivation', () => {
     await expect(defaultSnapshotId(1_700_000_400)).resolves.toBe(`asset-${XOR}-DEFAULT-1700000400`);
   });
 
-  it('keeps open-hour chart samples and never looks up BLOCK snapshots', async () => {
+  it.each(['all', 'rolling'] as const)('preserves asset chart granularity and bucket identities in %s mode', async (snapshotRetentionMode) => {
     const repository = new MemoryRepository();
     const getMany = vi.spyOn(repository, 'getMany');
-    const indexer = new ChainIndexer(config, repository) as unknown as {
+    const indexer = new ChainIndexer({ ...config, snapshotRetentionMode }, repository) as unknown as {
       createAssetDocuments: (
         assets: Map<string, { id: string; symbol: string; name: string; decimals: number; supply: bigint }>,
         prices: Map<string, bigint>,
@@ -6546,9 +7528,13 @@ describe('ChainIndexer price derivation', () => {
         documents
           .filter((document) => document.collection === 'assetSnapshots')
           .map((document) => document.data.type)
-      ).toEqual(['DEFAULT', 'HOUR', 'DAY', 'MONTH']);
+      ).toEqual(snapshotRetentionMode === 'all' ? ['DEFAULT', 'HOUR', 'DAY', 'MONTH', 'BLOCK'] : ['DEFAULT', 'HOUR', 'DAY', 'MONTH']);
     }
-    expect(getMany.mock.calls.flatMap((call) => call[1]).some((id) => id.includes('-BLOCK-'))).toBe(false);
+    expect(getMany.mock.calls.flatMap((call) => call[1]).some((id) => id.includes('-BLOCK-'))).toBe(snapshotRetentionMode === 'all');
+    if (snapshotRetentionMode === 'all') {
+      expect(firstBlockDocuments.find((document) => document.data.type === 'BLOCK')?.id).toBe(`asset-${XOR}-BLOCK-77`);
+      expect(secondBlockDocuments.find((document) => document.data.type === 'BLOCK')?.id).toBe(`asset-${XOR}-BLOCK-78`);
+    }
   });
 
   it('persists tiny price changes and large or tiny volumes as plain decimal strings', async () => {
@@ -6606,8 +7592,8 @@ describe('ChainIndexer price derivation', () => {
     await expect(repository.upsertMany(documents)).resolves.toBeUndefined();
   });
 
-  it('buckets default pool snapshots into five-minute chart windows', async () => {
-    const indexer = new ChainIndexer(config, new MemoryRepository()) as unknown as {
+  it.each(['all', 'rolling'] as const)('preserves pool chart granularity and bucket identities in %s mode', async (snapshotRetentionMode) => {
+    const indexer = new ChainIndexer({ ...config, snapshotRetentionMode }, new MemoryRepository()) as unknown as {
       createPoolDocuments: (
         pools: Array<{
           id: string;
@@ -6666,11 +7652,14 @@ describe('ChainIndexer price derivation', () => {
       documents
         .filter((document) => document.collection === 'poolSnapshots')
         .map((document) => document.data.type)
-    ).toEqual(['DEFAULT', 'HOUR', 'DAY', 'MONTH']);
+    ).toEqual(snapshotRetentionMode === 'all' ? ['DEFAULT', 'HOUR', 'DAY', 'MONTH', 'BLOCK'] : ['DEFAULT', 'HOUR', 'DAY', 'MONTH']);
+    if (snapshotRetentionMode === 'all') {
+      expect(documents.find((document) => document.data.type === 'BLOCK')?.id).toBe(`pool-${poolId}-BLOCK-77`);
+    }
   });
 
-  it('buckets default order book snapshots into five-minute chart windows', async () => {
-    const indexer = new ChainIndexer(config, new MemoryRepository()) as unknown as {
+  it.each(['all', 'rolling'] as const)('preserves order-book chart granularity and bucket identities in %s mode', async (snapshotRetentionMode) => {
+    const indexer = new ChainIndexer({ ...config, snapshotRetentionMode }, new MemoryRepository()) as unknown as {
       createOrderBookDocuments: (
         orderBooks: unknown[],
         bids: unknown[],
@@ -6732,11 +7721,14 @@ describe('ChainIndexer price derivation', () => {
       documents
         .filter((document) => document.collection === 'orderBookSnapshots')
         .map((document) => document.data.type)
-    ).toEqual(['DEFAULT', 'HOUR', 'DAY', 'MONTH']);
+    ).toEqual(snapshotRetentionMode === 'all' ? ['DEFAULT', 'HOUR', 'DAY', 'MONTH', 'BLOCK'] : ['DEFAULT', 'HOUR', 'DAY', 'MONTH']);
+    if (snapshotRetentionMode === 'all') {
+      expect(documents.find((document) => document.data.type === 'BLOCK')?.id).toBe(`orderBook-${orderBookId}-BLOCK-77`);
+    }
   });
 
-  it('projects Polkamarkt runtime storage into production market documents', () => {
-    const indexer = new ChainIndexer(config, new MemoryRepository()) as unknown as {
+  it.each(['all', 'rolling'] as const)('projects Polkamarkt market charts with %s retention', (snapshotRetentionMode) => {
+    const indexer = new ChainIndexer({ ...config, snapshotRetentionMode }, new MemoryRepository()) as unknown as {
       createPolkamarktMarketDocuments: (
         conditions: unknown[],
         conditionDetails: unknown[],
@@ -6808,9 +7800,9 @@ describe('ChainIndexer price derivation', () => {
         creatorFees: '5',
         liquidityUSD: '1200',
         volumeUSD: '250',
-        probability: 46.66,
-        priceYes: 0.4666,
-        priceNo: 0.5333,
+        probability: '46.66',
+        priceYes: '0.4666',
+        priceNo: '0.5333',
         virtualDepth: '100',
         dpmCollateral: '1200',
         realYesShares: '40',
@@ -6855,9 +7847,9 @@ describe('ChainIndexer price derivation', () => {
         marketId: 3,
         blockHeight: 79,
         type: 'DEFAULT',
-        probability: 50.66,
-        priceYes: 0.5066,
-        priceNo: 0.4933,
+        probability: '50.66',
+        priceYes: '0.5066',
+        priceNo: '0.4933',
         yesShares: '52',
         noShares: '48',
         virtualDepth: '100',
@@ -6877,7 +7869,10 @@ describe('ChainIndexer price derivation', () => {
       documentsWithSnapshots
         .filter((document) => document.collection === 'marketSnapshots')
         .map((document) => document.data.type)
-    ).toEqual(['DEFAULT', 'HOUR', 'DAY', 'MONTH']);
+    ).toEqual(snapshotRetentionMode === 'all' ? ['DEFAULT', 'HOUR', 'DAY', 'MONTH', 'BLOCK'] : ['DEFAULT', 'HOUR', 'DAY', 'MONTH']);
+    if (snapshotRetentionMode === 'all') {
+      expect(documentsWithSnapshots.find((document) => document.data.type === 'BLOCK')?.id).toBe('market-3-BLOCK-79');
+    }
 
     const yesOnlyDocuments = indexer.createPolkamarktMarketDocuments(
       [[{ args: [7] }, { question: bytes('Will one-sided YES volume be projected?'), oracle: bytes('SORA Democracy'), resolutionSource: bytes('sora:governance:democracy:referendum:124') }]],
@@ -6899,9 +7894,9 @@ describe('ChainIndexer price derivation', () => {
       collection: 'markets',
       id: '3',
       data: {
-        probability: 52.83,
-        priceYes: 0.5283,
-        priceNo: 0.4716,
+        probability: '52.83',
+        priceYes: '0.5283',
+        priceNo: '0.4716',
         virtualDepth: '100',
         dpmCollateral: '600',
         realYesShares: '12',
@@ -6981,6 +7976,34 @@ describe('ChainIndexer price derivation', () => {
       },
     });
 
+    const maximumValueDocuments = indexer.createPolkamarktMarketDocuments(
+      [[{ args: [4_294_967_295] }, { question: bytes('Will the final u32 market remain addressable?') }]],
+      [],
+      [[{ args: [4_294_967_295] }, { creator: 'alice', conditionId: 4_294_967_295, closeBlock: 4_294_967_295, collateralAsset: KUSD, status: 'Open' }]],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      assets,
+      78,
+      1_700_000_351
+    );
+
+    expect(maximumValueDocuments).toHaveLength(1);
+    expect(maximumValueDocuments[0]).toMatchObject({
+      collection: 'markets',
+      id: '4294967295',
+      data: {
+        id: '4294967295',
+        marketId: 4_294_967_295,
+        conditionId: 4_294_967_295,
+        closeBlock: 4_294_967_295,
+      },
+    });
+
     const positions = indexer.createPolkamarktPositionDocuments(
       [[{ args: [3, 'bob'] }, { yesShares: (12n * SCALE).toString(), noShares: 0, netCollateralPaid: (6n * SCALE).toString() }]],
       [[{ args: [3] }, { creator: 'alice', conditionId: 7, closeBlock: 123_456, collateralAsset: KUSD, status: 'Resolved' }]],
@@ -7046,10 +8069,16 @@ describe('ChainIndexer price derivation', () => {
       [
         [{ args: [7] }, { question: invalidUtf8, oracle: bytes('bad oracle'), resolutionSource: bytes('bad source') }],
         [{ args: [8] }, { question: bytes('Will malformed metadata be ignored?'), oracle: bytes('SORA Council'), resolutionSource: bytes('sora:governance:council:motion:not-a-number') }],
+        [{ args: [9] }, { question: bytes('Will an overflowing close block be rejected?') }],
+        [{ args: [-1] }, { question: bytes('Negative condition') }],
+        [{ args: [4_294_967_296] }, { question: bytes('Overflow condition') }],
       ],
       [[{ args: [8] }, { category: invalidUtf8, tags: bytes('safe,metadata'), metadataUri: invalidUtf8, metadataHash: [1, 256], rulesUri: bytes('ipfs://rules') }]],
       [
         [{ args: ['not-a-number'] }, { creator: 'mallory', conditionId: 8, closeBlock: 111, collateralAsset: KUSD, status: 'Open' }],
+        [{ args: [-1] }, { creator: 'mallory', conditionId: -1, closeBlock: 111, collateralAsset: KUSD, status: 'Open' }],
+        [{ args: [4_294_967_296] }, { creator: 'mallory', conditionId: 4_294_967_296, closeBlock: 111, collateralAsset: KUSD, status: 'Open' }],
+        [{ args: [5] }, { creator: 'mallory', conditionId: 9, closeBlock: 4_294_967_296, collateralAsset: KUSD, status: 'Open' }],
         [{ args: [3] }, { creator: 'alice', conditionId: 7, closeBlock: 111, collateralAsset: KUSD, status: 'Open' }],
         [{ args: [4] }, { creator: 'alice', conditionId: 8, closeBlock: 222, collateralAsset: KUSD, status: { open: null } }],
       ],
@@ -7115,6 +8144,8 @@ describe('ChainIndexer price derivation', () => {
     const documents = indexer.createPolkamarktPositionDocuments(
       [
         [{ args: ['bad-market', 'mallory'] }, { yesShares: (1n * SCALE).toString(), noShares: 0, netCollateralPaid: 0 }],
+        [{ args: [-1, 'negative'] }, { yesShares: (1n * SCALE).toString(), noShares: 0, netCollateralPaid: 0 }],
+        [{ args: [4_294_967_296, 'overflow'] }, { yesShares: (1n * SCALE).toString(), noShares: 0, netCollateralPaid: 0 }],
         [{ args: [3, ''] }, { yesShares: (1n * SCALE).toString(), noShares: 0, netCollateralPaid: 0 }],
         [{ args: [99, 'orphan'] }, { yesShares: (1n * SCALE).toString(), noShares: 0, netCollateralPaid: 0 }],
         [{ args: [3, 'zero'] }, { yesShares: 0, noShares: 0, netCollateralPaid: 0 }],
@@ -7124,7 +8155,11 @@ describe('ChainIndexer price derivation', () => {
           { yesShares: (5n * SCALE).toString(), noShares: 0, netCollateralPaid: (2n * SCALE).toString() },
         ],
       ],
-      [[{ args: [3] }, { creator: 'alice', conditionId: 8, closeBlock: 222, collateralAsset: KUSD, status: 'Cancelled' }]],
+      [
+        [{ args: [-1] }, { creator: 'mallory', conditionId: 8, closeBlock: 222, collateralAsset: KUSD, status: 'Cancelled' }],
+        [{ args: [4_294_967_296] }, { creator: 'mallory', conditionId: 8, closeBlock: 222, collateralAsset: KUSD, status: 'Cancelled' }],
+        [{ args: [3] }, { creator: 'alice', conditionId: 8, closeBlock: 222, collateralAsset: KUSD, status: 'Cancelled' }],
+      ],
       [[{ args: [3] }, (1_000n * SCALE).toString()]],
       [[{ args: [3] }, { totalYesShares: 0, totalNoShares: 0, totalNetCollateralPaid: (100n * SCALE).toString() }]],
       [],
@@ -8263,6 +9298,142 @@ describe('ChainIndexer price derivation', () => {
     expect(budget.retainedBytes).toBe(0);
   });
 
+  it('streams a history horizon exceeding 256 MiB into identical complete analytics without retaining it', async () => {
+    const repository = new MemoryRepository();
+    const timestamp = 4_000_000;
+    const sourceVersion = 1_000;
+    const padding = 'x'.repeat(512 * 1024);
+    const history: IndexerDocument[] = Array.from({ length: 300 }, (_item, index) => {
+      const eventTimestamp = timestamp - [0, 300, 3_600, 86_400, 7 * 86_400, 30 * 86_400][index % 6]!;
+      const id = `history-${String(index).padStart(4, '0')}`;
+      return {
+        collection: 'historyElements', id, blockHeight: index + 1, timestamp: eventTimestamp,
+        data: {
+          id, timestamp: eventTimestamp, module: index % 3 === 0 ? 'assets' : 'liquidityProxy',
+          method: index % 3 === 0 ? 'mint' : 'swap', networkFee: '1000000000000000000',
+          data: {
+            assetId: XOR, amount: '2', amountUSD: '6',
+            baseAssetId: XOR, targetAssetId: VAL,
+            baseAssetAmount: '2', targetAssetAmount: '3',
+            baseAssetAmountUSD: '6', targetAssetAmountUSD: '6',
+            nested: { assets: [XOR, VAL] },
+          },
+        },
+      };
+    });
+    const orderBookId = `0-${XOR}-${VAL}`;
+    await repository.upsertMany([
+      ...history,
+      { ...history[0]!, id: 'before-month', timestamp: timestamp - 30 * 86_400 - 1,
+        data: { ...history[0]!.data, id: 'before-month', timestamp: timestamp - 30 * 86_400 - 1 } },
+      { ...history[0]!, id: 'future-source', blockHeight: sourceVersion + 1,
+        data: { ...history[0]!.data, id: 'future-source' } },
+      ...[0, 300, 3_600, 86_400, 30 * 86_400].map((age, index) =>
+        createBlockNetworkSnapshot(index + 1, timestamp - age, {
+          accounts: 1, transactions: index + 1, fees: '7', volumeUSD: '2.5', swaps: 1,
+          bridgeIncomingTransactions: 2, bridgeOutgoingTransactions: 3,
+        })
+      ),
+      ...Array.from({ length: 30 }, (_item, index) => ({
+        collection: 'orderBookOrders' as const, id: `order-${String(index).padStart(2, '0')}`,
+        blockHeight: 500 + index, timestamp: timestamp - 1_000 + index,
+        data: { timestamp: timestamp - 1_000 + index, orderBookId, orderId: index,
+          amount: '2', price: String(index + 1), amountUSD: '4', status: index === 0 ? 'Active' : 'Filled', isBuy: index % 2 === 0 },
+      })),
+      ...[7 * 86_400, 86_400, 0].map((age, index) => ({
+        collection: 'assetSnapshots' as const, id: `asset-day-${index}`, blockHeight: 700 + index,
+        timestamp: timestamp - age, data: { timestamp: timestamp - age, type: 'DAY', assetId: XOR,
+          priceUSD: { open: String(index + 1), close: '4' } },
+      })),
+      { collection: 'orderBookSnapshots', id: 'order-book-day', blockHeight: 800, timestamp: timestamp - 100,
+        data: { timestamp: timestamp - 100, type: 'DAY', orderBookId, price: { open: '3', close: '4' } } },
+    ]);
+    const assets = new Map([
+      [XOR, { id: XOR, decimals: 18 }], [VAL, { id: VAL, decimals: 18 }],
+    ]);
+    const prices = new Map([[XOR, 3n * SCALE], [VAL, 2n * SCALE]]);
+    const pools = [{ id: `${XOR}-${VAL}`, priceUSD: '2' }];
+    const liquidity = { liquidityUSD: '10', poolLiquidityUSD: '8', orderBookLiquidityUSD: '2',
+      activePools: 1, activeOrderBooks: 1, listedAssets: 2 };
+    type AnalyticsIndexer = {
+      buildAnalytics: (timestamp: number, assets: Map<string, unknown>, prices: Map<string, bigint>,
+        pools: unknown[], liquidityStats: typeof liquidity, sourceVersion?: number) => Promise<{
+          assets: Map<string, Map<string, { mint: bigint }>>;
+          orderBooks: Map<string, Map<string, { lastDeals: unknown[] }>>;
+          network: Map<string, { transactions: number }>;
+        }>;
+      queryAllWithinAnalyticsBudget: (collectionName: 'historyElements', args: Record<string, unknown>,
+        budget: { maximumBytes: number; retainedBytes: number }) => Promise<IndexerDocument[]>;
+      analyticsInputCache: unknown;
+      rollingNetworkInputCache: unknown;
+      getAnalyticsInputCacheMetrics: () => { cachedBytes: number; capacityBypasses: number };
+    };
+    const baseline = new ChainIndexer(config, repository) as unknown as AnalyticsIndexer;
+    const expected = await baseline.buildAnalytics(timestamp, assets, prices, pools, liquidity, sourceVersion);
+    const originalQuery = repository.query.bind(repository);
+    let largestReturnedPageBytes = 0;
+    let streamedHistoryRows = 0;
+    vi.spyOn(repository, 'query').mockImplementation(async (collectionName, args) => {
+      if (collectionName !== 'historyElements') return originalQuery(collectionName, args);
+      // Share one filler string, while charging every decoded row its full
+      // conservative weight. This reproduces >256 MiB without allocating it.
+      const first = Math.max(1, Math.min(Number(args.first ?? 1_000),
+        Math.floor(Number(args.maxBytes ?? 8 * 1024 * 1024) / (2 * padding.length + 4_096))));
+      const page = await originalQuery(collectionName, { ...args, first });
+      page.items = page.items.map((document) => ({ ...document, data: { ...document.data, padding } }));
+      const pageBytes = page.items.reduce((sum, document) =>
+        sum + estimateRetainedValueBytes(document, Number.MAX_SAFE_INTEGER), 0);
+      largestReturnedPageBytes = Math.max(largestReturnedPageBytes, pageBytes);
+      streamedHistoryRows += page.items.length;
+      return page;
+    });
+    const indexer = new ChainIndexer(config, repository) as unknown as AnalyticsIndexer;
+    const maximumBytes = 256 * 1024 * 1024;
+    await expect(indexer.queryAllWithinAnalyticsBudget('historyElements', {
+      filter: { and: [{ timestamp: { greaterThanOrEqualTo: timestamp - 30 * 86_400,
+        lessThanOrEqualTo: timestamp } }, { blockHeight: { lessThanOrEqualTo: sourceVersion } }] },
+      orderBy: ['TIMESTAMP_ASC'],
+    }, { maximumBytes, retainedBytes: 0 })).rejects.toThrow(
+      'Cold analytics input exceeds its 268435456 byte retained-load limit while reading historyElements'
+    );
+    streamedHistoryRows = 0;
+    const actual = await indexer.buildAnalytics(timestamp, assets, prices, pools, liquidity, sourceVersion);
+    expect(actual).toEqual(expected);
+    expect(actual.assets.get(XOR)?.get('MONTH')?.mint).toBe(200n * SCALE);
+    expect(actual.orderBooks.get(orderBookId)?.get('MONTH')?.lastDeals).toHaveLength(25);
+    expect(actual.network.get('MONTH')?.transactions).toBe(15);
+    expect(streamedHistoryRows).toBeGreaterThan(300); // Rejected cache prefix plus every one of the 300 valid rows.
+    expect(largestReturnedPageBytes).toBeLessThanOrEqual(8 * 1024 * 1024);
+    expect(indexer.analyticsInputCache).toBeNull();
+    expect(indexer.rollingNetworkInputCache).toBeNull();
+    expect(indexer.getAnalyticsInputCacheMetrics()).toMatchObject({ cachedBytes: 0, capacityBypasses: 1 });
+  });
+
+  it('does not treat repository or decimal conversion failures as streaming capacity bypasses', async () => {
+    const repository = new MemoryRepository();
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      buildAnalytics: (timestamp: number, assets: Map<string, unknown>, prices: Map<string, bigint>,
+        pools: unknown[], liquidity: Record<string, unknown>) => Promise<unknown>;
+      getAnalyticsInputCacheMetrics: () => { capacityBypasses: number };
+    };
+    const query = vi.spyOn(repository, 'query').mockRejectedValue(new Error('repository cursor did not advance'));
+    await expect(indexer.buildAnalytics(1_000, new Map(), new Map(), [], {})).rejects.toThrow('repository cursor did not advance');
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(indexer.getAnalyticsInputCacheMetrics().capacityBypasses).toBe(0);
+    query.mockRestore();
+    await repository.upsert(createBlockNetworkSnapshot(1, 1_000, { volumeUSD: '1' }));
+    const originalQuery = repository.query.bind(repository);
+    vi.spyOn(repository, 'query').mockImplementation(async (collectionName, args) => {
+      const page = await originalQuery(collectionName, args);
+      if (collectionName === 'networkSnapshots') {
+        page.items = page.items.map((document) => ({ ...document, data: { ...document.data, volumeUSD: 'malformed' } }));
+      }
+      return page;
+    });
+    await expect(indexer.buildAnalytics(1_000, new Map(), new Map(), [], {})).rejects.toThrow(/malformed/);
+    expect(indexer.getAnalyticsInputCacheMetrics().capacityBypasses).toBe(0);
+  });
+
   it('continues byte-truncated repository pages from pageInfo instead of treating a short page as final', async () => {
     const repository = new MemoryRepository();
     await repository.upsertMany(
@@ -8300,6 +9471,53 @@ describe('ChainIndexer price derivation', () => {
       'large-history-0',
       'large-history-1',
       'large-history-2',
+    ]);
+  });
+
+  it('applies filters and ordering when an optional repository query implementation is absent', async () => {
+    const repository = new MemoryRepository();
+    await repository.upsertMany([
+      {
+        collection: 'historyElements',
+        id: 'polkamarkt-later',
+        blockHeight: 3,
+        timestamp: 30,
+        data: { id: 'polkamarkt-later', module: 'polkamarkt', timestamp: 30 },
+      },
+      {
+        collection: 'historyElements',
+        id: 'unrelated-first',
+        blockHeight: 1,
+        timestamp: 10,
+        data: { id: 'unrelated-first', module: 'assets', timestamp: 10 },
+      },
+      {
+        collection: 'historyElements',
+        id: 'polkamarkt-earlier',
+        blockHeight: 2,
+        timestamp: 20,
+        data: { id: 'polkamarkt-earlier', module: 'polkamarkt', timestamp: 20 },
+      },
+    ]);
+    Object.defineProperty(repository, 'query', { value: undefined });
+    const indexer = new ChainIndexer(config, repository) as unknown as {
+      queryPages: (
+        collectionName: 'historyElements',
+        args: { filter: Record<string, unknown>; orderBy: string[] }
+      ) => AsyncGenerator<IndexerDocument[]>;
+    };
+    const documents: IndexerDocument[] = [];
+
+    for await (const page of indexer.queryPages('historyElements', {
+      filter: { module: { equalTo: 'polkamarkt' } },
+      orderBy: ['TIMESTAMP_ASC'],
+    })) {
+      documents.push(...page);
+    }
+
+    expect(documents.map((document) => document.id)).toEqual([
+      'polkamarkt-earlier',
+      'polkamarkt-later',
     ]);
   });
 
@@ -8666,10 +9884,10 @@ describe('ChainIndexer price derivation', () => {
     );
   });
 
-  it('commits rolling network aggregates atomically with the final backfill chain state', async () => {
+  it.each(['all', 'rolling'] as const)('commits historical network buckets and chainState atomically under %s retention', async (snapshotRetentionMode) => {
     const repository = new MemoryRepository();
     const upsertMany = vi.spyOn(repository, 'upsertMany');
-    const indexer = new ChainIndexer(config, repository) as unknown as {
+    const indexer = new ChainIndexer({ ...config, snapshotRetentionMode }, repository) as unknown as {
       createNetworkBackfillWindows: () => unknown[];
       indexFetchedBlock: (
         block: unknown,
@@ -8677,6 +9895,7 @@ describe('ChainIndexer price derivation', () => {
           refreshDerivedState: boolean;
           networkAggregateWindows: unknown[];
           flushNetworkAggregates: boolean;
+          backfillRetentionTimestamp: number;
         }
       ) => Promise<void>;
     };
@@ -8704,11 +9923,13 @@ describe('ChainIndexer price derivation', () => {
       refreshDerivedState: false,
       networkAggregateWindows: windows,
       flushNetworkAggregates: false,
+      backfillRetentionTimestamp: 10_000_000,
     });
     await indexer.indexFetchedBlock(fetchedBlock(2, 86_500), {
       refreshDerivedState: false,
       networkAggregateWindows: windows,
       flushNetworkAggregates: true,
+      backfillRetentionTimestamp: 10_000_000,
     });
 
     const finalBatch = upsertMany.mock.calls.at(-1)?.[0] ?? [];
@@ -8718,6 +9939,15 @@ describe('ChainIndexer price derivation', () => {
     expect(await repository.get('networkSnapshots', 'network-all-DAY-0')).not.toBeNull();
     expect(await repository.get('networkSnapshots', 'network-all-DAY-86400')).not.toBeNull();
     expect((await repository.get('updatesStreams', 'chainState'))?.data.block).toBe(2);
+    for (const id of ['network-all-DEFAULT-0', 'network-all-HOUR-0', 'network-all-DEFAULT-86400', 'network-all-HOUR-86400']) {
+      const document = await repository.get('networkSnapshots', id);
+      if (snapshotRetentionMode === 'all') {
+        expect(document, id).not.toBeNull();
+        expect(finalBatch.some((candidate) => candidate.id === id), id).toBe(true);
+      } else {
+        expect(document, id).toBeNull();
+      }
+    }
   });
 
   it('drops expired fine-grained backfill outputs while retaining their DAY and MONTH computations', () => {
@@ -8937,5 +10167,48 @@ describe('MemoryRepository subscriptions', () => {
 
     await expect(next).resolves.toMatchObject({ value: { id: XOR } });
     await watcher.return(undefined);
+  });
+});
+
+
+describe('TONSWAP finalized coverage', () => {
+  it('backfills exact campaign blocks, rejects non-atomic markers, and advances only after an atomic write', async () => {
+    const repository = new MemoryRepository();
+    const subject = new ChainIndexer(config, repository) as unknown as {
+      api: unknown;
+      fetchBlockByNumber: (height: number) => Promise<unknown>;
+      backfillTonswapBurns: (height: number) => Promise<void>;
+    };
+    subject.api = {};
+    const start = 27_720_478;
+    const marker = JSON.stringify({ app: 'polkaswap', kind: 'tonswap-xor-burn', version: 1 });
+    const burn = { section: 'assets', method: 'burn', args: [XOR, SCALE.toString()],
+      meta: { args: [{ name: 'assetId' }, { name: 'amount' }] } };
+    const remark = { section: 'system', method: 'remark', args: [marker], meta: { args: [{ name: 'remark' }] } };
+    let ambiguous = true;
+    subject.fetchBlockByNumber = vi.fn(async (height) => ({
+      requestedHash: canonicalBlockHash(`ts-${height}`), timestamp: 1_800_000_000,
+      signedBlock: { block: { extrinsics: [
+        { hash: { toString: () => `0xts-${height}` }, method: {
+          section: 'utility', method: height === start ? 'batchAll' : 'batch', args: [height === start || ambiguous ? [burn, remark] : [burn]],
+          meta: { args: [{ name: 'calls' }] },
+        } },
+      ] } },
+      events: [eventRecord('assets', 'Burn', { address: 'alice', assetId: XOR, amount: SCALE.toString() })],
+    }));
+    await expect(subject.backfillTonswapBurns(start + 1)).rejects.toThrow('Ambiguous');
+    expect(await repository.get('updatesStreams', 'tonswapBurnCoverage-v1')).toBeNull();
+    ambiguous = false;
+    await subject.backfillTonswapBurns(start + 1);
+    expect(subject.fetchBlockByNumber).toHaveBeenCalledTimes(4);
+    expect((await repository.get('xorBurns', `${canonicalBlockHash(`ts-${start}`)}:0`))?.data).toMatchObject({ campaign: 'tonswap', extrinsicIndex: 0 });
+    expect((await repository.get('xorBurns', `${canonicalBlockHash(`ts-${start + 1}`)}:0`))?.data.campaign).toBeUndefined();
+    expect((await repository.get('updatesStreams', 'tonswapBurnCoverage-v1'))?.data.block).toBe(start + 1);
+    await subject.backfillTonswapBurns(start + 1);
+    expect(subject.fetchBlockByNumber).toHaveBeenCalledTimes(4);
+    vi.spyOn(repository, 'upsertMany').mockRejectedValueOnce(new Error('atomic write failed'));
+    await expect(subject.backfillTonswapBurns(start + 2)).rejects.toThrow('atomic write failed');
+    expect((await repository.get('updatesStreams', 'tonswapBurnCoverage-v1'))?.data.block).toBe(start + 1);
+    expect(await repository.get('xorBurns', `${canonicalBlockHash(`ts-${start + 2}`)}:0`)).toBeNull();
   });
 });

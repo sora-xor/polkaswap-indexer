@@ -12,6 +12,7 @@ const MAX_BYTES = 32 * 1024 * 1024;
 const PAGE_BYTES = 512 * 1024;
 const HASH = /^0x[0-9a-f]{64}$/;
 const XOR = HOURLY_HISTORY_ASSETS[0]!;
+const symbol = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= 128;
 type ProofStatus = 'MISSING' | 'LEGACY' | 'INVALID' | 'VERIFIED';
 type PoolStatus = 'UNKNOWN' | 'ABSENT' | 'ZERO_RESERVE' | 'USABLE' | 'XOR_SELF';
 type GapStatus = Exclude<ProofStatus, 'VERIFIED'> | 'UNKNOWN_POOL' | 'ABSENT_POOL' | 'ZERO_RESERVE';
@@ -65,7 +66,7 @@ export function hourlyCloseMetadata(document: IndexerDocument, assetId: string, 
   try {
     const asset = HOURLY_HISTORY_ASSETS.find((item) => item.id === assetId);
     const data = record(document.data);
-    if (!asset || !data || document.collection !== 'assetSnapshots' || document.id !== assetHourlyCloseId(assetId, hour) ||
+    if (typeof assetId !== 'string' || !HASH.test(assetId) || !data || document.collection !== 'assetSnapshots' || document.id !== assetHourlyCloseId(assetId, hour) ||
         data.id !== document.id || data.assetId !== assetId || data.type !== 'HOUR' ||
         !Number.isSafeInteger(document.timestamp) || document.timestamp !== data.timestamp ||
         (document.timestamp as number) < hour || (document.timestamp as number) >= hour + HOUR_SECONDS) return invalid;
@@ -74,7 +75,7 @@ export function hourlyCloseMetadata(document: IndexerDocument, assetId: string, 
     const proof = record(data.closeEvidence);
     const completedAt = hour + HOUR_SECONDS;
     if (!proof || proof.kind !== 'finalized-hour-close' || proof.genesisHash !== HOURLY_HISTORY_GENESIS ||
-        proof.requestedSymbol !== asset.symbol || proof.completedAt !== completedAt || proof.timestamp !== data.timestamp ||
+        !symbol(proof.requestedSymbol) || (asset && proof.requestedSymbol !== asset.symbol) || proof.completedAt !== completedAt || proof.timestamp !== data.timestamp ||
         !Number.isSafeInteger(proof.blockHeight) || (proof.blockHeight as number) < 1 ||
         !Number.isSafeInteger(proof.nextBlockHeight) || (proof.nextBlockHeight as number) > 2_147_483_647 ||
         proof.nextBlockHeight !== (proof.blockHeight as number) + 1 ||
@@ -85,7 +86,7 @@ export function hourlyCloseMetadata(document: IndexerDocument, assetId: string, 
         !['priced', 'price-unavailable', 'metadata-unavailable'].includes(proof.availability as string)) return invalid;
     const missingMetadata = proof.availability === 'metadata-unavailable';
     if (missingMetadata ? proof.symbol !== null || proof.decimals !== null || Object.hasOwn(proof, 'xorPool') :
-        proof.symbol !== asset.symbol || !Number.isSafeInteger(proof.decimals) || (proof.decimals as number) < 0 ||
+        !symbol(proof.symbol) || (asset && proof.symbol !== asset.symbol) || !Number.isSafeInteger(proof.decimals) || (proof.decimals as number) < 0 ||
         (proof.decimals as number) > 36 || (assetId === XOR.id && proof.decimals !== 18)) return invalid;
     let poolStatus: PoolStatus = 'UNKNOWN';
     if (Object.hasOwn(proof, 'xorPool')) {
@@ -98,7 +99,7 @@ export function hourlyCloseMetadata(document: IndexerDocument, assetId: string, 
         if (base === undefined || target === undefined) return invalid;
         const normalized = directXorPoolEvidence(assetId, {
           assets: new Map([
-            [XOR.id, { ...XOR, decimals: 18 }], [assetId, { ...asset, decimals: proof.decimals as number }],
+            [XOR.id, { ...XOR, decimals: 18 }], [assetId, { id: assetId, symbol: proof.symbol as string, decimals: proof.decimals as number }],
           ]),
           pools: [{ baseAssetId: XOR.id, targetAssetId: assetId, baseAssetReserves: base, targetAssetReserves: target }],
           xorPoolsComplete: true,
@@ -139,15 +140,18 @@ export async function assetHourlyCoverage(
   const { assetId, start, end } = args;
   const asset = HOURLY_HISTORY_ASSETS.find((item) => item.id === assetId);
   const asOf = Math.floor(now / 1000);
-  if (!asset || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start % HOUR_SECONDS ||
+  if (typeof assetId !== 'string' || !HASH.test(assetId) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start % HOUR_SECONDS ||
       end % HOUR_SECONDS || end <= start || end - start > HOURLY_COVERAGE_MAX_HOURS * HOUR_SECONDS ||
-      end > Math.floor(asOf / HOUR_SECONDS) * HOUR_SECONDS) throw inputError('Use one supported asset and 1–2160 completed UTC hours.');
+      end > Math.floor(asOf / HOUR_SECONDS) * HOUR_SECONDS) throw inputError('Use one canonical asset ID and 1–2160 completed UTC hours.');
   if (!repository.query) throw new GraphQLError('Hourly coverage requires indexed repository queries.');
+  const current = record((await repository.get('assets', assetId))?.data);
+  const currentSymbol = current && symbol(current.symbol) && (!asset || current.symbol === asset.symbol) ? current.symbol : undefined;
   const filter = { assetId: { equalTo: assetId }, type: { equalTo: 'HOUR' }, timestamp: { greaterThanOrEqualTo: start, lessThan: end } };
   validatePublicConnectionQuery('assetSnapshots', ['TIMESTAMP_ASC'], filter);
   const hours: HourlyCloseMetadata[] = Array.from({ length: (end - start) / HOUR_SECONDS }, (_, index) => ({
     hour: start + index * HOUR_SECONDS, proofStatus: 'MISSING', poolStatus: 'UNKNOWN',
   }));
+  const historicalSymbols: Array<string | undefined> = Array(hours.length);
   let seek: RepositoryQueryArgs['seek'];
   let documents = 0, retainedBytes = 0;
   while (true) {
@@ -163,9 +167,14 @@ export async function assetHourlyCoverage(
       if (!Number.isSafeInteger(timestamp) || (timestamp as number) < start || (timestamp as number) >= end)
         throw new GraphQLError('Hourly coverage received an out-of-range repository row.');
       const index = Math.floor(((timestamp as number) - start) / HOUR_SECONDS);
+      const metadata = hourlyCloseMetadata(document, assetId, start + index * HOUR_SECONDS);
       hours[index] = hours[index]!.proofStatus === 'MISSING'
-        ? hourlyCloseMetadata(document, assetId, start + index * HOUR_SECONDS)
+        ? metadata
         : { hour: start + index * HOUR_SECONDS, proofStatus: 'INVALID', poolStatus: 'UNKNOWN' };
+      const proof = record(record(document.data)?.closeEvidence);
+      historicalSymbols[index] = hours[index]!.proofStatus === 'VERIFIED'
+        ? symbol(proof?.symbol) ? proof.symbol : symbol(proof?.requestedSymbol) ? proof.requestedSymbol : undefined
+        : undefined;
     }
     if (!page.hasNextPage) break;
     if (documents >= MAX_DOCUMENTS || retainedBytes >= MAX_BYTES) throw budgetError();
@@ -183,15 +192,16 @@ export async function assetHourlyCoverage(
   }
   const count = (test: (hour: HourlyCloseMetadata) => boolean) => hours.filter(test).length;
   let lastVerified: HourlyCloseMetadata | undefined;
+  let historicalSymbol: string | undefined;
   let lastObserved: HourlyCloseMetadata | undefined;
   let lastUsable: HourlyCloseMetadata | undefined;
-  for (const hour of hours) {
-    if (hour.proofStatus === 'VERIFIED') lastVerified = hour;
+  for (const [index, hour] of hours.entries()) {
+    if (hour.proofStatus === 'VERIFIED') { lastVerified = hour; historicalSymbol = historicalSymbols[index]; }
     if (hour.proofStatus !== 'MISSING') lastObserved = hour;
     if (!gapStatus(hour)) lastUsable = hour;
   }
   return {
-    assetId, symbol: asset.symbol, start, end, asOf, expectedHours: hours.length,
+    assetId, symbol: currentSymbol ?? asset?.symbol ?? historicalSymbol ?? assetId, start, end, asOf, expectedHours: hours.length,
     observedHours: count((hour) => hour.proofStatus !== 'MISSING'),
     verifiedHours: count((hour) => hour.proofStatus === 'VERIFIED'),
     poolUsableHours: count((hour) => !gapStatus(hour)),

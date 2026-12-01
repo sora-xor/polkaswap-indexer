@@ -69,16 +69,10 @@ const baseConfig = (port: number): AppConfig => ({
   postgresWatchQueueMax: 1_000,
   postgresWatchReconnectMinDelayMs: 100,
   postgresWatchReconnectMaxDelayMs: 10_000,
-  rocksdbPath: './data/polkaswap-indexer.rocksdb',
-  rocksdbBlockCacheMb: 512,
-  rocksdbWriteBufferManagerMb: 256,
-  rocksdbParallelism: 4,
-  rocksdbEnableStats: false,
-  rocksdbDocumentCacheMax: 10_000,
-  rocksdbDocumentCacheMaxBytes: 268_435_456,
-  rocksdbWatchQueueMax: 1_000,
-  rocksdbQueryMaxScannedRows: 100_000,
-  rocksdbCompactionMinFreeGb: 10,
+  kasumiDocumentCacheMax: 10_000,
+  kasumiDocumentCacheMaxBytes: 268_435_456,
+  kasumiWatchQueueMax: 1_000,
+  kasumiQueryMaxScannedRows: 100_000,
   soraWsEndpoint: 'wss://mof2.sora.org',
   chainStartBlock: 0,
   chainBatchSize: 25,
@@ -251,6 +245,34 @@ const rejectedWebSocketStatus = (url: string, protocol: string): Promise<number>
   });
 
 describe('startServer', () => {
+
+  it('serves local mobile runtime JSON with GET/HEAD and rejects writes', async () => {
+    const reservation = await listenOnEphemeralPort();
+    const port = reservation.port;
+    await reservation.close();
+    const server = await startServer(baseConfig(port), new MemoryRepository());
+    const endpoint = `http://127.0.0.1:${port}/runtime/sora-mobile-types.json`;
+    try {
+      const get = await fetch(endpoint);
+      expect(get.status).toBe(200);
+      expect(get.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(get.headers.get('access-control-allow-origin')).toBe('*');
+      const body = await get.json() as { runtime_id: number; versioning: Array<{ types: Record<string, string> }> };
+      expect(body.runtime_id).toBe(42);
+      expect(body.versioning[0].types['framenode_runtime::RuntimeCall']).toBe('GenericCall');
+      const head = await fetch(endpoint, { method: 'HEAD' });
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe('');
+      expect(head.headers.get('content-length')).toBe(get.headers.get('content-length'));
+      const post = await fetch(endpoint, { method: 'POST', body: '{}' });
+      expect(post.status).toBe(405);
+      expect(post.headers.get('allow')).toBe('GET, HEAD');
+      expect((await fetch(`${endpoint}/extra`)).status).toBe(404);
+    } finally {
+      await server.stop();
+    }
+  });
+
   it('caps oversized HTTP, modern WS, and legacy WS results before serialization', async ({ skip }) => {
     let reservation: Awaited<ReturnType<typeof listenOnEphemeralPort>>;
     try {
@@ -553,6 +575,43 @@ describe('startServer', () => {
     }
   });
 
+  it('answers a metrics scrape whose repository snapshot throws with 503 and keeps serving', async ({ skip }) => {
+    let reservation: Awaited<ReturnType<typeof listenOnEphemeralPort>>;
+    try {
+      reservation = await listenOnEphemeralPort();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EPERM') {
+        skip('The execution sandbox does not permit loopback listeners; CI runs this socket-level assertion.');
+        return;
+      }
+      throw error;
+    }
+    const port = reservation.port;
+    await reservation.close();
+    const repository = new MemoryRepository();
+    let failing = true;
+    Object.assign(repository, { metricsSnapshot: () => {
+      if (failing) throw new Error('Kasumi writer: WAL synchronization failed');
+      return { kasumi_open: 1 };
+    } });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const server = await startServer(baseConfig(port), repository, readyWorker());
+    try {
+      const failed = await fetch(`http://127.0.0.1:${port}/metrics`);
+      expect(failed.status).toBe(503);
+      expect(failed.headers.get('cache-control')).toBe('no-store');
+      expect(await failed.text()).toBe('repository metrics unavailable\n');
+      expect(logged).toHaveBeenCalledWith('Repository metrics snapshot failed', expect.any(Error));
+      failing = false;
+      const served = await fetch(`http://127.0.0.1:${port}/metrics`);
+      expect(served.status).toBe(200);
+      expect(await served.text()).toContain('kasumi_open 1');
+    } finally {
+      logged.mockRestore();
+      await server.stop();
+    }
+  });
+
   it('rate-limits HTTP by raw peer identity and emits no-sniff and bounded-rate headers', async ({ skip }) => {
     let reservation: Awaited<ReturnType<typeof listenOnEphemeralPort>>;
     try {
@@ -833,7 +892,8 @@ describe('startServer', () => {
       expect((await first).status).toBe(200);
       const admittedAgain = await graphqlRequest(port);
       expect(admittedAgain.status).toBe(200);
-      expect(healthCheck).toHaveBeenCalledTimes(2);
+      // Each admitted checkpoint view verifies readiness on both sides of its fence.
+      expect(healthCheck).toHaveBeenCalledTimes(4);
     } finally {
       releaseHealth?.();
       await server.stop();

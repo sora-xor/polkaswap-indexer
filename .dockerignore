@@ -36,10 +36,13 @@ credentials/
 
 # Runtime databases, migration artifacts, checkpoints, and backups.
 /data/
+/kasumi/
 /rocksdb/
 /backups/
 /checkpoints/
 /output/
+*.kasumi
+*.kasumi/**
 *.rocksdb
 *.rocksdb/**
 *.sqlite
@@ -60,6 +63,7 @@ yarn-error.log*
 pnpm-debug.log*
 
 # Tests, local tooling, documentation, and generated development artifacts.
+/.local/
 /tests/
 /ops/
 /docs/

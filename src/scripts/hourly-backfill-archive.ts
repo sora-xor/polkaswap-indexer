@@ -1,8 +1,8 @@
 import { ApiPromise, HttpProvider } from '@polkadot/api';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { deriveAssetPrices, directXorPoolEvidence, HOURLY_HISTORY_ASSETS } from '../worker/hourly-history.js';
-import type { HourlyAssetMetadata, HourlyPoolReserves } from '../worker/hourly-history.js';
+import { deriveAssetPrices, directXorPoolEvidence, HOURLY_HISTORY_ASSETS, validateHourlyHistoryTargets } from '../worker/hourly-history.js';
+import type { HourlyAssetMetadata, HourlyHistoryTarget, HourlyPoolReserves } from '../worker/hourly-history.js';
 import { HOURLY_ARCHIVE_ENDPOINT, HOURLY_GENESIS_HASH } from './hourly-backfill-constants.js';
 import type { HourlyBackfillBlock, HourlyBackfillSource } from './backfill-hourly-history.js';
 
@@ -137,7 +137,11 @@ export async function* readHourlyArchiveEntries(storage: Storage): AsyncGenerato
 }
 
 /** Connect only to the approved archive; every observation is decoded against its historical runtime. */
-export async function createArchiveHourlyBackfillSource(): Promise<HourlyBackfillSource & { close(): Promise<void> }> {
+export async function createArchiveHourlyBackfillSource(
+  options: { targets?: readonly HourlyHistoryTarget[] } = {}
+): Promise<HourlyBackfillSource & { close(): Promise<void> }> {
+  // Validate the exact requested scope before opening even a read-only chain connection.
+  const targets = validateHourlyHistoryTargets(options.targets ?? HOURLY_HISTORY_ASSETS);
   const provider = new HourlyArchiveHttpProvider(HOURLY_ARCHIVE_ENDPOINT);
   const api = await ApiPromise.create({ provider, noInitWarn: true, throwOnConnect: true });
   if (api.genesisHash.toHex() !== HOURLY_GENESIS_HASH) {
@@ -157,6 +161,7 @@ export async function createArchiveHourlyBackfillSource(): Promise<HourlyBackfil
     return { height, hash, parentHash: header.parentHash.toHex(), timestamp: Math.floor(Number(millis) / 1_000) };
   };
   return {
+    targets,
     lowerBoundHeight: ANCHOR_HEIGHT,
     progress: () => provider.progress(),
     genesisHash: async () => api.genesisHash.toHex(),
@@ -194,10 +199,10 @@ export async function createArchiveHourlyBackfillSource(): Promise<HourlyBackfil
       }
       const routes = new Map<string, HourlyPoolReserves[]>();
       const prices = deriveAssetPrices(assets, pools, routes);
-      const ids = new Set(HOURLY_HISTORY_ASSETS.map((asset) => asset.id));
+      const ids = new Set(targets.map((asset) => asset.id));
       const retained = new Map<string, HourlyPoolReserves>();
       const xorId = HOURLY_HISTORY_ASSETS[0]!.id;
-      for (const asset of HOURLY_HISTORY_ASSETS) {
+      for (const asset of targets) {
         directXorPoolEvidence(asset.id, { assets, pools, xorPoolsComplete: true });
         const evidence = prices.has(asset.id) ? routes.get(asset.id) ?? []
           : pools.filter((pool) => pool.baseAssetId === asset.id || pool.targetAssetId === asset.id);
@@ -208,7 +213,8 @@ export async function createArchiveHourlyBackfillSource(): Promise<HourlyBackfil
           retained.set(`${pool.baseAssetId}:${pool.targetAssetId}`, pool);
         }
       }
-      const retainedAssets = new Set([...ids, ...[...retained.values()].flatMap((pool) => [pool.baseAssetId, pool.targetAssetId])]);
+      // XOR metadata proves complete observed absence even when no pool leg retains it as a target.
+      const retainedAssets = new Set([xorId, ...ids, ...[...retained.values()].flatMap((pool) => [pool.baseAssetId, pool.targetAssetId])]);
       return {
         denominator,
         xorPoolsComplete: true,

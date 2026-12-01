@@ -1,0 +1,16 @@
+{
+  "phase": "summary",
+  "scanned": 2418480,
+  "incoming": 2814,
+  "incomingIdsSha256": "b672f8c31d7a076d4afaa23855a2957365d28c5e670e6f95561e6c56e89b69db",
+  "elapsedMillis": 48606,
+  "rows": 308,
+  "issues": {
+    "requestHash": 29,
+    "assetId": 1
+  },
+  "complete": 279,
+  "affected": 29,
+  "failed": 23,
+  "affectedFailed": 23
+}

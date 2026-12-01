@@ -1,4 +1,9 @@
+import { isAbsolute, resolve } from 'node:path';
+import { loadKasumiTransfer, type KasumiTransferReceipt } from './kasumi-admission.js';
 import { isIP } from 'node:net';
+import { loadBurnRecoveryPolicy, type BurnRecoveryPolicy } from './burn-recovery.js';
+import { loadRecoveryRuntimeUpgrades, type RecoveryRuntimeUpgrades } from './recovery-runtime-upgrades.js';
+import { loadStatsRecoveryAdmission, type StatsRecoveryAdmission } from './stats-recovery.js';
 
 import { findUnsafePostgresProcessEnvironmentOverride } from './postgres-session.js';
 
@@ -11,6 +16,15 @@ export type MobileCapabilities = {
 };
 
 export type AppConfig = {
+  /** Pinned public recovery policy; never inferred from genesis alone. */
+  burnRecoveryPolicy?: BurnRecoveryPolicy | null;
+  /**
+   * Separately pinned, reviewed runtime upgrades after the policy's open-ended final
+   * execution witness. Used only to select decoding metadata; never changes the policy.
+   */
+  recoveryRuntimeUpgrades?: RecoveryRuntimeUpgrades | null;
+  /** Separate, pre-admitted prefix derivative; never enables full recovery or entitlements. */
+  statsRecoveryAdmission?: StatsRecoveryAdmission | null;
   host: string;
   port: number;
   graphqlPath: string;
@@ -48,9 +62,37 @@ export type AppConfig = {
   graphqlCacheTtlMs: number;
   graphqlMaxResultBytes: number;
   graphqlExecutionMemoryMaxBytes: number;
-  storageEngine: 'postgres' | 'rocksdb';
+  storageEngine: 'postgres' | 'kasumi';
+  kasumiPath?: string;
+  /** Absolute path of the Kasumi Node addon (`kasumi-live-node`). */
+  kasumiNativeModule?: string;
+  /** Explicit opt-in for a writable open to create an empty database at a missing `kasumiPath`. */
+  kasumiCreateIfMissing?: boolean;
+  /**
+   * The combined service writer's durability; present only when `KASUMI_DURABILITY=interval` was set explicitly.
+   * Absent (the default, `commit`): each commit returns once its WAL frame is durable. `interval`: a commit returns
+   * once written, and Kasumi aims to start a device synchronization `kasumiSyncIntervalMs` (default 1000) after the
+   * oldest commit that is not yet durable, one at a time: a scheduling target, not a bound. A power loss or a failed
+   * write-back can lose every acknowledged commit above the last synchronized sequence until a covering
+   * synchronization completes.
+   * Only the combined service applies it: offline commands, the migration and read-only handles keep per-commit
+   * durability whatever the environment says.
+   */
+  kasumiDurability?: 'interval';
+  kasumiSyncIntervalMs?: number;
+  /**
+   * Present only when `KASUMI_WAL_RECOVERY=valid-prefix` was set explicitly: the combined service writer discards the
+   * WAL suffix that starts at the first invalid frame, as a power loss can leave it, instead of refusing to open. The
+   * suffix can include acknowledged commits. It is never implied by `kasumiDurability`.
+   */
+  kasumiWalRecovery?: 'valid-prefix';
+  /** Kasumi's point-read cache budget in bytes for every handle this configuration opens; absent means none. */
+  kasumiReadCacheBytes?: number;
+  kasumiTransfer?: KasumiTransferReceipt;
   databaseUrl: string;
   skipPostgresMigration: boolean;
+  hourlyRepairFile?: string;
+  hourlyRepairSha256?: string;
   postgresPoolMax: number;
   postgresListenPoolMax: number;
   postgresConnectionTimeoutMs: number;
@@ -61,36 +103,39 @@ export type AppConfig = {
   postgresWatchQueueMax: number;
   postgresWatchReconnectMinDelayMs: number;
   postgresWatchReconnectMaxDelayMs: number;
-  rocksdbPath: string;
-  rocksdbBlockCacheMb: number;
-  rocksdbWriteBufferManagerMb: number;
-  rocksdbParallelism: number;
-  rocksdbEnableStats: boolean;
-  rocksdbDocumentCacheMax: number;
-  rocksdbDocumentCacheMaxBytes: number;
-  rocksdbWatchQueueMax: number;
-  rocksdbQueryMaxScannedRows: number;
-  rocksdbCompactionMinFreeGb: number;
+  /** Fresh format-3 databases only; existing format-2 databases are never converted. */
+  kasumiDocumentCompression?: 'none' | 'brotli';
+  kasumiDocumentCacheMax: number;
+  kasumiDocumentCacheMaxBytes: number;
+  kasumiWatchQueueMax: number;
+  kasumiQueryMaxScannedRows: number;
   soraWsEndpoint: string;
-  /** Compatibility alias used by the independently verified archive path. */
+  /** Compatibility alias used by the verified archive path. */
   soraArchiveWsEndpoint?: string | null;
   chainStartBlock: number;
   chainBatchSize: number;
   stateRefreshIntervalBlocks: number;
   snapshotIntervalBlocks: number;
-  /** Optional checked artifact applied by the existing repository owner before normal indexing. */
-  hourlyRepairFile?: string;
-  hourlyRepairSha256?: string;
+  /** readConfig supplies this; programmatic worker configurations default to all. */
+  snapshotRetentionMode?: 'all' | 'rolling';
   fullReconciliationIntervalBlocks: number;
   chainShutdownTimeoutMs: number;
   chainRpcTimeoutMs: number;
   chainRpcMaxInFlight: number;
+  /** Entries per pinned storage page; readConfig supplies 256, with the archive RPC limit of 1,000. */
+  derivedStorageEntriesPageSize?: number;
   /** Hard ceiling for one pinned projection's retained RPC storage entries. */
   derivedStorageLoadMaxBytes: number;
   derivedStorageCacheMaxBytes: number;
   analyticsInputCacheMaxBytes: number;
   backfillPrefetchConcurrency: number;
   finalizedCatchupPrefetchConcurrency: number;
+  /**
+   * Stats mode only: a finalized backlog of more than this many blocks is drained with the
+   * startup backfill semantics, then one complete refresh. 0 disables it. readConfig
+   * supplies 64; programmatic worker configurations default to disabled.
+   */
+  statsBacklogThresholdBlocks?: number;
   priceStreamRefreshIntervalBlocks: number;
   legacySoraBlockTypes: boolean;
   archiveSoraWsEndpoint: string;
@@ -205,6 +250,19 @@ const readBoolean = (name: string, fallback = false): boolean => {
   if (['1', 'true', 'yes', 'on'].includes(normalized)) return true;
   if (['0', 'false', 'no', 'off'].includes(normalized)) return false;
   return invalid(name, `${name} must be one of true, false, 1, 0, yes, no, on, or off`);
+};
+
+/**
+ * Repository settings were named ROCKSDB_* before Kasumi became the only embedded engine. Deployed units may
+ * still set them, so each old name remains an alias of its KASUMI_* name; setting both to different values fails.
+ */
+const withLegacyName = (name: string, legacy: string): string => {
+  const current = process.env[name], old = process.env[legacy];
+  if (current === undefined) return old === undefined ? name : legacy;
+  if (old !== undefined && old.trim().toLowerCase() !== current.trim().toLowerCase()) {
+    return invalid(name, `${name} conflicts with its deprecated alias ${legacy}`);
+  }
+  return name;
 };
 
 const readEnum = <T extends string>(name: string, fallback: T, values: readonly T[]): T => {
@@ -364,7 +422,7 @@ const validateNetworkHost = (name: string, value: string): string => {
   return value;
 };
 
-const readDatabaseUrl = (nodeEnvironment: string, storageEngine: 'postgres' | 'rocksdb'): string => {
+const readDatabaseUrl = (nodeEnvironment: string, storageEngine: AppConfig['storageEngine']): string => {
   const configured = readOptionalString('DATABASE_URL');
   if (!configured && nodeEnvironment === 'production' && storageEngine === 'postgres') {
     return invalid('DATABASE_URL', 'DATABASE_URL is required when NODE_ENV=production');
@@ -379,6 +437,19 @@ const readDatabaseUrl = (nodeEnvironment: string, storageEngine: 'postgres' | 'r
     : validated;
 };
 
+/**
+ * The PostgreSQL source of a migration, verification or capture cleanup. Those commands run with the Kasumi
+ * destination engine selected, so the source receives the production PostgreSQL policy here independently.
+ */
+export function readPostgresSourceDatabaseUrl(): string {
+  const nodeEnvironment = readNodeEnvironment();
+  if (nodeEnvironment === 'production') {
+    const override = findUnsafePostgresProcessEnvironmentOverride(process.env);
+    if (override !== null) invalid(override, 'must not override production PostgreSQL connection or TLS policy');
+  }
+  return readDatabaseUrl(nodeEnvironment, 'postgres');
+}
+
 export function readSoraArchiveWsEndpoint(requireConfigured = false): string | null {
   const configured = process.env.SORA_ARCHIVE_WS_ENDPOINT;
   if (configured === undefined || configured === '') {
@@ -390,18 +461,13 @@ export function readSoraArchiveWsEndpoint(requireConfigured = false): string | n
   return validateSoraWsUrl('SORA_ARCHIVE_WS_ENDPOINT', configured);
 }
 
-export function assertIndependentSoraRpcEndpoints(primary: string, archive: string): void {
-  const canonicalHostname = (value: string): string =>
-    new URL(value).hostname.toLowerCase().replace(/\.$/, '');
-  if (canonicalHostname(primary) === canonicalHostname(archive)) {
-    throw new Error('SORA primary and archive endpoints must use different reviewed hosts.');
-  }
-}
-
 /** Reads and strictly validates all long-lived runtime configuration. */
 export function readConfig(): AppConfig {
   const nodeEnvironment = readNodeEnvironment();
-  const storageEngine = readEnum('STORAGE_ENGINE', 'postgres', ['postgres', 'rocksdb']);
+  if (process.env.STORAGE_ENGINE?.trim().toLowerCase() === 'rocksdb') {
+    invalid('STORAGE_ENGINE', 'RocksDB support was removed; transfer the database to Kasumi (docs/kasumi-raw-transfer.md) and set STORAGE_ENGINE=kasumi');
+  }
+  const storageEngine = readEnum('STORAGE_ENGINE', 'postgres', ['postgres', 'kasumi']);
   if (nodeEnvironment === 'production') {
     const override = findUnsafePostgresProcessEnvironmentOverride(process.env);
     if (override !== null) {
@@ -417,6 +483,40 @@ export function readConfig(): AppConfig {
     readString('WORKER_METRICS_HOST', '127.0.0.1')
   );
   const databaseUrl = readDatabaseUrl(nodeEnvironment, storageEngine);
+  const statsRecoveryAdmission = loadStatsRecoveryAdmission(process.env.SORA_STATS_RECOVERY_ADMISSION_FILE, process.env.SORA_STATS_RECOVERY_ADMISSION_SHA256);
+  const kasumiPath = storageEngine === 'kasumi' ? readOptionalString('KASUMI_PATH') : undefined;
+  if (storageEngine === 'kasumi' && (!kasumiPath || !isAbsolute(kasumiPath) || resolve(kasumiPath) !== kasumiPath)) {
+    invalid('KASUMI_PATH', 'must be an explicit absolute database directory');
+  }
+  const kasumiNativeModule = storageEngine === 'kasumi' ? readOptionalString('KASUMI_NATIVE_MODULE') : undefined;
+  if (storageEngine === 'kasumi' && (!kasumiNativeModule || !isAbsolute(kasumiNativeModule))) {
+    invalid('KASUMI_NATIVE_MODULE', 'must be the absolute path of the Kasumi Node addon');
+  }
+  const kasumiCreateIfMissing = readBoolean('KASUMI_CREATE_IF_MISSING');
+  if (kasumiCreateIfMissing && nodeEnvironment === 'production') {
+    invalid('KASUMI_CREATE_IF_MISSING', 'must not create an empty production database; create or transfer it explicitly');
+  }
+  // Durability is per commit unless the operator asks for an interval; nothing shipped sets these.
+  const kasumiDurability = readEnum<'commit' | 'interval'>('KASUMI_DURABILITY', 'commit', ['commit', 'interval']);
+  const kasumiSyncIntervalMs = process.env.KASUMI_SYNC_INTERVAL_MS === undefined ? undefined
+    : readInteger('KASUMI_SYNC_INTERVAL_MS', 1_000, { minimum: 1, maximum: 600_000 });
+  if (kasumiSyncIntervalMs !== undefined && kasumiDurability !== 'interval') {
+    invalid('KASUMI_SYNC_INTERVAL_MS', 'requires KASUMI_DURABILITY=interval');
+  }
+  if (kasumiDurability === 'interval' && storageEngine !== 'kasumi') {
+    invalid('KASUMI_DURABILITY', 'applies only to STORAGE_ENGINE=kasumi');
+  }
+  const kasumiWalRecovery = readEnum<'strict' | 'valid-prefix'>('KASUMI_WAL_RECOVERY', 'strict', ['strict', 'valid-prefix']);
+  if (kasumiWalRecovery === 'valid-prefix' && storageEngine !== 'kasumi') {
+    invalid('KASUMI_WAL_RECOVERY', 'applies only to STORAGE_ENGINE=kasumi');
+  }
+  const kasumiReadCacheBytes = readInteger('KASUMI_READ_CACHE_BYTES', 0, { minimum: 0, maximum: 64 * 1_024 * 1_024 * 1_024 });
+  if (kasumiReadCacheBytes > 0 && storageEngine !== 'kasumi') {
+    invalid('KASUMI_READ_CACHE_BYTES', 'applies only to STORAGE_ENGINE=kasumi');
+  }
+  const kasumiTransfer = kasumiPath && statsRecoveryAdmission
+    ? loadKasumiTransfer(process.env.KASUMI_TRANSFER_RECEIPT, process.env.KASUMI_TRANSFER_SHA256, kasumiPath, statsRecoveryAdmission)
+    : undefined;
   const soraWsEndpoint = validateSoraWsUrl(
     'SORA_WS_ENDPOINT',
     readString('SORA_WS_ENDPOINT', 'wss://mof2.sora.org')
@@ -510,6 +610,10 @@ export function readConfig(): AppConfig {
   if (hourlyRepairFile !== undefined && (!hourlyRepairFile.trim() || !/^[a-f0-9]{64}$/.test(hourlyRepairSha256!))) {
     invalid('CHAIN_HOURLY_REPAIR_FILE/CHAIN_HOURLY_REPAIR_SHA256', 'requires a nonempty path and lowercase SHA-256');
   }
+  const burnRecoveryPolicy = loadBurnRecoveryPolicy(process.env.SORA_RECOVERY_POLICY_FILE, process.env.SORA_RECOVERY_POLICY_SHA256);
+  // Reviewed runtime upgrades after the admitted open-ended witness; the admitted policy itself never changes.
+  const recoveryRuntimeUpgrades = loadRecoveryRuntimeUpgrades(process.env.SORA_RECOVERY_RUNTIME_UPGRADES_FILE,
+    process.env.SORA_RECOVERY_RUNTIME_UPGRADES_SHA256, burnRecoveryPolicy);
   return {
     ...(hourlyRepairFile !== undefined ? { hourlyRepairFile, hourlyRepairSha256 } : {}),
     host,
@@ -623,6 +727,12 @@ export function readConfig(): AppConfig {
     graphqlMaxResultBytes,
     graphqlExecutionMemoryMaxBytes,
     storageEngine,
+    ...(kasumiPath ? { kasumiPath, kasumiTransfer } : {}),
+    ...(kasumiNativeModule ? { kasumiNativeModule } : {}),
+    ...(kasumiCreateIfMissing ? { kasumiCreateIfMissing } : {}),
+    ...(kasumiDurability === 'interval' ? { kasumiDurability, kasumiSyncIntervalMs: kasumiSyncIntervalMs ?? 1_000 } : {}),
+    ...(kasumiWalRecovery === 'valid-prefix' ? { kasumiWalRecovery } : {}),
+    ...(kasumiReadCacheBytes > 0 ? { kasumiReadCacheBytes } : {}),
     databaseUrl,
     skipPostgresMigration: readBoolean('SKIP_POSTGRES_MIGRATION'),
     postgresPoolMax: readInteger('POSTGRES_POOL_MAX', 20, { minimum: 1, maximum: 1_000 }),
@@ -653,37 +763,36 @@ export function readConfig(): AppConfig {
     }),
     postgresWatchReconnectMinDelayMs,
     postgresWatchReconnectMaxDelayMs,
-    rocksdbPath: readString('ROCKSDB_PATH', './data/polkaswap-indexer.rocksdb'),
-    rocksdbBlockCacheMb: readInteger('ROCKSDB_BLOCK_CACHE_MB', 512, { minimum: 0, maximum: 65_536 }),
-    rocksdbWriteBufferManagerMb: readInteger('ROCKSDB_WRITE_BUFFER_MANAGER_MB', 256, {
-      minimum: 0,
-      maximum: 65_536,
-    }),
-    rocksdbParallelism: readInteger('ROCKSDB_PARALLELISM', 4, { minimum: 1, maximum: 256 }),
-    rocksdbEnableStats: readBoolean('ROCKSDB_ENABLE_STATS'),
-    rocksdbDocumentCacheMax: readInteger('ROCKSDB_DOCUMENT_CACHE_MAX', 10_000, {
+    kasumiDocumentCompression: readEnum<'none' | 'brotli'>(
+      withLegacyName('KASUMI_DOCUMENT_COMPRESSION', 'ROCKSDB_DOCUMENT_COMPRESSION'), 'none', ['none', 'brotli']),
+    kasumiDocumentCacheMax: readInteger(withLegacyName('KASUMI_DOCUMENT_CACHE_MAX', 'ROCKSDB_DOCUMENT_CACHE_MAX'), 10_000, {
       minimum: 0,
       maximum: 1_000_000,
     }),
-    rocksdbDocumentCacheMaxBytes: readInteger('ROCKSDB_DOCUMENT_CACHE_MAX_BYTES', 256 * 1_024 * 1_024, {
-      minimum: 0,
-      maximum: 64 * 1_024 * 1_024 * 1_024,
-    }),
-    rocksdbWatchQueueMax: readInteger('ROCKSDB_WATCH_QUEUE_MAX', 1_000, {
+    kasumiDocumentCacheMaxBytes: readInteger(
+      withLegacyName('KASUMI_DOCUMENT_CACHE_MAX_BYTES', 'ROCKSDB_DOCUMENT_CACHE_MAX_BYTES'), 256 * 1_024 * 1_024, {
+        minimum: 0,
+        maximum: 64 * 1_024 * 1_024 * 1_024,
+      }),
+    kasumiWatchQueueMax: readInteger(withLegacyName('KASUMI_WATCH_QUEUE_MAX', 'ROCKSDB_WATCH_QUEUE_MAX'), 1_000, {
       minimum: 1,
       maximum: 1_000_000,
     }),
-    rocksdbQueryMaxScannedRows: readInteger('ROCKSDB_QUERY_MAX_SCANNED_ROWS', 100_000, {
-      minimum: 1,
-      maximum: 100_000_000,
-    }),
-    rocksdbCompactionMinFreeGb: readNumber('ROCKSDB_COMPACTION_MIN_FREE_GB', 10, 0),
+    kasumiQueryMaxScannedRows: readInteger(
+      withLegacyName('KASUMI_QUERY_MAX_SCANNED_ROWS', 'ROCKSDB_QUERY_MAX_SCANNED_ROWS'), 100_000, {
+        minimum: 1,
+        maximum: 100_000_000,
+      }),
     soraWsEndpoint,
+    burnRecoveryPolicy,
+    recoveryRuntimeUpgrades,
+    statsRecoveryAdmission,
     soraArchiveWsEndpoint,
     chainStartBlock: readInteger('CHAIN_START_BLOCK', 0, { minimum: 0 }),
     chainBatchSize: readInteger('CHAIN_BATCH_SIZE', 25, { minimum: 1, maximum: 1_000 }),
     stateRefreshIntervalBlocks: readInteger('CHAIN_STATE_REFRESH_INTERVAL_BLOCKS', 25, { minimum: 1 }),
     snapshotIntervalBlocks: readInteger('CHAIN_SNAPSHOT_INTERVAL_BLOCKS', 25, { minimum: 1 }),
+    snapshotRetentionMode: readEnum<'all' | 'rolling'>('CHAIN_SNAPSHOT_RETENTION_MODE', 'all', ['all', 'rolling']),
     fullReconciliationIntervalBlocks: readInteger('CHAIN_STATE_FULL_RECONCILIATION_INTERVAL_BLOCKS', 250, {
       minimum: 1,
     }),
@@ -693,6 +802,10 @@ export function readConfig(): AppConfig {
       maximum: 3_600_000,
     }),
     chainRpcMaxInFlight,
+    derivedStorageEntriesPageSize: readInteger('CHAIN_DERIVED_STORAGE_ENTRIES_PAGE_SIZE', 256, {
+      minimum: 1,
+      maximum: 1_000,
+    }),
     derivedStorageLoadMaxBytes: readInteger('CHAIN_DERIVED_STORAGE_LOAD_MAX_BYTES', 268_435_456, {
       minimum: 1_048_576,
       maximum: 4_294_967_296,
@@ -707,6 +820,10 @@ export function readConfig(): AppConfig {
     }),
     backfillPrefetchConcurrency,
     finalizedCatchupPrefetchConcurrency,
+    statsBacklogThresholdBlocks: readInteger('CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS', 64, {
+      minimum: 0,
+      maximum: 1_000_000,
+    }),
     priceStreamRefreshIntervalBlocks: readInteger('CHAIN_PRICE_STREAM_REFRESH_INTERVAL_BLOCKS', 0, {
       minimum: 0,
       maximum: 10_000_000,

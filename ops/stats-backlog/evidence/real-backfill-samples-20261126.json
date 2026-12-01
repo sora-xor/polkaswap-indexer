@@ -1,0 +1,1744 @@
+{
+ "findings": [
+  "Inside the 71-hour backfill, 70 of 71 XOR HOUR rows carry only the close price (with closeEvidence); open, high, low, supply and volume are absent. The one full row is the 18:00-19:00 hour of 12 November, sampled before the backfill began at 18:11:24.",
+  "No XOR DEFAULT (chart) snapshot exists inside the interval: the last is at 2026-11-12T18:08Z and the next at 2026-11-15T17:13Z.",
+  "All 71 network HOUR rows inside are flow-only (no liquidityUSD or activePools), including the pre-sampled 18:00-19:00 hour of 12 November, which lost its stock fields when it closed inside the backfill.",
+  "After the first backfill, the XOR HOUR row for 18:00-19:00 on 15 November is close-only and the network HOUR rows for 17:00-18:00 and 18:00-19:00 are flow-only, consistent with the second backfill after the 19:51 restart; the hours from 19:00 carry sampled fields again."
+ ],
+ "interval": {
+  "boundaryRows": {
+   "28343399": {
+    "id": "block-28343399",
+    "timestamp": 1794507078
+   },
+   "28343400": {
+    "id": "block-28343400",
+    "timestamp": 1794507084
+   },
+   "28380997": {
+    "id": "block-28380997",
+    "timestamp": 1794762636
+   },
+   "28380998": {
+    "id": "block-28380998",
+    "timestamp": 1794762642
+   }
+  },
+  "description": "startup backfill after the spec-141 restoration, 15 November (docs/reports/runtime-141-restoration-20261115.md, Catch-up)",
+  "firstBlock": 28343400,
+  "firstIso": "2026-11-12T18:11:24Z",
+  "firstTimestamp": 1794507084,
+  "lastBlock": 28380997,
+  "lastIso": "2026-11-15T17:10:36Z",
+  "lastTimestamp": 1794762636,
+  "secondBackfill": "the 19:51 UTC graceful restart drained the remaining ~1,185 blocks through the startup backfill again"
+ },
+ "limits": [
+  "This observes the startup backfill on real blocks, not a backlog session; a session over the same blocks is shown equivalent to the startup backfill only on synthetic blocks (tests/chain-stats-backlog*.spec.ts).",
+  "Chart rows for pools and order books, daily opens and MONTH completion evidence were not read.",
+  "No real session interval exists yet; the private admitted-copy rehearsal on Pi is where a session over real blocks can be compared with the live database."
+ ],
+ "observedAt": "2026-11-26",
+ "readWindow": {
+  "end": 1794784236,
+  "endIso": "2026-11-15T23:10:36Z",
+  "start": 1794485484,
+  "startIso": "2026-11-12T12:11:24Z"
+ },
+ "rows": {
+  "networkHour": [
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T12:57:18Z",
+    "region": "before",
+    "stockFields": true,
+    "timestamp": 1794488238
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T13:59:54Z",
+    "region": "before",
+    "stockFields": true,
+    "timestamp": 1794491994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T14:57:36Z",
+    "region": "before",
+    "stockFields": true,
+    "timestamp": 1794495456
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T15:58:36Z",
+    "region": "before",
+    "stockFields": true,
+    "timestamp": 1794499116
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T16:59:18Z",
+    "region": "before",
+    "stockFields": true,
+    "timestamp": 1794502758
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T17:57:48Z",
+    "region": "before",
+    "stockFields": true,
+    "timestamp": 1794506268
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T18:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794509994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T19:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794513594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T20:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794517194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T21:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794520794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T22:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794524394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-12T23:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794527994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T00:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794531594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T01:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794535194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T02:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794538794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T03:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794542394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T04:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794545994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T05:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794549594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T06:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794553194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T07:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794556794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T08:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794560394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T09:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794563994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T10:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794567594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T11:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794571194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T12:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794574794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T13:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794578394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T14:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794581994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T15:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794585594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T16:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794589194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T17:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794592794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T18:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794596394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T19:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794599994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T20:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794603594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T21:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794607194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T22:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794610794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-13T23:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794614394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T00:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794617994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T01:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794621594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T02:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794625194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T03:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794628794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T04:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794632394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T05:59:30Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794635970
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T06:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794639594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T07:59:48Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794643188
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T08:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794646794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T09:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794650394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T10:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794653994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T11:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794657594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T12:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794661194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T13:59:48Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794664788
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T14:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794668394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T15:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794671994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T16:59:48Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794675588
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T17:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794679194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T18:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794682794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T19:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794686394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T20:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794689994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T21:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794693594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T22:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794697194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-14T23:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794700794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T00:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794704394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T01:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794707994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T02:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794711594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T03:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794715194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T04:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794718794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T05:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794722394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T06:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794725994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T07:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794729594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T08:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794733194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T09:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794736794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T10:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794740394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T11:59:48Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794743988
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T12:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794747594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T13:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794751194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T14:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794754794
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T15:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794758394
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T16:59:54Z",
+    "region": "inside",
+    "stockFields": false,
+    "timestamp": 1794761994
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T17:59:54Z",
+    "region": "after",
+    "stockFields": false,
+    "timestamp": 1794765594
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T18:59:54Z",
+    "region": "after",
+    "stockFields": false,
+    "timestamp": 1794769194
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T19:58:36Z",
+    "region": "after",
+    "stockFields": true,
+    "timestamp": 1794772716
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T20:59:42Z",
+    "region": "after",
+    "stockFields": true,
+    "timestamp": 1794776382
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T21:58:24Z",
+    "region": "after",
+    "stockFields": true,
+    "timestamp": 1794779904
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T22:59:36Z",
+    "region": "after",
+    "stockFields": true,
+    "timestamp": 1794783576
+   },
+   {
+    "flowAggregation": "CALENDAR",
+    "iso": "2026-11-15T23:10:36Z",
+    "region": "after",
+    "stockFields": true,
+    "timestamp": 1794784236
+   }
+  ],
+  "xorDefaultTimestamps": [
+   1794485556,
+   1794485898,
+   1794486234,
+   1794486570,
+   1794486744,
+   1794487092,
+   1794487404,
+   1794487758,
+   1794488088,
+   1794488238,
+   1794488586,
+   1794488916,
+   1794489246,
+   1794489426,
+   1794489774,
+   1794490104,
+   1794490428,
+   1794490758,
+   1794490920,
+   1794491256,
+   1794491592,
+   1794491994,
+   1794492162,
+   1794492474,
+   1794492852,
+   1794493170,
+   1794493332,
+   1794493668,
+   1794493986,
+   1794494322,
+   1794494646,
+   1794494964,
+   1794495282,
+   1794495456,
+   1794495774,
+   1794496110,
+   1794496422,
+   1794496776,
+   1794496938,
+   1794497262,
+   1794497604,
+   1794497934,
+   1794498276,
+   1794498588,
+   1794498750,
+   1794499116,
+   1794499440,
+   1794499764,
+   1794499932,
+   1794500334,
+   1794500664,
+   1794500964,
+   1794501138,
+   1794501456,
+   1794501786,
+   1794502098,
+   1794502422,
+   1794502758,
+   1794503082,
+   1794503250,
+   1794503592,
+   1794503904,
+   1794504252,
+   1794504594,
+   1794504750,
+   1794505116,
+   1794505428,
+   1794505782,
+   1794506094,
+   1794506268,
+   1794506592,
+   1794506910,
+   1794762828,
+   1794763164,
+   1794763326,
+   1794763680,
+   1794764016,
+   1794764190,
+   1794772380,
+   1794772716,
+   1794773040,
+   1794773370,
+   1794773544,
+   1794773880,
+   1794774228,
+   1794774570,
+   1794774882,
+   1794775074,
+   1794775392,
+   1794775734,
+   1794776046,
+   1794776382,
+   1794776556,
+   1794776886,
+   1794777234,
+   1794777582,
+   1794777762,
+   1794778086,
+   1794778404,
+   1794778764,
+   1794779076,
+   1794779238,
+   1794779556,
+   1794779904,
+   1794780258,
+   1794780576,
+   1794780744,
+   1794781086,
+   1794781416,
+   1794781740,
+   1794782070,
+   1794782394,
+   1794782550,
+   1794782904,
+   1794783252,
+   1794783576,
+   1794783744,
+   1794784092
+  ],
+  "xorHour": [
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T12:59:54Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "before",
+    "supply": true,
+    "timestamp": 1794488394,
+    "volume": true
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T13:59:54Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "before",
+    "supply": true,
+    "timestamp": 1794491994,
+    "volume": true
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T14:59:54Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "before",
+    "supply": true,
+    "timestamp": 1794495594,
+    "volume": true
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T15:59:54Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "before",
+    "supply": true,
+    "timestamp": 1794499194,
+    "volume": true
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T16:59:54Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "before",
+    "supply": true,
+    "timestamp": 1794502794,
+    "volume": true
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T17:59:54Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "before",
+    "supply": true,
+    "timestamp": 1794506394,
+    "volume": true
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T18:59:54Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "inside",
+    "supply": true,
+    "timestamp": 1794509994,
+    "volume": true
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T19:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794513594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T20:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794517194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T21:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794520794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T22:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794524394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-12T23:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794527994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T00:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794531594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T01:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794535194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T02:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794538794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T03:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794542394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T04:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794545994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T05:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794549594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T06:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794553194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T07:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794556794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T08:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794560394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T09:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794563994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T10:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794567594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T11:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794571194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T12:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794574794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T13:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794578394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T14:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794581994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T15:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794585594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T16:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794589194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T17:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794592794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T18:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794596394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T19:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794599994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T20:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794603594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T21:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794607194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T22:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794610794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-13T23:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794614394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T00:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794617994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T01:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794621594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T02:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794625194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T03:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794628794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T04:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794632394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T05:59:30Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794635970,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T06:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794639594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T07:59:48Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794643188,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T08:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794646794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T09:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794650394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T10:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794653994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T11:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794657594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T12:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794661194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T13:59:48Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794664788,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T14:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794668394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T15:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794671994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T16:59:48Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794675588,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T17:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794679194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T18:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794682794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T19:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794686394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T20:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794689994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T21:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794693594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T22:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794697194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-14T23:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794700794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T00:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794704394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T01:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794707994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T02:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794711594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T03:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794715194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T04:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794718794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T05:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794722394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T06:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794725994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T07:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794729594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T08:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794733194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T09:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794736794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T10:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794740394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T11:59:48Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794743988,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T12:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794747594,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T13:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794751194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T14:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794754794,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T15:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794758394,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T16:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "inside",
+    "supply": false,
+    "timestamp": 1794761994,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T17:59:54Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "after",
+    "supply": true,
+    "timestamp": 1794765594,
+    "volume": true
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T18:59:54Z",
+    "priceFields": [
+     "close"
+    ],
+    "region": "after",
+    "supply": false,
+    "timestamp": 1794769194,
+    "volume": false
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T19:59:54Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "after",
+    "supply": true,
+    "timestamp": 1794772794,
+    "volume": true
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T20:59:54Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "after",
+    "supply": true,
+    "timestamp": 1794776394,
+    "volume": true
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T21:59:54Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "after",
+    "supply": true,
+    "timestamp": 1794779994,
+    "volume": true
+   },
+   {
+    "closeEvidence": true,
+    "iso": "2026-11-15T22:59:48Z",
+    "priceFields": [
+     "close",
+     "high",
+     "low",
+     "open"
+    ],
+    "region": "after",
+    "supply": true,
+    "timestamp": 1794783588,
+    "volume": true
+   }
+  ]
+ },
+ "schema": "pi-stats-backlog-real-samples-v1",
+ "source": {
+  "endpoint": "https://pi.soramitsu.io/graphql (public, read-only GraphQL; the reads the Stats and Swap charts issue)",
+  "hostAccess": false,
+  "writerAtObservation": "production Stats writer on Pi (bridge-history layer zz-115)"
+ },
+ "summary": {
+  "networkHourRows": {
+   "byRegionAndStockFields": {
+    "after|stock=False": 2,
+    "after|stock=True": 5,
+    "before|stock=True": 6,
+    "inside|stock=False": 71
+   }
+  },
+  "xorDefaultRows": {
+   "after": 46,
+   "before": 72,
+   "firstAfterIso": "2026-11-15T17:13:48Z",
+   "inside": 0,
+   "lastBeforeIso": "2026-11-12T18:08:30Z"
+  },
+  "xorHourRows": {
+   "byRegionAndPriceFields": {
+    "after|close": 1,
+    "after|close,high,low,open": 5,
+    "before|close,high,low,open": 6,
+    "inside|close": 70,
+    "inside|close,high,low,open": 1
+   }
+  }
+ },
+ "whySessionsMatch": "A backlog session runs the startup backfill path (indexFetchedBlock with backfill semantics and the rolling windows), so it writes these rows the same way for its own interval."
+}

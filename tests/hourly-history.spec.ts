@@ -5,14 +5,18 @@ import type { IndexerDocument } from '../src/repository/types.js';
 import { ChainIndexer } from '../src/worker/chain.js';
 import {
   assetHourlyCloseId, buildAssetHourlyCloseDocumentsAtBoundary, deriveAssetPrices, directXorPoolEvidence,
-  HOURLY_HISTORY_ASSETS, HOURLY_HISTORY_GENESIS,
-  type AssetHourlyCloseInput, type HourlyBoundaryBlock,
+  HOURLY_HISTORY_ASSETS, HOURLY_HISTORY_ASSET_IDS, HOURLY_HISTORY_GENESIS, MAX_HOURLY_HISTORY_TARGETS,
+  selectHourlyHistoryTargets, validateHourlyHistoryTargets,
+  type AssetHourlyCloseInput, type HourlyBoundaryBlock, type HourlyHistoryTarget,
 } from '../src/worker/hourly-history.js';
+import { pinnedValuationStorage } from './pinned-valuation-storage.js';
 
 const SCALE = 10n ** 18n;
 const XOR = HOURLY_HISTORY_ASSETS[0]!.id;
 const KUSD = HOURLY_HISTORY_ASSETS[4]!.id;
 const LLD = HOURLY_HISTORY_ASSETS[5]!.id;
+const CUSTOM = `0x${'a'.repeat(64)}`;
+const ROUTE_ONLY = `0x${'b'.repeat(64)}`;
 const before = { height: 100, hash: `0x${'1'.repeat(64)}`, timestamp: 7199 };
 const after = { height: 101, hash: `0x${'2'.repeat(64)}`, timestamp: 7201 };
 
@@ -25,6 +29,199 @@ function input(): AssetHourlyCloseInput {
     prices: new Map(HOURLY_HISTORY_ASSETS.map((asset) => [asset.id, SCALE])),
   };
 }
+
+describe('explicit bounded hourly-history targets', () => {
+  it('clones provenance descriptors and keeps the original immutable seven defaults', () => {
+    const targets = [{ id: CUSTOM, symbol: 'ORIGINAL' }];
+    const validated = validateHourlyHistoryTargets(targets);
+    targets[0]!.symbol = 'CHANGED';
+    expect(validated).toEqual([{ id: CUSTOM, symbol: 'ORIGINAL' }]);
+    expect(validated).not.toBe(targets);
+    expect(Object.isFrozen(HOURLY_HISTORY_ASSETS)).toBe(true);
+    expect(HOURLY_HISTORY_ASSETS.every(Object.isFrozen)).toBe(true);
+    expect(HOURLY_HISTORY_ASSETS).toHaveLength(7);
+    expect([...HOURLY_HISTORY_ASSET_IDS]).toEqual(HOURLY_HISTORY_ASSETS.map((asset) => asset.id));
+    const source = input();
+    source.assets.set(CUSTOM, { id: CUSTOM, symbol: 'ACTUAL', decimals: 6 });
+    source.prices.set(CUSTOM, SCALE);
+    expect(buildAssetHourlyCloseDocumentsAtBoundary(source).map((row) => row.data.assetId)).toEqual(HOURLY_HISTORY_ASSETS.map((asset) => asset.id));
+  });
+
+  it.each([
+    undefined, null, {}, [], [{ id: 'not-an-id', symbol: 'TOKEN' }],
+    [{ id: `0x${'A'.repeat(64)}`, symbol: 'TOKEN' }], [{ id: CUSTOM, symbol: '' }],
+    [{ id: CUSTOM, symbol: ' ' }], [{ id: CUSTOM, symbol: 'x'.repeat(129) }],
+    [{ id: CUSTOM, symbol: 'A' }, { id: CUSTOM, symbol: 'B' }], [{ id: XOR, symbol: 'OTHER' }],
+  ])('rejects malformed, duplicate or renamed known catalogue identities (%o)', (targets) => {
+    expect(() => validateHourlyHistoryTargets(targets)).toThrow('hourly history target');
+  });
+
+  it('rejects hidden/extra fields, accessors, nonplain descriptors and sparse entries without invoking getters', () => {
+    const getter = vi.fn(() => CUSTOM);
+    const accessor = { get id() { return getter(); }, symbol: 'TOKEN' };
+    const hidden = Object.defineProperty({ id: CUSTOM, symbol: 'TOKEN' }, 'extra', { value: true });
+    const concealedId = Object.defineProperty({ symbol: 'TOKEN' }, 'id', { value: CUSTOM });
+    const symbolField = { id: CUSTOM, symbol: 'TOKEN', [Symbol('extra')]: true };
+    class Descriptor { id = CUSTOM; symbol = 'TOKEN'; }
+    const inherited = Object.assign(Object.create({ inherited: true }), { id: CUSTOM, symbol: 'TOKEN' });
+    for (const descriptor of [{ id: CUSTOM, symbol: 'TOKEN', extra: true }, hidden, concealedId, symbolField,
+      accessor, new Descriptor(), inherited, Object.assign(Object.create(null), { id: CUSTOM, symbol: 'TOKEN' })]) {
+      expect(() => validateHourlyHistoryTargets([descriptor])).toThrow('hourly history target');
+    }
+    expect(getter).not.toHaveBeenCalled();
+    expect(() => validateHourlyHistoryTargets(new Array(1))).toThrow('hourly history target');
+  });
+
+  it('accepts exactly the target bound and rejects one additional descriptor', () => {
+    const targets = Array.from({ length: MAX_HOURLY_HISTORY_TARGETS }, (_, index) => ({
+      id: `0x${BigInt(index + 1).toString(16).padStart(64, '0')}`, symbol: `T${index}`,
+    }));
+    expect(validateHourlyHistoryTargets(targets)).toHaveLength(512);
+    expect(() => validateHourlyHistoryTargets([...targets, { id: CUSTOM, symbol: 'EXTRA' }])).toThrow('count');
+  });
+
+  it('records non-seven metadata/precision and historical rename separately from requested provenance', () => {
+    const source = input();
+    source.targets = [{ id: CUSTOM, symbol: 'CATALOGUE_NAME' }];
+    source.assets.set(CUSTOM, { id: CUSTOM, symbol: 'HISTORICAL_NAME', decimals: 6 });
+    source.prices.set(CUSTOM, 1234567890123456789n);
+    source.xorPoolsComplete = true;
+    source.pools = [{ baseAssetId: CUSTOM, targetAssetId: XOR, baseAssetReserves: 1234567n, targetAssetReserves: 2n * SCALE }];
+    const rows = buildAssetHourlyCloseDocumentsAtBoundary(source);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.data).toMatchObject({ assetId: CUSTOM, priceUSD: { close: '1.234567890123456789' }, closeEvidence: {
+      requestedSymbol: 'CATALOGUE_NAME', symbol: 'HISTORICAL_NAME', decimals: 6, xorPool: {
+        baseAssetId: XOR, targetAssetId: CUSTOM, baseAssetReserves: (2n * SCALE).toString(), targetAssetReserves: '1234567',
+        baseDecimals: 18, targetDecimals: 6,
+      },
+    } });
+  });
+
+  it('keeps builder scope explicit even when a price route includes another canonical asset', () => {
+    const source = input();
+    source.targets = [{ id: CUSTOM, symbol: 'CUSTOM' }];
+    source.assets.set(CUSTOM, { id: CUSTOM, symbol: 'CUSTOM', decimals: 8 });
+    source.assets.set(ROUTE_ONLY, { id: ROUTE_ONLY, symbol: 'ROUTE', decimals: 12 });
+    source.prices.set(CUSTOM, SCALE); source.prices.set(ROUTE_ONLY, SCALE);
+    const route = { baseAssetId: ROUTE_ONLY, targetAssetId: CUSTOM, baseAssetReserves: 500n, targetAssetReserves: 100n };
+    source.pools = [route]; source.priceRoutes = new Map([[CUSTOM, [route]]]);
+    const rows = buildAssetHourlyCloseDocumentsAtBoundary(source);
+    expect(rows.map((row) => row.data.assetId)).toEqual([CUSTOM]);
+    expect(rows[0]?.data.closeEvidence).toMatchObject({ symbol: 'CUSTOM', decimals: 8, pools: [{ baseAssetId: ROUTE_ONLY }] });
+  });
+
+  it.each([
+    { id: ROUTE_ONLY, symbol: 'ACTUAL', decimals: 6 }, { id: CUSTOM, symbol: '', decimals: 6 },
+    { id: CUSTOM, symbol: 'x'.repeat(129), decimals: 6 }, { id: CUSTOM, symbol: 'ACTUAL', decimals: -1 },
+    { id: CUSTOM, symbol: 'ACTUAL', decimals: 37 }, { id: CUSTOM, symbol: 'ACTUAL', decimals: 6.5 },
+  ])('rejects invalid actual non-seven metadata rather than inventing a descriptor (%o)', (metadata) => {
+    const source = input(); source.targets = [{ id: CUSTOM, symbol: 'REQUESTED' }];
+    source.assets.set(CUSTOM, metadata);
+    expect(() => buildAssetHourlyCloseDocumentsAtBoundary(source)).toThrow('metadata mismatch');
+    source.xorPoolsComplete = true; source.pools = [];
+    expect(() => directXorPoolEvidence(CUSTOM, source)).toThrow('metadata mismatch');
+    const eligible = { baseAssetId: XOR, targetAssetId: CUSTOM, baseAssetReserves: SCALE + 1n, targetAssetReserves: 2n };
+    expect(() => selectHourlyHistoryTargets(source.assets, [eligible])).toThrow('metadata mismatch');
+  });
+
+  it('retains missing/zero/unknown semantics for an explicit non-seven target', () => {
+    const source = input(); source.targets = [{ id: CUSTOM, symbol: 'REQUESTED' }];
+    source.prices.set(CUSTOM, SCALE); source.pools = []; source.xorPoolsComplete = true;
+    let row = buildAssetHourlyCloseDocumentsAtBoundary(source)[0]!;
+    expect(row.data.closeEvidence).toMatchObject({ availability: 'metadata-unavailable', symbol: null, decimals: null });
+    expect(row.data.closeEvidence).not.toHaveProperty('xorPool');
+    source.assets.set(CUSTOM, { id: CUSTOM, symbol: 'ACTUAL', decimals: 8 }); source.prices.delete(CUSTOM);
+    row = buildAssetHourlyCloseDocumentsAtBoundary(source)[0]!;
+    expect(row.data.closeEvidence).toMatchObject({ availability: 'price-unavailable', xorPool: null, marketStatus: 'no-observed-pool' });
+    source.pools = [{ baseAssetId: XOR, targetAssetId: CUSTOM, baseAssetReserves: 0n, targetAssetReserves: 19n }];
+    row = buildAssetHourlyCloseDocumentsAtBoundary(source)[0]!;
+    expect(row.data.closeEvidence).toMatchObject({ xorPool: { baseAssetReserves: '0', targetAssetReserves: '19', targetDecimals: 8 } });
+    source.xorPoolsComplete = undefined;
+    expect(buildAssetHourlyCloseDocumentsAtBoundary(source)[0]?.data.closeEvidence).not.toHaveProperty('xorPool');
+    source.targets = null as unknown as HourlyHistoryTarget[];
+    expect(() => buildAssetHourlyCloseDocumentsAtBoundary(source)).toThrow('target count');
+  });
+
+  it('unions positive complete direct pools with prior tracking, preserves descriptor rename and sorts IDs', () => {
+    const source = input();
+    source.assets.set(CUSTOM, { id: CUSTOM, symbol: 'CURRENT_NAME', decimals: 6 });
+    source.assets.set(ROUTE_ONLY, { id: ROUTE_ONLY, symbol: 'NEW_TARGET', decimals: 12 });
+    const prior = [...HOURLY_HISTORY_ASSETS, { id: CUSTOM, symbol: 'ORIGINAL_NAME' }];
+    const pools = [
+      { baseAssetId: CUSTOM, targetAssetId: XOR, baseAssetReserves: 5n, targetAssetReserves: SCALE + 1n },
+      { baseAssetId: XOR, targetAssetId: ROUTE_ONLY, baseAssetReserves: SCALE + 1n, targetAssetReserves: 7n },
+    ];
+    const targets = selectHourlyHistoryTargets(source.assets, pools, prior);
+    expect(targets).toHaveLength(9);
+    expect(targets.find((target) => target.id === CUSTOM)?.symbol).toBe('ORIGINAL_NAME');
+    expect(targets.find((target) => target.id === ROUTE_ONLY)?.symbol).toBe('NEW_TARGET');
+    expect(targets.map((target) => target.id)).toEqual(targets.map((target) => target.id).sort());
+    expect(selectHourlyHistoryTargets(source.assets, [...pools].reverse(), prior)).toEqual(targets);
+    expect(selectHourlyHistoryTargets(source.assets, pools, [...prior].reverse())).toEqual(targets);
+    source.assets.delete(CUSTOM);
+    const retained = selectHourlyHistoryTargets(source.assets, [], targets);
+    expect(retained).toEqual(targets);
+    source.targets = retained; source.pools = []; source.xorPoolsComplete = true;
+    expect(buildAssetHourlyCloseDocumentsAtBoundary(source).find((row) => row.data.assetId === CUSTOM)?.data.closeEvidence)
+      .toMatchObject({ requestedSymbol: 'ORIGINAL_NAME', availability: 'metadata-unavailable', symbol: null });
+  });
+
+  it('applies the raw one-XOR18 threshold without changing USD oracle eligibility or default count', () => {
+    const source = input(); source.assets.set(CUSTOM, { id: CUSTOM, symbol: 'CUSTOM', decimals: 6 });
+    const pool = { baseAssetId: XOR, targetAssetId: CUSTOM, baseAssetReserves: SCALE, targetAssetReserves: 1n };
+    expect(selectHourlyHistoryTargets(source.assets, [pool])).toHaveLength(7);
+    expect(selectHourlyHistoryTargets(source.assets, [{ ...pool, baseAssetReserves: SCALE + 1n, targetAssetReserves: 0n }])).toHaveLength(7);
+    expect(selectHourlyHistoryTargets(source.assets, [{ ...pool, baseAssetReserves: SCALE + 1n }])).toHaveLength(8);
+    expect(selectHourlyHistoryTargets(source.assets, [{ ...pool, baseAssetReserves: SCALE + 1n }]).find((target) => target.id === CUSTOM))
+      .toEqual({ id: CUSTOM, symbol: 'CUSTOM' });
+    expect(deriveAssetPrices(source.assets, [{ ...pool, baseAssetReserves: SCALE + 1n }]).has(CUSTOM)).toBe(false);
+    source.assets.get(XOR)!.decimals = 6;
+    expect(() => selectHourlyHistoryTargets(source.assets, [pool])).toThrow('XOR18');
+  });
+
+  it('rejects ambiguous direct pairs, malformed reserves/state, invalid prior descriptors and target overflow', () => {
+    const source = input(); source.assets.set(CUSTOM, { id: CUSTOM, symbol: 'CUSTOM', decimals: 6 });
+    const pool = { baseAssetId: XOR, targetAssetId: CUSTOM, baseAssetReserves: SCALE + 1n, targetAssetReserves: 2n };
+    expect(() => selectHourlyHistoryTargets(source.assets, [pool, { ...pool }])).toThrow('Ambiguous');
+    expect(() => selectHourlyHistoryTargets(source.assets, [pool, { ...pool, baseAssetId: CUSTOM, targetAssetId: XOR }])).toThrow('Ambiguous');
+    for (const value of [-1n, 1n << 128n]) expect(() => selectHourlyHistoryTargets(source.assets, [{ ...pool, targetAssetReserves: value }])).toThrow('reserves');
+    expect(() => selectHourlyHistoryTargets(source.assets, [{ ...pool, targetAssetId: 'invalid' }])).toThrow('pool identity');
+    expect(() => selectHourlyHistoryTargets(source.assets, [], [{ id: XOR, symbol: 'NOT_XOR' }])).toThrow('target identity');
+    source.assets.set(KUSD, { id: KUSD, symbol: 'NOT_KUSD', decimals: 18 });
+    expect(() => selectHourlyHistoryTargets(source.assets, [pool])).toThrow('metadata mismatch');
+    source.assets.get(KUSD)!.symbol = 'KUSD';
+    const full = Array.from({ length: MAX_HOURLY_HISTORY_TARGETS }, (_, index) => ({
+      id: `0x${BigInt(index + 1).toString(16).padStart(64, '0')}`, symbol: `T${index}`,
+    }));
+    expect(() => selectHourlyHistoryTargets(source.assets, [pool], full)).toThrow('target limit');
+    expect(() => directXorPoolEvidence('not-an-id', source)).toThrow('metadata mismatch');
+  });
+
+  it('tolerates unrelated route metadata/pools while fully validating all direct XOR ambiguity and reserves', () => {
+    const source = input(); source.assets.set(CUSTOM, { id: CUSTOM, symbol: 'CUSTOM', decimals: 6 });
+    source.assets.set(ROUTE_ONLY, { id: 'malformed-incidental-id', symbol: '', decimals: 99 });
+    source.assets.set('unrelated-map-key', { id: 'unrelated-map-key', symbol: '', decimals: -1 });
+    const direct = { baseAssetId: XOR, targetAssetId: CUSTOM, baseAssetReserves: SCALE + 1n, targetAssetReserves: 2n };
+    const incidental = { baseAssetId: 'noncanonical-route', targetAssetId: 'noncanonical-route', baseAssetReserves: -1n, targetAssetReserves: 1n << 128n };
+    expect(selectHourlyHistoryTargets(source.assets, [incidental, direct])).toHaveLength(8);
+    source.assets.get(CUSTOM)!.symbol = '';
+    const shallow = { ...direct, baseAssetReserves: SCALE };
+    expect(selectHourlyHistoryTargets(source.assets, [incidental, shallow])).toHaveLength(7);
+    expect(() => selectHourlyHistoryTargets(source.assets, [shallow, { ...shallow }])).toThrow('Ambiguous');
+    expect(() => selectHourlyHistoryTargets(source.assets, [{ ...shallow, targetAssetReserves: -1n }])).toThrow('reserves');
+    source.assets.delete(CUSTOM);
+    expect(() => selectHourlyHistoryTargets(source.assets, [shallow, { ...shallow }])).toThrow('Ambiguous');
+    expect(() => selectHourlyHistoryTargets(source.assets, [{ ...shallow, targetAssetReserves: 1n << 128n }])).toThrow('reserves');
+    expect(() => selectHourlyHistoryTargets(source.assets, [{ ...shallow, targetAssetId: XOR }])).toThrow('pool identity');
+  });
+
+  it('requires canonical XOR18 precision before emitting direct-pair or XOR-self evidence', () => {
+    const source = input(); source.assets.get(XOR)!.decimals = 6;
+    source.xorPoolsComplete = true; source.pools = [];
+    expect(() => directXorPoolEvidence(KUSD, source)).toThrow('XOR18');
+    expect(() => directXorPoolEvidence(XOR, source)).toThrow('XOR18');
+  });
+});
 
 describe('durable hourly close evidence', () => {
   it.each([undefined, null, '', '1e1', false])('never infers historical asset precision (%s)', (precision) => {
@@ -194,9 +391,9 @@ describe('durable hourly close evidence', () => {
 });
 
 /** Exercise the real finalization path with RPC/storage only replaced at their I/O boundaries. */
-function collector() {
+function collector(snapshotRetentionMode: 'all' | 'rolling' = 'all') {
   const repository = new MemoryRepository();
-  const worker = new ChainIndexer({ ...readConfig(), priceStreamRefreshIntervalBlocks: 0 }, repository);
+  const worker = new ChainIndexer({ ...readConfig(), priceStreamRefreshIntervalBlocks: 0, snapshotRetentionMode }, repository);
   const internal = worker as unknown as {
     api: unknown;
     observedGenesisHash: string;
@@ -207,11 +404,14 @@ function collector() {
     createAssetDocuments: (...args: unknown[]) => Promise<IndexerDocument[]>;
     retireExpiredChartSnapshotBuckets: (groups: unknown[], height: number, timestamp: number) => Promise<void>;
   };
-  internal.api = { genesisHash: { toString: () => HOURLY_HISTORY_GENESIS } };
-  // The current worker requires the reviewed genesis before persisting chainState.
   internal.observedGenesisHash = HOURLY_HISTORY_GENESIS;
+  internal.api = { genesisHash: { toString: () => HOURLY_HISTORY_GENESIS } };
   internal.previousHourlyHistoryBlock = { ...before };
-  internal.getHistoricalValuationQueryAt = vi.fn(async () => ({ denomination: { denominator: async () => ({ toString: () => input().denominator }) } }));
+  internal.getHistoricalValuationQueryAt = vi.fn(async () => ({
+    // The close reads metadata and reserves from the pinned `before` state, which matches `state` here.
+    ...pinnedValuationStorage(() => state),
+    denomination: { denominator: async () => ({ toString: () => input().denominator }) },
+  }));
   internal.prepareHistoricalValuationAdvance = vi.fn(async () => ({ blockHeight: after.height, assets: [], pools: [] }));
   const source = input();
   const state = {
@@ -234,7 +434,7 @@ describe('finalized-block hourly collection', () => {
     expect(snapshots).toHaveLength(7);
     expect(snapshots.every((row) => row.timestamp === before.timestamp)).toBe(true);
     expect(snapshots.find((row) => row.data.assetId === KUSD)?.data.closeEvidence).toHaveProperty('xorPool', null);
-    expect(test.internal.getHistoricalValuationQueryAt).toHaveBeenCalledWith(before.height);
+    expect(test.internal.getHistoricalValuationQueryAt).toHaveBeenCalledWith(before.height, before.hash, undefined, expect.any(Function));
     expect((await test.repository.get('updatesStreams', 'chainState'))?.blockHeight).toBe(after.height);
     expect(test.internal.previousHourlyHistoryBlock).toEqual(after);
   });
@@ -305,7 +505,7 @@ describe('finalized-block hourly collection', () => {
   });
 
   it('retains major-token HOUR observations while expiring old ordinary chart buckets', async () => {
-    const test = collector();
+    const test = collector('rolling');
     const rows: IndexerDocument[] = [
       { collection: 'assetSnapshots', id: 'major-hour', timestamp: 1, data: { type: 'HOUR', assetId: XOR, timestamp: 1 } },
       { collection: 'assetSnapshots', id: 'other-hour', timestamp: 1, data: { type: 'HOUR', assetId: 'other', timestamp: 1 } },
