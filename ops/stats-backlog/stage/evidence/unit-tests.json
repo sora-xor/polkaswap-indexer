@@ -1,0 +1,40 @@
+{
+  "controller": {
+    "command": "python3 -B -m unittest discover -s tests -p test_*.py",
+    "result": "OK",
+    "tests": 111
+  },
+  "writer": {
+    "backlogSpecs": {
+      "files": [
+        "tests/chain-stats-backlog.spec.ts",
+        "tests/chain-stats-backlog-layer.spec.ts"
+      ],
+      "passed": 26,
+      "tests": 26
+    },
+    "build": "tsc -p tsconfig.json && node scripts/copy-runtime.mjs: clean",
+    "commit": "dd90c456d22748e7296bfdce9c02b14d19fd4983",
+    "fullSuite": {
+      "baseComparison": "Rerun alone under the same load, the same two files fail on unmodified 8e0f3d9 (5 failures) and on dd90c45 (4).",
+      "command": "node_modules/.bin/vitest run --testTimeout=180000 --no-file-parallelism",
+      "failures": [
+        "tests/chain-rpc-rejections.spec.ts x3: spawnSync node ETIMEDOUT (20 s) under load",
+        "tests/swap-history-index.spec.ts x1: 120 s timeout under load"
+      ],
+      "files": {
+        "count": 172,
+        "failed": 2,
+        "passed": 166,
+        "skipped": 4
+      },
+      "seconds": 5084.19,
+      "tests": {
+        "count": 4227,
+        "failed": 4,
+        "passed": 4124,
+        "skipped": 99
+      }
+    }
+  }
+}

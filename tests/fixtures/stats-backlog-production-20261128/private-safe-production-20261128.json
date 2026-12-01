@@ -1,0 +1,88 @@
+{
+ "capturedAt": "2026-11-28T10:24:02Z",
+ "source": "diag3.out",
+ "unit": "pi-canonical-stats-live.service",
+ "entries": [
+  {
+   "source": "96-public-burn.conf",
+   "sourceSha256": "b7d1583d2eaa0a20a1af175d75f0075e7bbd5922c86b1f1fb78ca9a71a1b75d0",
+   "line": 3,
+   "directive": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py 6ed306342563791cf1cc089af47d41fd7679bb6ab67c6b698ddaefbd1f1ad58d production",
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py 6ed306342563791cf1cc089af47d41fd7679bb6ab67c6b698ddaefbd1f1ad58d production",
+   "program": "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py",
+   "programSha256": "06d92ecf14fe4f8b80021503111fc6a07a00cf6e9224daaf11c43698edcd5eaa"
+  },
+  {
+   "source": "97-data-integrity.conf",
+   "sourceSha256": "24c51ae7d21754ded796b4b364df62330a09fdb16028764d32bdc64710914358",
+   "line": 3,
+   "directive": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py ba8706909c05a96b2b6d6aa1c28943ca858d5c023e4be59f022b33a8e0bf4e3c production",
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py ba8706909c05a96b2b6d6aa1c28943ca858d5c023e4be59f022b33a8e0bf4e3c production",
+   "program": "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py",
+   "programSha256": "e8f31574d60afa1baa85356f95c901e5a4555ec6b436c77e31283a459a25f3ad"
+  },
+  {
+   "source": "98-history-staking.conf",
+   "sourceSha256": "9dca383f2c014f9a714420812183037f9cb939220ecebcc2e043bd265a367870",
+   "line": 3,
+   "directive": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py dddf33fda3ae022938271d679687b660dbbc466b8c9ef4d474fe0d0b7fb75060 production",
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py dddf33fda3ae022938271d679687b660dbbc466b8c9ef4d474fe0d0b7fb75060 production",
+   "program": "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py",
+   "programSha256": "e60666e2169cf0438627fed6a6302ee9ea970af5e84cf48f73c73be647f82c01"
+  },
+  {
+   "source": "99-activity-coverage.conf",
+   "sourceSha256": "4e2825cb7ce344ef0aa1e89e81f283bccdd275a07a4663ab879366da055df9d4",
+   "line": 3,
+   "directive": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py 31bb9cada5d1d53d87cccca46022340e7d3670bee1cf591e06ca12a14ccdcfd1 production",
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py 31bb9cada5d1d53d87cccca46022340e7d3670bee1cf591e06ca12a14ccdcfd1 production",
+   "program": "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py",
+   "programSha256": "3043e02f1881e418a05630c87953d3256750a04ee8a5809f76aa4e0fd0c40d90"
+  },
+  {
+   "source": "zz-100-wire-suffix.conf",
+   "sourceSha256": "c95f8e2211b16ec195375902d6a0deea7dbc0415822dc44495ba1c6f137da6e0",
+   "line": 3,
+   "directive": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py 421435c473ff13a181e94c6f996e5394466826dcc1ed2d3f233ce99eccedc2cf production",
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py 421435c473ff13a181e94c6f996e5394466826dcc1ed2d3f233ce99eccedc2cf production",
+   "program": "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py",
+   "programSha256": "2084d47f3af158abc115a1ae40474882af29a9b4a39c27244d97f12a5395f996"
+  },
+  {
+   "source": "zz-101-closed-vaults.conf",
+   "sourceSha256": "cd2595f18686d6fc8f0d826a6d5fe5551c05bd241095050c4bc847c807ec84cc",
+   "line": 3,
+   "directive": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py c289cc3f88a089a85a24ef2e7f3e3d7a297851896c5bf4300ca8998648def075 production",
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py c289cc3f88a089a85a24ef2e7f3e3d7a297851896c5bf4300ca8998648def075 production",
+   "program": "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py",
+   "programSha256": "4befb1f803e01003cecf773d72d6ed9d71bd89f30d0063829b25dfa45d065c5f"
+  },
+  {
+   "source": "zz-102-current-quotes.conf",
+   "sourceSha256": "d6cacc06a66332158bb5421f9996d701cbada51badc81fb2719d1afd257b4095",
+   "line": 3,
+   "directive": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py 2d793ad3a2a00355b2372d085bd51f26bb20e4dc6c84825858101adda886050d production",
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py 2d793ad3a2a00355b2372d085bd51f26bb20e4dc6c84825858101adda886050d production",
+   "program": "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py",
+   "programSha256": "dd1c7d3a0b82499ef4ef5ffaf6c1f7e223b5cf61d68f23e07f4d840a5e3baa13"
+  },
+  {
+   "source": "zz-103-backed-books.conf",
+   "sourceSha256": "4977947aa19c1938e9505c92a9d5e3867d92f05d4f3286bfe201288e49e5e79d",
+   "line": 3,
+   "directive": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py a26eeb398f63e1d035f6cfa3cf823b28b7be7c34e976bee205267f4e43af4bf2 production",
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py a26eeb398f63e1d035f6cfa3cf823b28b7be7c34e976bee205267f4e43af4bf2 production",
+   "program": "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py",
+   "programSha256": "74a71fd4ce8cc734962ce457949bb9d06e2f7cbc1f005a6b3534d222ac0bec8d"
+  },
+  {
+   "source": "zz-104-historical-tonswap.conf",
+   "sourceSha256": "21e14d7ddfba2bba012635fbdb7157bb39fcc782dc9cf6c5a0b3fea046181cd9",
+   "line": 3,
+   "directive": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py 541fab92d870e4619825a3dc6f886ed14df2928fcba0432a1e8df603b2451678 production",
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py 541fab92d870e4619825a3dc6f886ed14df2928fcba0432a1e8df603b2451678 production",
+   "program": "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py",
+   "programSha256": "2369fc8c10c89c022c7ff96e77dc574f961c0fa67e892d8a640656361fde437b"
+  }
+ ]
+}

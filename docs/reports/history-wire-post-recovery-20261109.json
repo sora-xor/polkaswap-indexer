@@ -1,0 +1,58 @@
+{
+  "schema": "pi-history-wire-alias-scan-v1",
+  "first": 28191817,
+  "last": 28298054,
+  "firstParent": "0x60b63e40ce4de9b9c1408bf7455a6f5ced796825f2437a0ee8496476d80c56d6",
+  "pinnedEnd": "0x129eee594a3c903bea5cfcbd09f9bf52030c0d555a00a2baeff6b76cc540c4f4",
+  "genesisHash": "0x7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5",
+  "nativeSha256": "4164d5c3a7ad9c6be82b29f650dea708636d9465428aa26a6f7b4824d11aeaa8",
+  "verifiedPageManifestSha256": "824cdd05fb78ef2308f415b161d466e9676ffc4d28913b081d86872ac8c370c8",
+  "pageCount": 830,
+  "records": [
+    {
+      "height": 28196494,
+      "blockHash": "0x6ef07e2f7873102b4003805cf3080bc388bb27a21c210dfa84102d18b92c2ab3",
+      "index": 1,
+      "wireHash": "0xa538198c6ce94bde6a39aa6beb2a97fde5c6a007e68ab41cb5e6a43910cfe11a",
+      "historyId": "0x637e53fbdc98861e76ec8a0e7f4c2011e213a0f21dfdd87ed78c9d72c85f8f28"
+    },
+    {
+      "height": 28242957,
+      "blockHash": "0x7a92bad6bc7c95ee9ee45b8b5aa7e30ad58a52f15a652074f4b1d0a2a31bcf6e",
+      "index": 1,
+      "wireHash": "0xe7fafbcc3df3ec3bcc0473f493283e4ddc7ca63f2824f969e7170c58f9e1e91f",
+      "historyId": "0xb67bf72b3574b35ebb6f779c2ec7d1e2e985f787b17644f71bd7f49302d1fb62"
+    },
+    {
+      "height": 28251954,
+      "blockHash": "0xc5a259bbececdf7b0e243932794a1fbf57fac307b6e182c069cd3835f526b7ce",
+      "index": 1,
+      "wireHash": "0xc02f4d7f6c944d63cb2a2adc9941e7efaad9a562abe8fd74763197230d89fcb8",
+      "historyId": "0x1ecc9bcc4b5dedbac36658d052b165a0ce1cce63c5ee3cee851ad4b1bd131124"
+    },
+    {
+      "height": 28259135,
+      "blockHash": "0x32b1ddbb22747771b287d9e96964859ccd47a0a3c5ae95156b95bcbbc4385a42",
+      "index": 1,
+      "wireHash": "0x32d9cc514d7ae5909414ea020f1579a5b5686e624340897419e88832d223ef93",
+      "historyId": "0xa3f53a0cd6bf97de15c4010a4cc9a62e04ad7534ecf3d8460d7f371e2e5e41a5"
+    },
+    {
+      "height": 28293308,
+      "blockHash": "0xf82a93544c8dd60df9402b63b6da226abbea82de10a2d0374dce35ae9dadef1b",
+      "index": 1,
+      "wireHash": "0x4f4dea561eb222ac0716d5e26bb15149a8b21d75940ad09868260f5dde13f977",
+      "historyId": "0xd6f5052e8060c18ba61b644fb0773d817be4fbdcec579da3e585ba16d3112237"
+    }
+  ],
+  "blocksVerified": 106238,
+  "extrinsicsVerified": 108999,
+  "versions": {
+    "0x5": 104047,
+    "0x4": 4450,
+    "0x84": 497,
+    "0x45": 5
+  },
+  "seconds": 422,
+  "source": "SCALE header hashes, contiguous parent links and native ordered extrinsics trie pinned at finalized archive head"
+}

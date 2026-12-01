@@ -1,0 +1,85 @@
+{
+  "copy": {
+    "blockHorizon": {
+      "cadenceSeconds": 6,
+      "counters": {
+        "accountCreationProbability": 0.01,
+        "bridgeIncomingProbability": 0.0005,
+        "bridgeOutgoingProbability": 0.0005,
+        "feePerTransaction": "700000000000000",
+        "prng": "mulberry32 seed 0x5eed2026",
+        "stock": {
+          "activeOrderBooks": 0,
+          "activePools": 120,
+          "liquidityUSD": "2500000.00000000",
+          "listedAssets": 250,
+          "orderBookLiquidityUSD": "0.00000000",
+          "poolLiquidityUSD": "2500000.00000000"
+        },
+        "swapProbabilityPerTransaction": 0.3,
+        "swapVolumeUSD": "uniform 1..501 USD (8 decimals)",
+        "syntheticHashes": "sha256(\"stats-backlog-rehearsal:block-<height>\") except C (real) and C-1 (real parent of C)",
+        "transactionsPerBlock": "P(0)=0.80 P(1)=0.15 P(2)=0.04 P(3)=0.01"
+      },
+      "firstBlock": 28073289,
+      "lastBlock": 28505290,
+      "rows": 432002
+    },
+    "checkpoint": {
+      "block": 28505290,
+      "hash": "0x3c296003230b95cdc84eb7650ac9712dc06f56fa2ba1bfbe6f21d5081ce47495",
+      "iso": "2026-11-25T21:23:12.000Z",
+      "parentHash": "0xb5b0ccfe448761b974d75a507fd3a8fb4defef3c4054a91da4e2d3d2cd3d8d7a",
+      "timestamp": 1795641792
+    },
+    "seedSeconds": 2965.673,
+    "storage": "rocksdb (Linux x64 Kasumi module unavailable off-host)",
+    "writerCommit": "dd90c456d22748e7296bfdce9c02b14d19fd4983"
+  },
+  "model": {
+    "closingRefreshSeconds": 8,
+    "serialSeconds": "N / (0.241 - 1/6)",
+    "sessionSeconds": "(W + R + N/4.4) / (1 - (1/6)/4.4)"
+  },
+  "piReferences": {
+    "arrivalBlocksPerSecond": 0.16666666666666666,
+    "restartResumedWithinSeconds": 41,
+    "serialBlocksPerSecond": 0.241,
+    "source": "docs/reports/runtime-141-restoration-20261115.md",
+    "startupBackfillBlocksPerSecond": 4.4
+  },
+  "schema": "pi-stats-backlog-measurement-v1",
+  "testOnly": true,
+  "windowRebuild": [
+    {
+      "cpuMilliseconds": null,
+      "loadBefore": [
+        297.8701171875,
+        962.23974609375,
+        772.17333984375
+      ],
+      "rssAfterMiB": 614,
+      "wallMilliseconds": 476284
+    },
+    {
+      "cpuMilliseconds": 28959,
+      "loadBefore": [
+        624.6826171875,
+        50.4951171875,
+        860.95263671875
+      ],
+      "rssAfterMiB": 601,
+      "wallMilliseconds": 462375
+    },
+    {
+      "cpuMilliseconds": 28959,
+      "loadBefore": [
+        994.736328125,
+        467.28271484375,
+        325.87255859375
+      ],
+      "rssAfterMiB": 614,
+      "wallMilliseconds": 405990
+    }
+  ]
+}

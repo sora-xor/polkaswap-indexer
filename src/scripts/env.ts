@@ -80,7 +80,8 @@ export const readStrictEnum = <T extends string>(
 
 const isPathInside = (parent: string, candidate: string): boolean => {
   const relative = path.relative(parent, candidate);
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+  // Only a leading `..` path component escapes; a child named `..backup` is inside.
+  return relative === '' || (!path.isAbsolute(relative) && relative.split(path.sep)[0] !== '..');
 };
 
 export const assertDisjointPaths = (
@@ -129,58 +130,6 @@ export const assertCanonicalDisjointPaths = async (
   assertDisjointPaths(firstName, first, secondName, second, cwd);
 };
 
-export type RocksdbRestorePlan = {
-  backupDir: string;
-  targetPath: string;
-  backupId: number;
-};
-
-/**
- * Creates a fresh, unpredictable staging target. Restore never accepts an
- * operator-selected database target because the native purge mode does not
- * lock out a live writer.
- */
-export const createRocksdbRestorePlan = (
-  env: NodeJS.ProcessEnv,
-  cwd: string = process.cwd(),
-  uniqueSuffix = 'generated'
-): RocksdbRestorePlan => {
-  const rawParent = env.ROCKSDB_RESTORE_PARENT_PATH?.trim();
-  if (!rawParent) {
-    throw new Error('ROCKSDB_RESTORE_PARENT_PATH is required for a fresh staging restore');
-  }
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uniqueSuffix)) {
-    throw new Error('The generated RocksDB restore suffix is invalid');
-  }
-
-  const restoreParent = path.resolve(cwd, rawParent);
-  const backupDir = path.resolve(
-    cwd,
-    env.ROCKSDB_BACKUP_DIR?.trim() || './data/polkaswap-indexer-rocksdb-backups'
-  );
-  const filesystemRoot = path.parse(restoreParent).root;
-  const backupId = readOptionalPositiveSafeInteger(env, 'ROCKSDB_RESTORE_BACKUP_ID');
-  if (backupId === undefined) throw new Error('ROCKSDB_RESTORE_BACKUP_ID is required');
-
-  if (restoreParent === filesystemRoot || restoreParent === path.resolve(cwd)) {
-    throw new Error('ROCKSDB_RESTORE_PARENT_PATH must be a dedicated staging directory');
-  }
-  assertDisjointPaths('The RocksDB restore staging directory', restoreParent, 'backup directory', backupDir, cwd);
-
-  const targetPath = path.join(restoreParent, `backup-${backupId}-${uniqueSuffix}.rocksdb`);
-  const livePath = env.ROCKSDB_PATH?.trim();
-  if (livePath) {
-    assertDisjointPaths('The generated RocksDB restore target', targetPath, 'the live ROCKSDB_PATH', livePath, cwd);
-    assertDisjointPaths('The RocksDB backup directory', backupDir, 'the live ROCKSDB_PATH', livePath, cwd);
-  }
-
-  return {
-    backupDir,
-    targetPath,
-    backupId,
-  };
-};
-
 export const assertPostgresReclaimConfirmation = (
   env: NodeJS.ProcessEnv,
   dryRun: boolean
@@ -200,7 +149,19 @@ export const assertPostgresCaptureTableDropConfirmation = (
   if (!dropChangeTable) return;
 
   const expected = 'DROP:polkaswap_indexer_migration.rocksdb_changes';
-  if (env.ROCKSDB_DROP_CHANGE_TABLE_CONFIRM !== expected) {
-    throw new Error(`ROCKSDB_DROP_CHANGE_TABLE_CONFIRM must exactly equal ${expected}`);
+  if (env.KASUMI_DROP_CHANGE_TABLE_CONFIRM !== expected) {
+    throw new Error(`KASUMI_DROP_CHANGE_TABLE_CONFIRM must exactly equal ${expected}`);
+  }
+};
+
+/**
+ * Maintenance settings renamed with the RocksDB removal (ROCKSDB_X became KASUMI_X). A leftover old name must not
+ * silently fall back to a default, for example turning a follow run into a sealing cutover, so it is refused.
+ */
+export const assertNoRenamedSettings = (env: NodeJS.ProcessEnv, names: readonly string[]): void => {
+  for (const name of names) {
+    if (env[`ROCKSDB_${name}`] !== undefined) {
+      throw new Error(`ROCKSDB_${name} was renamed to KASUMI_${name}; set the new name and remove the old one`);
+    }
   }
 };

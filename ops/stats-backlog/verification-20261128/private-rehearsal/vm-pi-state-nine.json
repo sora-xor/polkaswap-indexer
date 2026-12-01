@@ -1,0 +1,383 @@
+{
+ "binding": {
+  "prep": "d101780a659c2eef3735508f3d3106cabe214ec95bce5b23e78b0428355c434c",
+  "run": "cf819fcf-8064-49a4-bdbb-cdfec8c526f9"
+ },
+ "nine": [
+  {
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py 6ed306342563791cf1cc089af47d41fd7679bb6ab67c6b698ddaefbd1f1ad58d production",
+   "exit": 0,
+   "flags": "",
+   "stderr": "",
+   "stdout": "{\"publicBurnReleaseVerified\": true, \"releaseMode\": \"production\", \"changedRuntimeModules\": [], \"entitlementsCertified\": false}"
+  },
+  {
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py ba8706909c05a96b2b6d6aa1c28943ca858d5c023e4be59f022b33a8e0bf4e3c production",
+   "exit": 0,
+   "flags": "",
+   "stderr": "",
+   "stdout": "{\"publicBurnReleaseVerified\": true, \"releaseMode\": \"production\", \"changedRuntimeModules\": [], \"entitlementsCertified\": false}"
+  },
+  {
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py dddf33fda3ae022938271d679687b660dbbc466b8c9ef4d474fe0d0b7fb75060 production",
+   "exit": 0,
+   "flags": "",
+   "stderr": "",
+   "stdout": "{\"publicBurnReleaseVerified\": true, \"releaseMode\": \"production\", \"changedRuntimeModules\": [], \"entitlementsCertified\": false}"
+  },
+  {
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py 31bb9cada5d1d53d87cccca46022340e7d3670bee1cf591e06ca12a14ccdcfd1 production",
+   "exit": 0,
+   "flags": "",
+   "stderr": "",
+   "stdout": "{\"publicBurnReleaseVerified\": true, \"releaseMode\": \"production\", \"changedRuntimeModules\": [], \"entitlementsCertified\": false}"
+  },
+  {
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py 421435c473ff13a181e94c6f996e5394466826dcc1ed2d3f233ce99eccedc2cf production",
+   "exit": 0,
+   "flags": "",
+   "stderr": "",
+   "stdout": "{\"publicBurnReleaseVerified\": true, \"releaseMode\": \"production\", \"changedRuntimeModules\": [], \"entitlementsCertified\": false}"
+  },
+  {
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py c289cc3f88a089a85a24ef2e7f3e3d7a297851896c5bf4300ca8998648def075 production",
+   "exit": 0,
+   "flags": "",
+   "stderr": "",
+   "stdout": "{\"publicBurnReleaseVerified\": true, \"releaseMode\": \"production\", \"changedRuntimeModules\": [], \"entitlementsCertified\": false}"
+  },
+  {
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py 2d793ad3a2a00355b2372d085bd51f26bb20e4dc6c84825858101adda886050d production",
+   "exit": 0,
+   "flags": "",
+   "stderr": "",
+   "stdout": "{\"publicBurnReleaseVerified\": true, \"releaseMode\": \"production\", \"changedRuntimeModules\": [], \"entitlementsCertified\": false}"
+  },
+  {
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py a26eeb398f63e1d035f6cfa3cf823b28b7be7c34e976bee205267f4e43af4bf2 production",
+   "exit": 0,
+   "flags": "",
+   "stderr": "",
+   "stdout": "{\"publicBurnReleaseVerified\": true, \"releaseMode\": \"production\", \"changedRuntimeModules\": [], \"entitlementsCertified\": false}"
+  },
+  {
+   "command": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py 541fab92d870e4619825a3dc6f886ed14df2928fcba0432a1e8df603b2451678 production",
+   "exit": 0,
+   "flags": "",
+   "stderr": "",
+   "stdout": "{\"publicBurnReleaseVerified\": true, \"releaseMode\": \"production\", \"changedRuntimeModules\": [], \"entitlementsCertified\": false}"
+  }
+ ],
+ "records": [
+  {
+   "argv": [
+    "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py",
+    "6ed306342563791cf1cc089af47d41fd7679bb6ab67c6b698ddaefbd1f1ad58d",
+    "production"
+   ],
+   "invocation": null,
+   "kind": "program",
+   "liveDatabase": [
+    64769,
+    262674
+   ],
+   "pid": 7169,
+   "program": "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py",
+   "programSha256": "06d92ecf14fe4f8b80021503111fc6a07a00cf6e9224daaf11c43698edcd5eaa",
+   "substituted": [
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/runtime.json",
+     "production": "6ed306342563791cf1cc089af47d41fd7679bb6ab67c6b698ddaefbd1f1ad58d",
+     "standIn": "eb638ee792666b47b32ce8907ad27ec1d0ed7765f763f5ba0dc985e19126dc2e"
+    }
+   ],
+   "uid": 999
+  },
+  {
+   "argv": [
+    "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py",
+    "ba8706909c05a96b2b6d6aa1c28943ca858d5c023e4be59f022b33a8e0bf4e3c",
+    "production"
+   ],
+   "invocation": null,
+   "kind": "program",
+   "liveDatabase": [
+    64769,
+    262674
+   ],
+   "pid": 7171,
+   "program": "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py",
+   "programSha256": "e8f31574d60afa1baa85356f95c901e5a4555ec6b436c77e31283a459a25f3ad",
+   "substituted": [
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/runtime.json",
+     "production": "ba8706909c05a96b2b6d6aa1c28943ca858d5c023e4be59f022b33a8e0bf4e3c",
+     "standIn": "fc10e0a4b33c6258729dc6ded841deda6f5049d025d6be127c69d28e1c16aed5"
+    }
+   ],
+   "uid": 999
+  },
+  {
+   "argv": [
+    "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py",
+    "dddf33fda3ae022938271d679687b660dbbc466b8c9ef4d474fe0d0b7fb75060",
+    "production"
+   ],
+   "invocation": null,
+   "kind": "program",
+   "liveDatabase": [
+    64769,
+    262674
+   ],
+   "pid": 7178,
+   "program": "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py",
+   "programSha256": "e60666e2169cf0438627fed6a6302ee9ea970af5e84cf48f73c73be647f82c01",
+   "substituted": [
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/runtime.json",
+     "production": "dddf33fda3ae022938271d679687b660dbbc466b8c9ef4d474fe0d0b7fb75060",
+     "standIn": "be43bbdbc65135abb6c66f13d307b72c6aeb835e8158bd7dfdfc50f1070f73b3"
+    }
+   ],
+   "uid": 999
+  },
+  {
+   "argv": [
+    "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py",
+    "31bb9cada5d1d53d87cccca46022340e7d3670bee1cf591e06ca12a14ccdcfd1",
+    "production"
+   ],
+   "invocation": null,
+   "kind": "program",
+   "liveDatabase": [
+    64769,
+    262674
+   ],
+   "pid": 7180,
+   "program": "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py",
+   "programSha256": "3043e02f1881e418a05630c87953d3256750a04ee8a5809f76aa4e0fd0c40d90",
+   "substituted": [
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/runtime.json",
+     "production": "31bb9cada5d1d53d87cccca46022340e7d3670bee1cf591e06ca12a14ccdcfd1",
+     "standIn": "f80494d7a1156f20db71160f493ead5964f0d1dfe9212f01d92567bb5bc0a12e"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/account-coverage.json",
+     "production": "304edcc98a192bd2bf671723da0cc10c070d1a7617ba99a7673e0a4350a049ce",
+     "standIn": "cfe21f96431c7aa27e55c886409f85e04eefd27e5a8cbbc4e3e69e44a899de15"
+    }
+   ],
+   "uid": 999
+  },
+  {
+   "argv": [
+    "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py",
+    "421435c473ff13a181e94c6f996e5394466826dcc1ed2d3f233ce99eccedc2cf",
+    "production"
+   ],
+   "invocation": null,
+   "kind": "program",
+   "liveDatabase": [
+    64769,
+    262674
+   ],
+   "pid": 7182,
+   "program": "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py",
+   "programSha256": "2084d47f3af158abc115a1ae40474882af29a9b4a39c27244d97f12a5395f996",
+   "substituted": [
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/runtime.json",
+     "production": "421435c473ff13a181e94c6f996e5394466826dcc1ed2d3f233ce99eccedc2cf",
+     "standIn": "1c90360f7909e2004c37652ab6c112dcbfef239f3e03f881b8f07029dc1a2610"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/account-coverage.json",
+     "production": "304edcc98a192bd2bf671723da0cc10c070d1a7617ba99a7673e0a4350a049ce",
+     "standIn": "cfe21f96431c7aa27e55c886409f85e04eefd27e5a8cbbc4e3e69e44a899de15"
+    }
+   ],
+   "uid": 999
+  },
+  {
+   "argv": [
+    "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py",
+    "c289cc3f88a089a85a24ef2e7f3e3d7a297851896c5bf4300ca8998648def075",
+    "production"
+   ],
+   "invocation": null,
+   "kind": "program",
+   "liveDatabase": [
+    64769,
+    262674
+   ],
+   "pid": 7184,
+   "program": "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py",
+   "programSha256": "4befb1f803e01003cecf773d72d6ed9d71bd89f30d0063829b25dfa45d065c5f",
+   "substituted": [
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/runtime.json",
+     "production": "c289cc3f88a089a85a24ef2e7f3e3d7a297851896c5bf4300ca8998648def075",
+     "standIn": "e5bf2bcbf8fa1dda5d1a18e966c7d94af00dd74c836a71caf8ea1ef90e9b7872"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/account-coverage.json",
+     "production": "304edcc98a192bd2bf671723da0cc10c070d1a7617ba99a7673e0a4350a049ce",
+     "standIn": "cfe21f96431c7aa27e55c886409f85e04eefd27e5a8cbbc4e3e69e44a899de15"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/vaults.json",
+     "production": "16160efb470abe65637be13ac17e7a9c3fcea48a6d0f0204297fdb9ef5cc7c42",
+     "standIn": "3815cbc718b28395551bfff7bb82b03d18996e4b2d3ceb0af565d8a9c0d3e2ad"
+    }
+   ],
+   "uid": 999
+  },
+  {
+   "argv": [
+    "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py",
+    "2d793ad3a2a00355b2372d085bd51f26bb20e4dc6c84825858101adda886050d",
+    "production"
+   ],
+   "invocation": null,
+   "kind": "program",
+   "liveDatabase": [
+    64769,
+    262674
+   ],
+   "pid": 7186,
+   "program": "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py",
+   "programSha256": "dd1c7d3a0b82499ef4ef5ffaf6c1f7e223b5cf61d68f23e07f4d840a5e3baa13",
+   "substituted": [
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/runtime.json",
+     "production": "2d793ad3a2a00355b2372d085bd51f26bb20e4dc6c84825858101adda886050d",
+     "standIn": "2796d5dcf179523c53d2f54a4a42c542dfb3aa7e921bea805221ee69498e8043"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/account-coverage.json",
+     "production": "304edcc98a192bd2bf671723da0cc10c070d1a7617ba99a7673e0a4350a049ce",
+     "standIn": "cfe21f96431c7aa27e55c886409f85e04eefd27e5a8cbbc4e3e69e44a899de15"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/vaults.json",
+     "production": "16160efb470abe65637be13ac17e7a9c3fcea48a6d0f0204297fdb9ef5cc7c42",
+     "standIn": "3815cbc718b28395551bfff7bb82b03d18996e4b2d3ceb0af565d8a9c0d3e2ad"
+    }
+   ],
+   "uid": 999
+  },
+  {
+   "argv": [
+    "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py",
+    "a26eeb398f63e1d035f6cfa3cf823b28b7be7c34e976bee205267f4e43af4bf2",
+    "production"
+   ],
+   "invocation": null,
+   "kind": "program",
+   "liveDatabase": [
+    64769,
+    262674
+   ],
+   "pid": 7188,
+   "program": "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py",
+   "programSha256": "74a71fd4ce8cc734962ce457949bb9d06e2f7cbc1f005a6b3534d222ac0bec8d",
+   "substituted": [
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/runtime.json",
+     "production": "a26eeb398f63e1d035f6cfa3cf823b28b7be7c34e976bee205267f4e43af4bf2",
+     "standIn": "be07716e52fca394a3b23e6048bc4bcd8e3a316ff4394b70ba2ef80c91730f65"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/account-coverage.json",
+     "production": "304edcc98a192bd2bf671723da0cc10c070d1a7617ba99a7673e0a4350a049ce",
+     "standIn": "cfe21f96431c7aa27e55c886409f85e04eefd27e5a8cbbc4e3e69e44a899de15"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/vaults.json",
+     "production": "16160efb470abe65637be13ac17e7a9c3fcea48a6d0f0204297fdb9ef5cc7c42",
+     "standIn": "3815cbc718b28395551bfff7bb82b03d18996e4b2d3ceb0af565d8a9c0d3e2ad"
+    }
+   ],
+   "uid": 999
+  },
+  {
+   "argv": [
+    "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py",
+    "541fab92d870e4619825a3dc6f886ed14df2928fcba0432a1e8df603b2451678",
+    "production"
+   ],
+   "invocation": null,
+   "kind": "program",
+   "liveDatabase": [
+    64769,
+    262674
+   ],
+   "pid": 7190,
+   "program": "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py",
+   "programSha256": "2369fc8c10c89c022c7ff96e77dc574f961c0fa67e892d8a640656361fde437b",
+   "substituted": [
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/runtime.json",
+     "production": "541fab92d870e4619825a3dc6f886ed14df2928fcba0432a1e8df603b2451678",
+     "standIn": "14eadfc2694ec16f5e7675a9ee948f7d731eb637776f79fd33a662df30ab71b5"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/account-coverage.json",
+     "production": "304edcc98a192bd2bf671723da0cc10c070d1a7617ba99a7673e0a4350a049ce",
+     "standIn": "cfe21f96431c7aa27e55c886409f85e04eefd27e5a8cbbc4e3e69e44a899de15"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/vaults.json",
+     "production": "16160efb470abe65637be13ac17e7a9c3fcea48a6d0f0204297fdb9ef5cc7c42",
+     "standIn": "3815cbc718b28395551bfff7bb82b03d18996e4b2d3ceb0af565d8a9c0d3e2ad"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/campaign-proof-27720478-27728669-20261109/campaign-prefix.json",
+     "production": "1b5d65a120f725904c710976ee872cd7da13c08c862b4fe6d99caa99527c2732",
+     "standIn": "46948edbf2792f3a4d5db7a6ca5d6e816148b30ee422150ad26805d866211b77"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/campaign-proof-27720478-27728669-20261109/campaign-source-receipt.json",
+     "production": "d56698d90026912437caae9ec1f961279f64fbd7425f2d597e33ec05bff14bee",
+     "standIn": "20c5542e751f8ffc4bb33ecc6fbe877a7c586b3d5a2d9a4b5f8c4a28e874b802"
+    },
+    {
+     "path": "/srv/services/pi-stats-recovery-20261107/campaign-proof-27720478-27728669-20261109/campaign-source-receipt.json",
+     "production": "d56698d90026912437caae9ec1f961279f64fbd7425f2d597e33ec05bff14bee",
+     "standIn": "20c5542e751f8ffc4bb33ecc6fbe877a7c586b3d5a2d9a4b5f8c4a28e874b802"
+    }
+   ],
+   "uid": 999
+  }
+ ],
+ "resolvedProductionPreflights": [
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py 6ed306342563791cf1cc089af47d41fd7679bb6ab67c6b698ddaefbd1f1ad58d production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py ba8706909c05a96b2b6d6aa1c28943ca858d5c023e4be59f022b33a8e0bf4e3c production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py dddf33fda3ae022938271d679687b660dbbc466b8c9ef4d474fe0d0b7fb75060 production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py 31bb9cada5d1d53d87cccca46022340e7d3670bee1cf591e06ca12a14ccdcfd1 production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py 421435c473ff13a181e94c6f996e5394466826dcc1ed2d3f233ce99eccedc2cf production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py c289cc3f88a089a85a24ef2e7f3e3d7a297851896c5bf4300ca8998648def075 production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py 2d793ad3a2a00355b2372d085bd51f26bb20e4dc6c84825858101adda886050d production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py a26eeb398f63e1d035f6cfa3cf823b28b7be7c34e976bee205267f4e43af4bf2 production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py 541fab92d870e4619825a3dc6f886ed14df2928fcba0432a1e8df603b2451678 production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py preflight 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b 92a44b810be9286f8c6fa8c37f991f8afef18669a4ea9ad4c2bd721b9990d751 production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/verified-incoming-bridge-20261109/ops/preflight.py eb03f44004657e06a154564e8fbc2adacb929d551d32cc42578788c8a97f93d4 production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/incoming-bridge-extension-20261110/ops/preflight.py 2dd89907868b73f36a77d22db4b60fb96b70b8675c4dc80de7a5ab15059f2c8b production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/earlier-account-participation-20261110/ops/preflight.py b413d7d2ff7e51e5733a2255fa34466796da137d52cf303bfc700e060175c3b6 production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/current-signer-evidence-20261110/ops/preflight.py 6460428d318d7cdf8c97ae2859f8091826426364ded72068414a57adcd80c139 production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/ops/preflight.py b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3 production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/archived-network-counter-days-20261110/ops/preflight.py aa62309e14525d3f4196aa2e916daef2b2bdc3704160028dd989ffd101162fdd production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/verified-network-day-extension-20261110/ops/preflight.py c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22 production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/account-creations-20261111/ops/preflight.py 4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c production",
+  "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/runtime-141-20261115/ops/preflight.py 11d2c6ef68cf3332d65da969eaa26f24b874bd897b26e4054fc672eaf25e63d7 production"
+ ],
+ "verdicts": {
+  "allExitedZero": true,
+  "asTheServiceUser": true,
+  "eachInputAsOftenAsTheScriptReadsIt": true,
+  "exactlyTheRecordedSubstitutions": true,
+  "oneRecordEach": true,
+  "theNineInOrderWithoutFlags": true
+ }
+}
