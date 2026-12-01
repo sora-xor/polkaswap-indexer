@@ -8,6 +8,8 @@ const definitions = JSON.parse(readFileSync(new URL('../../src/runtime/sora-lega
 export function registry(metadata) {
   const r = new TypeRegistry();
   r.register(definitions);
+  // SORA's legacy bridge multisig height includes the source chain. FRAME multisig uses a block number.
+  r.setKnownTypes({ typesAlias: { bridgeMultisig: { Timepoint: 'BridgeTimepoint' } } });
   const meta = new Metadata(r, metadata);
   // Before scale-info (metadata v14), FRAME encoded ModuleError.error as a u8.
   // Portable runtimes carry their concrete error layout in execution metadata.
