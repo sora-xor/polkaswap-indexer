@@ -11,8 +11,8 @@
  * INDEXER_STORAGE_RESERVE_BYTES defaults to, and cannot fall below, 75 GiB.
  * INDEXER_STORAGE_EXPECTED_WRITE_BYTES is an explicit peak additional disk
  * estimate INCLUDING WAL, copies and write amplification, not logical row size.
- * Every guarded command requires this estimate. Only a checkpoint can use zero
- * after verifying same-filesystem hardlinks and accounting for flushed WAL.
+ * Every guarded command requires a positive estimate. A Kasumi copy writes the
+ * complete database once more on its destination volume.
  * This read-only check does not replace exclusive locks, native integrity checks,
  * repair-specific estimates, or monitoring during a long-running operation.
  */
@@ -22,14 +22,10 @@ const path = require('node:path');
 const MINIMUM_RESERVE_BYTES = 75n * 1024n ** 3n;
 const MAXIMUM_SETTING_BYTES = BigInt(Number.MAX_SAFE_INTEGER);
 const ENTRYPOINTS = new Set([
-  'backup-rocksdb',
-  'checkpoint-rocksdb',
-  'restore-rocksdb',
-  'migrate-postgres-to-rocksdb',
+  'kasumi-copy',
+  'migrate-postgres-to-kasumi',
   'repair-network-volume',
   'network-stock-repair',
-  'compact-rocksdb',
-  'repair-rocksdb-legacy-checkpoint',
 ]);
 
 /** Error text is fixed or numeric; paths, credentials and underlying errors are never printed. */
@@ -86,37 +82,34 @@ function createStoragePlan(argv, env, cwd) {
     throw new StoragePreflightError('INDEXER_STORAGE_RESERVE_BYTES cannot be lower than 80530636800 (75 GiB).');
   }
   const expectedWriteBytes = readBytes(env, 'INDEXER_STORAGE_EXPECTED_WRITE_BYTES');
-  if (expectedWriteBytes === 0n && command !== 'checkpoint-rocksdb') {
+  if (expectedWriteBytes === 0n) {
     throw new StoragePreflightError('INDEXER_STORAGE_EXPECTED_WRITE_BYTES must be positive for this maintenance command.');
   }
   if (reserveBytes + expectedWriteBytes > MAXIMUM_SETTING_BYTES) {
     throw new StoragePreflightError('The reserve plus expected write bytes exceeds the safe integer range.');
   }
 
-  const databasePath = configuredPath(env, 'ROCKSDB_PATH', './data/polkaswap-indexer.rocksdb', cwd);
-  let targetPath = databasePath;
-  if (command === 'backup-rocksdb') {
-    targetPath = configuredPath(env, 'ROCKSDB_BACKUP_DIR', './data/polkaswap-indexer-rocksdb-backups', cwd);
-  } else if (command === 'checkpoint-rocksdb') {
-    // The CLI adds a timestamp below this default directory, on the same volume.
-    targetPath = configuredPath(env, 'ROCKSDB_CHECKPOINT_PATH', './data/polkaswap-indexer-rocksdb-checkpoints', cwd);
-  } else if (command === 'restore-rocksdb') {
-    targetPath = configuredPath(env, 'ROCKSDB_RESTORE_PARENT_PATH', undefined, cwd, true);
+  if (command === 'kasumi-copy') {
+    // kasumi-copy.js backup|restore SOURCE NEW_DESTINATION [RECEIPT]: the destination receives the copy; the
+    // source keeps its reserve.
+    const operand = (index, role) => {
+      const raw = argv[index];
+      if (typeof raw !== 'string' || !raw.trim() || /[\u0000-\u001f\u007f]/.test(raw)) {
+        throw new StoragePreflightError(`The Kasumi copy ${role} argument must identify a nonempty filesystem path.`);
+      }
+      return path.resolve(cwd, raw);
+    };
+    if (argv[2] !== 'backup' && argv[2] !== 'restore') {
+      throw new StoragePreflightError('The Kasumi copy mode must be backup or restore.');
+    }
+    return { command, reserveBytes, expectedWriteBytes, volumes: [
+      { role: 'target', path: operand(4, 'destination'), expectedWriteBytes },
+      { role: 'copy source', path: operand(3, 'source'), expectedWriteBytes: 0n },
+    ] };
   }
-
-  const volumes = [{ role: 'target', path: targetPath, expectedWriteBytes }];
-  if (databasePath !== targetPath) {
-    volumes.push({ role: 'source or active database', path: databasePath, expectedWriteBytes: 0n });
-  }
-  if (command === 'restore-rocksdb') {
-    const backupPath = configuredPath(env, 'ROCKSDB_BACKUP_DIR', './data/polkaswap-indexer-rocksdb-backups', cwd, true);
-    volumes.push({ role: 'backup source', path: backupPath, expectedWriteBytes: 0n });
-  }
-  if (command === 'repair-rocksdb-legacy-checkpoint') {
-    const receiptPath = configuredPath(env, 'ROCKSDB_CHECKPOINT_REPAIR_RECEIPT', undefined, cwd, true);
-    // Receipt files may be replaced on resume. Inspect their parent, not the file itself.
-    volumes.push({ role: 'repair receipt', path: path.dirname(receiptPath), expectedWriteBytes });
-  }
+  // Migration and repairs write the configured Kasumi database; there is no default path.
+  // Trimmed exactly as the indexer's configuration reads KASUMI_PATH.
+  const volumes = [{ role: 'target', path: configuredPath(env, 'KASUMI_PATH', undefined, cwd, true), expectedWriteBytes }];
   return { command, reserveBytes, expectedWriteBytes, volumes };
 }
 
@@ -155,7 +148,7 @@ function evaluateSpace(availableBytes, expectedWriteBytes, reserveBytes) {
   return { availableBytes, requiredBytes, sufficient: availableBytes >= requiredBytes };
 }
 
-/** Inspect available blocks on each actual filesystem without opening or mutating RocksDB. */
+/** Inspect available blocks on each actual filesystem without opening or mutating a database. */
 function checkStorage({ argv = process.argv, env = process.env, cwd = process.cwd(), filesystem = fs } = {}) {
   const plan = createStoragePlan(argv, env, cwd);
   if (!plan) return null;

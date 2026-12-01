@@ -7,21 +7,22 @@ import { migrate } from '../src/db/migrate.js';
 import { readConfig } from '../src/config.js';
 import { MemoryRepository } from '../src/repository/memory.js';
 import { PostgresRepository } from '../src/repository/postgres.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
+import { kasumiConfig } from './support/kasumi.js';
 import type { IndexerDocument, IndexerRepository } from '../src/repository/types.js';
 const databaseUrl = process.env.POSTGRES_TEST_DATABASE_URL ?? '';
 const suite = databaseUrl ? describe : describe.skip;
 
 suite('cross-engine filter operator matrix', () => {
   let directory: string;
-  let repositories: Array<[string, MemoryRepository | PostgresRepository | RocksRepository]> = [];
+  let repositories: Array<[string, MemoryRepository | PostgresRepository | KasumiRepository]> = [];
   const admin = new pg.Pool({ connectionString: databaseUrl });
   beforeAll(async () => {
     await migrate(databaseUrl); await admin.query('truncate table indexer_documents');
     directory = await mkdtemp(join(tmpdir(), 'sora-filter-matrix-'));
-    const rocks = new RocksRepository({ ...readConfig(), storageEngine: 'rocksdb', rocksdbPath: join(directory, 'rocks'), rocksdbBlockCacheMb: 16, rocksdbWriteBufferManagerMb: 16, rocksdbParallelism: 1 });
-    await rocks.prepare();
-    repositories = [['PostgreSQL', new PostgresRepository(databaseUrl)], ['RocksDB', rocks], ['memory', new MemoryRepository()]];
+    const kasumi = new KasumiRepository({ ...readConfig(), ...kasumiConfig(join(directory, 'kasumi')), kasumiDocumentCacheMax: 10_000 });
+    await kasumi.prepare();
+    repositories = [['PostgreSQL', new PostgresRepository(databaseUrl)], ['Kasumi', kasumi], ['memory', new MemoryRepository()]];
     const documents: IndexerDocument[] = [1, 2, 3].map(value => ({ collection: 'assets', id: `a${value}`, blockHeight: value, timestamp: value,
       data: { id: `a${value}`, liquidity: String(value), customNumber: String(value), symbol: ['Alpha', 'Beta', 'Gamma'][value - 1], tags: [value, 'shared'], data: { assetId: `asset${value}`, to: `account${value}`, kind: 'fixture' } } }));
     for (const [, repository] of repositories) await repository.upsertMany(documents);

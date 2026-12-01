@@ -10,6 +10,8 @@ import {
 const CONFIG_ENV_KEYS = [
   'SORA_RECOVERY_POLICY_FILE',
   'SORA_RECOVERY_POLICY_SHA256',
+  'SORA_RECOVERY_RUNTIME_UPGRADES_FILE',
+  'SORA_RECOVERY_RUNTIME_UPGRADES_SHA256',
   'NODE_ENV',
   'CHAIN_HOURLY_REPAIR_FILE',
   'CHAIN_HOURLY_REPAIR_SHA256',
@@ -79,6 +81,20 @@ const CONFIG_ENV_KEYS = [
   'ROCKSDB_WATCH_QUEUE_MAX',
   'ROCKSDB_QUERY_MAX_SCANNED_ROWS',
   'ROCKSDB_COMPACTION_MIN_FREE_GB',
+  'KASUMI_PATH',
+  'KASUMI_NATIVE_MODULE',
+  'KASUMI_CREATE_IF_MISSING',
+  'KASUMI_DURABILITY',
+  'KASUMI_SYNC_INTERVAL_MS',
+  'KASUMI_WAL_RECOVERY',
+  'KASUMI_READ_CACHE_BYTES',
+  'KASUMI_TRANSFER_RECEIPT',
+  'KASUMI_TRANSFER_SHA256',
+  'KASUMI_DOCUMENT_COMPRESSION',
+  'KASUMI_DOCUMENT_CACHE_MAX',
+  'KASUMI_DOCUMENT_CACHE_MAX_BYTES',
+  'KASUMI_WATCH_QUEUE_MAX',
+  'KASUMI_QUERY_MAX_SCANNED_ROWS',
   'SORA_WS_ENDPOINT',
   'SORA_ARCHIVE_WS_ENDPOINT',
   'CHAIN_START_BLOCK',
@@ -96,6 +112,7 @@ const CONFIG_ENV_KEYS = [
   'CHAIN_ANALYTICS_INPUT_CACHE_MAX_BYTES',
   'CHAIN_BACKFILL_PREFETCH_CONCURRENCY',
   'CHAIN_FINALIZED_CATCHUP_PREFETCH_CONCURRENCY',
+  'CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS',
   'CHAIN_PRICE_STREAM_REFRESH_INTERVAL_BLOCKS',
   'CHAIN_LEGACY_SORA_BLOCK_TYPES',
   'WORKER_READINESS_MAX_LAG_BLOCKS',
@@ -134,6 +151,7 @@ describe('runtime configuration', () => {
   it('uses documented development defaults when environment variables are absent', () => {
     expect(readConfig()).toEqual({
       burnRecoveryPolicy: null,
+      recoveryRuntimeUpgrades: null,
       statsRecoveryAdmission: null,
       host: '0.0.0.0',
       port: 4350,
@@ -185,17 +203,11 @@ describe('runtime configuration', () => {
       postgresWatchQueueMax: 1_000,
       postgresWatchReconnectMinDelayMs: 100,
       postgresWatchReconnectMaxDelayMs: 10_000,
-      rocksdbPath: './data/polkaswap-indexer.rocksdb',
-      rocksdbDocumentCompression: 'none',
-      rocksdbBlockCacheMb: 512,
-      rocksdbWriteBufferManagerMb: 256,
-      rocksdbParallelism: 4,
-      rocksdbEnableStats: false,
-      rocksdbDocumentCacheMax: 10_000,
-      rocksdbDocumentCacheMaxBytes: 268_435_456,
-      rocksdbWatchQueueMax: 1_000,
-      rocksdbQueryMaxScannedRows: 100_000,
-      rocksdbCompactionMinFreeGb: 10,
+      kasumiDocumentCompression: 'none',
+      kasumiDocumentCacheMax: 10_000,
+      kasumiDocumentCacheMaxBytes: 268_435_456,
+      kasumiWatchQueueMax: 1_000,
+      kasumiQueryMaxScannedRows: 100_000,
       soraWsEndpoint: 'wss://mof2.sora.org',
       soraArchiveWsEndpoint: null,
       chainStartBlock: 0,
@@ -213,6 +225,7 @@ describe('runtime configuration', () => {
       analyticsInputCacheMaxBytes: 134_217_728,
       backfillPrefetchConcurrency: 1,
       finalizedCatchupPrefetchConcurrency: 1,
+      statsBacklogThresholdBlocks: 64,
       priceStreamRefreshIntervalBlocks: 0,
       legacySoraBlockTypes: false,
       archiveSoraWsEndpoint: '',
@@ -322,11 +335,12 @@ describe('runtime configuration', () => {
     expect(() => assertExplicitProductionWorkerChainInputs()).not.toThrow();
   });
 
-  it('accepts an explicitly configured historical node for both production RocksDB roles', () => {
+  it('accepts an explicitly configured historical node for both production Kasumi roles', () => {
     setEnv({
       NODE_ENV: 'production',
-      STORAGE_ENGINE: 'rocksdb',
-      ROCKSDB_PATH: '/tmp/polkaswap-indexer-config-test',
+      STORAGE_ENGINE: 'kasumi',
+      KASUMI_PATH: '/tmp/polkaswap-indexer-config-test',
+      KASUMI_NATIVE_MODULE: '/opt/kasumi/kasumi_live_node.node',
       SORA_WS_ENDPOINT: 'wss://mof2.sora.org',
       SORA_ARCHIVE_WS_ENDPOINT: 'wss://mof2.sora.org',
       CHAIN_START_BLOCK: '26872383',
@@ -334,7 +348,9 @@ describe('runtime configuration', () => {
 
     expect(() => assertExplicitProductionWorkerChainInputs()).not.toThrow();
     expect(readConfig()).toMatchObject({
-      storageEngine: 'rocksdb',
+      storageEngine: 'kasumi',
+      kasumiPath: '/tmp/polkaswap-indexer-config-test',
+      kasumiNativeModule: '/opt/kasumi/kasumi_live_node.node',
       soraWsEndpoint: 'wss://mof2.sora.org',
       archiveSoraWsEndpoint: 'wss://mof2.sora.org',
     });
@@ -380,7 +396,7 @@ describe('runtime configuration', () => {
       GRAPHQL_CACHE_TTL_MS: '1500',
       GRAPHQL_MAX_RESULT_BYTES: '100663296',
       GRAPHQL_EXECUTION_MEMORY_MAX_BYTES: '268435456',
-      STORAGE_ENGINE: 'ROCKSDB',
+      STORAGE_ENGINE: 'KASUMI',
       DATABASE_URL: 'postgresql://user:pass@localhost:5432/indexer',
       SKIP_POSTGRES_MIGRATION: 'yes',
       POSTGRES_POOL_MAX: '30',
@@ -393,17 +409,14 @@ describe('runtime configuration', () => {
       POSTGRES_WATCH_QUEUE_MAX: '5000',
       POSTGRES_WATCH_RECONNECT_MIN_DELAY_MS: '250',
       POSTGRES_WATCH_RECONNECT_MAX_DELAY_MS: '5000',
-      ROCKSDB_PATH: '/tmp/polkaswap.rocksdb',
-      ROCKSDB_DOCUMENT_COMPRESSION: 'BROTLI',
-      ROCKSDB_BLOCK_CACHE_MB: '1024',
-      ROCKSDB_WRITE_BUFFER_MANAGER_MB: '512',
-      ROCKSDB_PARALLELISM: '8',
-      ROCKSDB_ENABLE_STATS: 'yes',
-      ROCKSDB_DOCUMENT_CACHE_MAX: '25000',
-      ROCKSDB_DOCUMENT_CACHE_MAX_BYTES: '134217728',
-      ROCKSDB_WATCH_QUEUE_MAX: '2000',
-      ROCKSDB_QUERY_MAX_SCANNED_ROWS: '250000',
-      ROCKSDB_COMPACTION_MIN_FREE_GB: '20.5',
+      KASUMI_PATH: '/tmp/polkaswap.kasumi',
+      KASUMI_NATIVE_MODULE: '/opt/kasumi/kasumi_live_node.node',
+      KASUMI_CREATE_IF_MISSING: 'yes',
+      KASUMI_DOCUMENT_COMPRESSION: 'BROTLI',
+      KASUMI_DOCUMENT_CACHE_MAX: '25000',
+      KASUMI_DOCUMENT_CACHE_MAX_BYTES: '134217728',
+      KASUMI_WATCH_QUEUE_MAX: '2000',
+      KASUMI_QUERY_MAX_SCANNED_ROWS: '250000',
       SORA_WS_ENDPOINT: 'wss://example.invalid:9944',
       CHAIN_START_BLOCK: '100',
       CHAIN_BATCH_SIZE: '50',
@@ -419,6 +432,7 @@ describe('runtime configuration', () => {
       CHAIN_ANALYTICS_INPUT_CACHE_MAX_BYTES: '67108864',
       CHAIN_BACKFILL_PREFETCH_CONCURRENCY: '4',
       CHAIN_FINALIZED_CATCHUP_PREFETCH_CONCURRENCY: '8',
+      CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS: '120',
       CHAIN_PRICE_STREAM_REFRESH_INTERVAL_BLOCKS: '10',
       CHAIN_LEGACY_SORA_BLOCK_TYPES: 'yes',
       SORA_ARCHIVE_WS_ENDPOINT: 'wss://archive.example.invalid:9944',
@@ -436,6 +450,7 @@ describe('runtime configuration', () => {
 
     expect(readConfig()).toEqual({
       burnRecoveryPolicy: null,
+      recoveryRuntimeUpgrades: null,
       statsRecoveryAdmission: null,
       host: '127.0.0.1',
       port: 4444,
@@ -474,7 +489,10 @@ describe('runtime configuration', () => {
       graphqlCacheTtlMs: 1_500,
       graphqlMaxResultBytes: 100_663_296,
       graphqlExecutionMemoryMaxBytes: 268_435_456,
-      storageEngine: 'rocksdb',
+      storageEngine: 'kasumi',
+      kasumiPath: '/tmp/polkaswap.kasumi',
+      kasumiNativeModule: '/opt/kasumi/kasumi_live_node.node',
+      kasumiCreateIfMissing: true,
       databaseUrl: 'postgresql://user:pass@localhost:5432/indexer',
       skipPostgresMigration: true,
       postgresPoolMax: 30,
@@ -487,17 +505,11 @@ describe('runtime configuration', () => {
       postgresWatchQueueMax: 5_000,
       postgresWatchReconnectMinDelayMs: 250,
       postgresWatchReconnectMaxDelayMs: 5_000,
-      rocksdbPath: '/tmp/polkaswap.rocksdb',
-      rocksdbDocumentCompression: 'brotli',
-      rocksdbBlockCacheMb: 1024,
-      rocksdbWriteBufferManagerMb: 512,
-      rocksdbParallelism: 8,
-      rocksdbEnableStats: true,
-      rocksdbDocumentCacheMax: 25_000,
-      rocksdbDocumentCacheMaxBytes: 134_217_728,
-      rocksdbWatchQueueMax: 2_000,
-      rocksdbQueryMaxScannedRows: 250_000,
-      rocksdbCompactionMinFreeGb: 20.5,
+      kasumiDocumentCompression: 'brotli',
+      kasumiDocumentCacheMax: 25_000,
+      kasumiDocumentCacheMaxBytes: 134_217_728,
+      kasumiWatchQueueMax: 2_000,
+      kasumiQueryMaxScannedRows: 250_000,
       soraWsEndpoint: 'wss://example.invalid:9944',
       soraArchiveWsEndpoint: 'wss://archive.example.invalid:9944',
       chainStartBlock: 100,
@@ -515,6 +527,7 @@ describe('runtime configuration', () => {
       analyticsInputCacheMaxBytes: 67_108_864,
       backfillPrefetchConcurrency: 4,
       finalizedCatchupPrefetchConcurrency: 8,
+      statsBacklogThresholdBlocks: 120,
       priceStreamRefreshIntervalBlocks: 10,
       legacySoraBlockTypes: true,
       archiveSoraWsEndpoint: 'wss://archive.example.invalid:9944',
@@ -763,19 +776,20 @@ describe('runtime configuration', () => {
     ['POSTGRES_WATCH_QUEUE_MAX', '0', 'at least 1'],
     ['POSTGRES_WATCH_RECONNECT_MIN_DELAY_MS', '0', 'at least 1'],
     ['POSTGRES_WATCH_RECONNECT_MAX_DELAY_MS', '3600001', 'at most 3600000'],
-    ['ROCKSDB_BLOCK_CACHE_MB', '-1', 'at least 0'],
-    ['ROCKSDB_BLOCK_CACHE_MB', '65537', 'at most 65536'],
-    ['ROCKSDB_WRITE_BUFFER_MANAGER_MB', 'NaN', 'integer'],
-    ['ROCKSDB_WRITE_BUFFER_MANAGER_MB', '65537', 'at most 65536'],
-    ['ROCKSDB_PARALLELISM', '0', 'at least 1'],
-    ['ROCKSDB_PARALLELISM', '257', 'at most 256'],
+    ['KASUMI_DOCUMENT_CACHE_MAX', '-1', 'at least 0'],
+    ['KASUMI_DOCUMENT_CACHE_MAX', '1000001', 'at most 1000000'],
+    ['KASUMI_DOCUMENT_CACHE_MAX_BYTES', '-1', 'at least 0'],
+    ['KASUMI_DOCUMENT_CACHE_MAX_BYTES', 'NaN', 'integer'],
+    ['KASUMI_DOCUMENT_CACHE_MAX_BYTES', '68719476737', 'at most 68719476736'],
+    ['KASUMI_WATCH_QUEUE_MAX', '0', 'at least 1'],
+    ['KASUMI_WATCH_QUEUE_MAX', '1000001', 'at most 1000000'],
+    ['KASUMI_QUERY_MAX_SCANNED_ROWS', '0', 'at least 1'],
+    ['KASUMI_QUERY_MAX_SCANNED_ROWS', '100000001', 'at most 100000000'],
     ['ROCKSDB_DOCUMENT_CACHE_MAX', '-1', 'at least 0'],
     ['ROCKSDB_DOCUMENT_CACHE_MAX', '1000001', 'at most 1000000'],
     ['ROCKSDB_DOCUMENT_CACHE_MAX_BYTES', '-1', 'at least 0'],
     ['ROCKSDB_WATCH_QUEUE_MAX', '0', 'at least 1'],
     ['ROCKSDB_QUERY_MAX_SCANNED_ROWS', '0', 'at least 1'],
-    ['ROCKSDB_COMPACTION_MIN_FREE_GB', 'Infinity', 'finite'],
-    ['ROCKSDB_COMPACTION_MIN_FREE_GB', '-0.1', 'at least 0'],
     ['CHAIN_START_BLOCK', '-1', 'at least 0'],
     ['CHAIN_BATCH_SIZE', '0', 'at least 1'],
     ['CHAIN_BATCH_SIZE', '1001', 'at most 1000'],
@@ -790,6 +804,8 @@ describe('runtime configuration', () => {
     ['CHAIN_BACKFILL_PREFETCH_CONCURRENCY', '0', 'at least 1'],
     ['CHAIN_BACKFILL_PREFETCH_CONCURRENCY', '257', 'at most 256'],
     ['CHAIN_FINALIZED_CATCHUP_PREFETCH_CONCURRENCY', '257', 'at most 256'],
+    ['CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS', '-1', 'at least 0'],
+    ['CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS', '1000001', 'at most 1000000'],
     ['CHAIN_PRICE_STREAM_REFRESH_INTERVAL_BLOCKS', '-1', 'at least 0'],
     ['CHAIN_PRICE_STREAM_REFRESH_INTERVAL_BLOCKS', '10000001', 'at most 10000000'],
     ['WORKER_READINESS_MAX_LAG_BLOCKS', '-1', 'at least 0'],
@@ -811,8 +827,8 @@ describe('runtime configuration', () => {
   });
 
   it.each([
-    ['STORAGE_ENGINE', 'sqlite', 'postgres, rocksdb'],
-    ['ROCKSDB_ENABLE_STATS', 'sometimes', 'true, false'],
+    ['STORAGE_ENGINE', 'sqlite', 'postgres, kasumi'],
+    ['KASUMI_CREATE_IF_MISSING', 'sometimes', 'true, false'],
     ['SKIP_POSTGRES_MIGRATION', 'sometimes', 'true, false'],
     ['GRAPHQL_ALLOW_INTROSPECTION', 'sometimes', 'true, false'],
     ['CHAIN_LEGACY_SORA_BLOCK_TYPES', 'sometimes', 'true, false'],
@@ -844,7 +860,6 @@ describe('runtime configuration', () => {
     ['SORA_ARCHIVE_WS_ENDPOINT', 'not a url', 'absolute URL'],
     ['SORA_ARCHIVE_WS_ENDPOINT', '   ', 'without surrounding whitespace'],
     ['SORA_ARCHIVE_WS_ENDPOINT', 'wss://archive.example.', 'trailing dot'],
-    ['ROCKSDB_PATH', '', 'must not be empty'],
     ['WORKER_METRICS_HOST', '', 'must not be empty'],
     ['WORKER_METRICS_HOST', 'bad host', 'whitespace'],
     ['WORKER_METRICS_HOST', 'http://localhost', 'valid IP address or hostname'],
@@ -856,7 +871,7 @@ describe('runtime configuration', () => {
 
   it('accepts every explicit false boolean spelling', () => {
     for (const value of ['false', '0', 'no', 'off']) {
-      process.env.ROCKSDB_ENABLE_STATS = value;
+      process.env.KASUMI_CREATE_IF_MISSING = value;
       process.env.GRAPHQL_ALLOW_INTROSPECTION = value;
       process.env.SKIP_POSTGRES_MIGRATION = value;
       process.env.CHAIN_LEGACY_SORA_BLOCK_TYPES = value;
@@ -865,7 +880,7 @@ describe('runtime configuration', () => {
       process.env.MOBILE_CONFIG_POLKAMARKT_VISIBLE = value;
       process.env.MOBILE_CONFIG_POLKAMARKT_MUTATIONS_AVAILABLE = value;
       process.env.MOBILE_CONFIG_TAIRA_DEFAULT_VISIBLE = value;
-      expect(readConfig().rocksdbEnableStats).toBe(false);
+      expect(readConfig()).not.toHaveProperty('kasumiCreateIfMissing');
       expect(readConfig().graphqlAllowIntrospection).toBe(false);
       expect(readConfig().skipPostgresMigration).toBe(false);
       expect(readConfig().legacySoraBlockTypes).toBe(false);
@@ -893,6 +908,11 @@ describe('runtime configuration', () => {
   it('defaults finalized catch-up prefetching to the configured backfill concurrency', () => {
     process.env.CHAIN_BACKFILL_PREFETCH_CONCURRENCY = '7';
     expect(readConfig().finalizedCatchupPrefetchConcurrency).toBe(7);
+  });
+
+  it('lets operators disable the Stats backlog switch with 0', () => {
+    process.env.CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS = '0';
+    expect(readConfig().statsBacklogThresholdBlocks).toBe(0);
   });
 
   it.each(['all', 'rolling'])('accepts the explicit %s snapshot retention mode', (mode) => {
@@ -935,15 +955,201 @@ describe('checked hourly repair startup configuration', () => {
 });
 
 
-describe('fresh RocksDB document compression configuration', () => {
+describe('fresh Kasumi document compression configuration', () => {
   beforeEach(() => { for (const key of CONFIG_ENV_KEYS) delete process.env[key]; });
   afterEach(restoreEnv);
   it.each(['none', 'brotli'] as const)('accepts only the explicit %s mode', (mode) => {
-    process.env.ROCKSDB_DOCUMENT_COMPRESSION = mode;
-    expect(readConfig().rocksdbDocumentCompression).toBe(mode);
+    process.env.KASUMI_DOCUMENT_COMPRESSION = mode;
+    expect(readConfig().kasumiDocumentCompression).toBe(mode);
   });
   it.each(['gzip', 'br', 'true', '3'])('rejects unsupported mode %s', (mode) => {
-    process.env.ROCKSDB_DOCUMENT_COMPRESSION = mode;
-    expect(() => readConfig()).toThrow(/ROCKSDB_DOCUMENT_COMPRESSION/);
+    process.env.KASUMI_DOCUMENT_COMPRESSION = mode;
+    expect(() => readConfig()).toThrow(/Invalid KASUMI_DOCUMENT_COMPRESSION:/);
+  });
+});
+
+describe('Kasumi storage configuration', () => {
+  const KASUMI_PATH = '/srv/polkaswap/kasumi';
+  const KASUMI_NATIVE_MODULE = '/opt/kasumi/kasumi_live_node.node';
+  const kasumiEnv = { STORAGE_ENGINE: 'kasumi', KASUMI_PATH, KASUMI_NATIVE_MODULE };
+
+  beforeEach(() => { for (const key of CONFIG_ENV_KEYS) delete process.env[key]; });
+  afterEach(restoreEnv);
+
+  it.each(['rocksdb', 'ROCKSDB', ' RocksDB '])('rejects the removed RocksDB engine %j with the removal message', (engine) => {
+    setEnv({ STORAGE_ENGINE: engine, ROCKSDB_PATH: '/srv/polkaswap/rocksdb', KASUMI_PATH, KASUMI_NATIVE_MODULE });
+    expect(() => readConfig()).toThrow(
+      /Invalid STORAGE_ENGINE: RocksDB support was removed; transfer the database to Kasumi .*set STORAGE_ENGINE=kasumi/
+    );
+  });
+
+  it('reads an explicit Kasumi database and native module', () => {
+    setEnv(kasumiEnv);
+    const config = readConfig();
+    expect(config).toMatchObject({ storageEngine: 'kasumi', kasumiPath: KASUMI_PATH, kasumiNativeModule: KASUMI_NATIVE_MODULE });
+    expect(config).not.toHaveProperty('kasumiCreateIfMissing');
+    expect(config.kasumiTransfer).toBeUndefined();
+  });
+
+  it('ignores KASUMI_PATH for PostgreSQL storage', () => {
+    setEnv({ STORAGE_ENGINE: 'postgres', KASUMI_PATH: 'relative/kasumi' });
+    expect(readConfig()).not.toHaveProperty('kasumiPath');
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['relative', 'data/kasumi'],
+    ['dot-relative', './data/kasumi'],
+    ['non-normalized', '/srv/polkaswap/../kasumi'],
+    ['trailing-slash', '/srv/polkaswap/kasumi/'],
+  ])('requires an absolute KASUMI_PATH (%s)', (_label, path) => {
+    setEnv({ STORAGE_ENGINE: 'kasumi', KASUMI_NATIVE_MODULE });
+    if (path !== undefined) process.env.KASUMI_PATH = path;
+    expect(() => readConfig()).toThrow(/Invalid KASUMI_PATH: must be an explicit absolute database directory/);
+  });
+
+  it('does not accept ROCKSDB_PATH as the Kasumi database path', () => {
+    setEnv({ STORAGE_ENGINE: 'kasumi', ROCKSDB_PATH: KASUMI_PATH, KASUMI_NATIVE_MODULE });
+    expect(() => readConfig()).toThrow(/Invalid KASUMI_PATH:/);
+  });
+
+  it('rejects an empty KASUMI_PATH', () => {
+    setEnv({ ...kasumiEnv, KASUMI_PATH: '' });
+    expect(() => readConfig()).toThrow(/Invalid KASUMI_PATH:.*must not be empty/);
+  });
+
+  it('rejects an empty KASUMI_NATIVE_MODULE for Kasumi and ignores it for PostgreSQL', () => {
+    setEnv({ ...kasumiEnv, KASUMI_NATIVE_MODULE: '' });
+    expect(() => readConfig()).toThrow(/Invalid KASUMI_NATIVE_MODULE:.*must not be empty/);
+    setEnv({ STORAGE_ENGINE: 'postgres', KASUMI_NATIVE_MODULE: '', KASUMI_PATH: '' });
+    const config = readConfig();
+    expect(config).not.toHaveProperty('kasumiNativeModule');
+    expect(config).not.toHaveProperty('kasumiPath');
+  });
+
+  it('treats deprecated alias values that parse identically as equal', () => {
+    setEnv({ KASUMI_DOCUMENT_COMPRESSION: 'BROTLI', ROCKSDB_DOCUMENT_COMPRESSION: 'brotli' });
+    expect(readConfig().kasumiDocumentCompression).toBe('brotli');
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['relative', 'kasumi_live_node.node'],
+    ['dot-relative', './native/kasumi_live_node.node'],
+  ])('requires an absolute KASUMI_NATIVE_MODULE (%s)', (_label, module) => {
+    setEnv({ STORAGE_ENGINE: 'kasumi', KASUMI_PATH });
+    if (module !== undefined) process.env.KASUMI_NATIVE_MODULE = module;
+    expect(() => readConfig()).toThrow(/Invalid KASUMI_NATIVE_MODULE: must be the absolute path of the Kasumi Node addon/);
+  });
+
+  const aliases = [
+    ['KASUMI_DOCUMENT_COMPRESSION', 'ROCKSDB_DOCUMENT_COMPRESSION', 'kasumiDocumentCompression', 'brotli', 'brotli', 'none', 'gzip'],
+    ['KASUMI_DOCUMENT_CACHE_MAX', 'ROCKSDB_DOCUMENT_CACHE_MAX', 'kasumiDocumentCacheMax', '25000', 25_000, '0', '-1'],
+    ['KASUMI_DOCUMENT_CACHE_MAX_BYTES', 'ROCKSDB_DOCUMENT_CACHE_MAX_BYTES', 'kasumiDocumentCacheMaxBytes', '134217728', 134_217_728, '0', '-1'],
+    ['KASUMI_WATCH_QUEUE_MAX', 'ROCKSDB_WATCH_QUEUE_MAX', 'kasumiWatchQueueMax', '2000', 2_000, '3000', '0'],
+    ['KASUMI_QUERY_MAX_SCANNED_ROWS', 'ROCKSDB_QUERY_MAX_SCANNED_ROWS', 'kasumiQueryMaxScannedRows', '250000', 250_000, '1', '0'],
+  ] as const;
+
+  it.each(aliases)('honors the deprecated alias of %s (%s)', (_name, legacy, key, value, parsed) => {
+    process.env[legacy] = value;
+    expect(readConfig()[key]).toBe(parsed);
+    setEnv(kasumiEnv);
+    expect(readConfig()[key]).toBe(parsed);
+  });
+
+  it.each(aliases)('validates the deprecated alias of %s under its own name (%s)', (_name, legacy, _key, _value, _parsed, _other, bad) => {
+    process.env[legacy] = bad;
+    expect(() => readConfig()).toThrow(new RegExp(`Invalid ${legacy}: ${legacy} must`));
+  });
+
+  it.each(aliases)('lets %s win over an equal deprecated alias %s', (name, legacy, key, value, parsed, _other, bad) => {
+    setEnv({ [name]: value, [legacy]: ` ${value} ` });
+    expect(readConfig()[key]).toBe(parsed);
+    setEnv({ [name]: bad, [legacy]: bad });
+    expect(() => readConfig()).toThrow(new RegExp(`Invalid ${name}: ${name} must`));
+  });
+
+  it.each(aliases)('rejects %s conflicting with its deprecated alias %s', (name, legacy, _key, value, _parsed, other) => {
+    setEnv({ [name]: value, [legacy]: other });
+    expect(() => readConfig()).toThrow(`Invalid ${name}: ${name} conflicts with its deprecated alias ${legacy}`);
+    setEnv({ [name]: other, [legacy]: value });
+    expect(() => readConfig()).toThrow(`Invalid ${name}: ${name} conflicts with its deprecated alias ${legacy}`);
+  });
+
+  it.each(['development', 'test'])('allows KASUMI_CREATE_IF_MISSING outside production (%s)', (nodeEnvironment) => {
+    setEnv({ ...kasumiEnv, NODE_ENV: nodeEnvironment, KASUMI_CREATE_IF_MISSING: 'true' });
+    expect(readConfig().kasumiCreateIfMissing).toBe(true);
+  });
+
+  it('rejects KASUMI_CREATE_IF_MISSING in production', () => {
+    setEnv({ ...kasumiEnv, NODE_ENV: 'production', KASUMI_CREATE_IF_MISSING: 'true' });
+    expect(() => readConfig()).toThrow(
+      /Invalid KASUMI_CREATE_IF_MISSING: must not create an empty production database/
+    );
+    process.env.KASUMI_CREATE_IF_MISSING = 'false';
+    expect(readConfig()).not.toHaveProperty('kasumiCreateIfMissing');
+  });
+
+  it('keeps per-commit Kasumi durability unless interval durability is requested', () => {
+    setEnv(kasumiEnv);
+    for (const property of ['kasumiDurability', 'kasumiSyncIntervalMs', 'kasumiWalRecovery', 'kasumiReadCacheBytes']) {
+      expect(readConfig()).not.toHaveProperty(property);
+    }
+    process.env.KASUMI_DURABILITY = 'commit';
+    expect(readConfig()).not.toHaveProperty('kasumiDurability');
+    process.env.KASUMI_DURABILITY = 'interval';
+    expect(readConfig()).toMatchObject({ kasumiDurability: 'interval', kasumiSyncIntervalMs: 1_000 });
+    // Recovery is a separate choice: interval durability never implies it.
+    expect(readConfig()).not.toHaveProperty('kasumiWalRecovery');
+    process.env.KASUMI_SYNC_INTERVAL_MS = '250';
+    expect(readConfig()).toMatchObject({ kasumiDurability: 'interval', kasumiSyncIntervalMs: 250 });
+  });
+
+  it('keeps strict WAL recovery and no read cache unless they are requested', () => {
+    setEnv({ ...kasumiEnv, KASUMI_WAL_RECOVERY: 'strict', KASUMI_READ_CACHE_BYTES: '0' });
+    expect(readConfig()).not.toHaveProperty('kasumiWalRecovery');
+    expect(readConfig()).not.toHaveProperty('kasumiReadCacheBytes');
+    setEnv({ ...kasumiEnv, KASUMI_WAL_RECOVERY: 'valid-prefix', KASUMI_READ_CACHE_BYTES: '8388608' });
+    expect(readConfig()).toMatchObject({ kasumiWalRecovery: 'valid-prefix', kasumiReadCacheBytes: 8_388_608 });
+    expect(readConfig()).not.toHaveProperty('kasumiDurability');
+  });
+
+  it.each([
+    [{ KASUMI_DURABILITY: 'sometimes' }, /Invalid KASUMI_DURABILITY: KASUMI_DURABILITY must be one of commit, interval/],
+    [{ KASUMI_SYNC_INTERVAL_MS: '250' }, /Invalid KASUMI_SYNC_INTERVAL_MS: requires KASUMI_DURABILITY=interval/],
+    [{ KASUMI_DURABILITY: 'commit', KASUMI_SYNC_INTERVAL_MS: '250' }, /Invalid KASUMI_SYNC_INTERVAL_MS: requires/],
+    [{ KASUMI_DURABILITY: 'interval', KASUMI_SYNC_INTERVAL_MS: '0' }, /Invalid KASUMI_SYNC_INTERVAL_MS/],
+    [{ KASUMI_DURABILITY: 'interval', KASUMI_SYNC_INTERVAL_MS: '600001' }, /Invalid KASUMI_SYNC_INTERVAL_MS/],
+    [{ KASUMI_WAL_RECOVERY: 'lenient' }, /Invalid KASUMI_WAL_RECOVERY: KASUMI_WAL_RECOVERY must be one of strict, valid-prefix/],
+    [{ KASUMI_READ_CACHE_BYTES: '-1' }, /Invalid KASUMI_READ_CACHE_BYTES/],
+    [{ KASUMI_READ_CACHE_BYTES: '68719476737' }, /Invalid KASUMI_READ_CACHE_BYTES/],
+  ])('rejects an invalid Kasumi durability setting %o', (environment, error) => {
+    setEnv({ ...kasumiEnv, ...environment });
+    expect(() => readConfig()).toThrow(error);
+  });
+
+  it.each([
+    [{ KASUMI_DURABILITY: 'interval' }, /Invalid KASUMI_DURABILITY: applies only to STORAGE_ENGINE=kasumi/],
+    [{ KASUMI_WAL_RECOVERY: 'valid-prefix' }, /Invalid KASUMI_WAL_RECOVERY: applies only to STORAGE_ENGINE=kasumi/],
+    [{ KASUMI_READ_CACHE_BYTES: '1048576' }, /Invalid KASUMI_READ_CACHE_BYTES: applies only to STORAGE_ENGINE=kasumi/],
+  ])('rejects the Kasumi writer setting %o without Kasumi storage', (environment, error) => {
+    setEnv(environment);
+    expect(() => readConfig()).toThrow(error);
+  });
+
+  it.each(['postgres', 'kasumi'])('ignores the removed RocksDB tuning variables with %s storage', (engine) => {
+    if (engine === 'kasumi') setEnv(kasumiEnv);
+    const expected = readConfig();
+    setEnv({
+      ROCKSDB_PATH: '',
+      ROCKSDB_BLOCK_CACHE_MB: '-1',
+      ROCKSDB_WRITE_BUFFER_MANAGER_MB: 'NaN',
+      ROCKSDB_PARALLELISM: '0',
+      ROCKSDB_ENABLE_STATS: 'sometimes',
+      ROCKSDB_COMPACTION_MIN_FREE_GB: 'Infinity',
+    });
+    const config = readConfig();
+    expect(config).toEqual(expected);
+    expect(Object.keys(config).filter((key) => /rocksdb/i.test(key))).toEqual([]);
   });
 });

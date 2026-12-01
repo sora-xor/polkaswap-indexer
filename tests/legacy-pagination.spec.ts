@@ -7,14 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSchema } from '../src/graphql/resolvers.js';
 import { decodeRepositoryCursor } from '../src/repository/cursor.js';
 import { MemoryRepository } from '../src/repository/memory.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import type { AppConfig } from '../src/config.js';
 import type { IndexerDocument } from '../src/repository/types.js';
+import { kasumiConfig } from './support/kasumi.js';
 
-const config = (rocksdbPath: string, rocksdbQueryMaxScannedRows = 10_000): AppConfig => ({
-  rocksdbPath, rocksdbQueryMaxScannedRows, rocksdbBlockCacheMb: 8,
-  rocksdbWriteBufferManagerMb: 8, rocksdbParallelism: 1, rocksdbEnableStats: false,
-  rocksdbDocumentCacheMax: 0, rocksdbDocumentCacheMaxBytes: 0, rocksdbWatchQueueMax: 100,
+const config = (kasumiPath: string, kasumiQueryMaxScannedRows = 10_000): AppConfig => ({
+  ...kasumiConfig(kasumiPath), kasumiQueryMaxScannedRows,
+  kasumiDocumentCacheMax: 0, kasumiDocumentCacheMaxBytes: 0, kasumiWatchQueueMax: 100,
 } as AppConfig);
 
 const asset = (index: number, payload = ''): IndexerDocument => {
@@ -98,12 +98,12 @@ describe('deployed legacy pagination compatibility', () => {
   });
 });
 
-describe('bounded RocksDB tails on existing indexes', () => {
+describe('bounded Kasumi tails on existing indexes', () => {
   let directory: string;
-  let repository: RocksRepository;
+  let repository: KasumiRepository;
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'legacy-pagination-'));
-    repository = new RocksRepository(config(join(directory, 'indexer')));
+    repository = new KasumiRepository(config(join(directory, 'indexer')));
     await repository.prepare();
   });
   afterEach(async () => {
@@ -122,7 +122,7 @@ describe('bounded RocksDB tails on existing indexes', () => {
 
   it('uses a bounded reverse index walk for a large last-only connection', async () => {
     await repository.close();
-    repository = new RocksRepository(config(join(directory, 'bounded'), 5));
+    repository = new KasumiRepository(config(join(directory, 'bounded'), 5));
     await repository.prepare();
     await repository.upsertMany(Array.from({ length: 300 }, (_, index) => asset(index)));
     const page = await repository.query('assets', { last: 3, orderBy: ['ID_ASC'], includeTotalCount: false });

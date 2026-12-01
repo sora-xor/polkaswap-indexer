@@ -2,17 +2,18 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 import { readConfig } from '../config.js';
-import { RocksRepository } from '../repository/rocksdb.js';
-import { rocksAvailableBytes } from '../repository/rocksdb-maintenance.js';
+import { statfs } from 'node:fs/promises';
+
+import { KasumiRepository } from '../repository/kasumi.js';
 import {
   MAX_REPOSITORY_WRITE_CALL_DOCUMENTS,
 } from '../repository/validation.js';
 import { readPositiveSafeInteger, readStrictBoolean } from './env.js';
 import { buildNetworkCalendarRepairMetadata, type CalendarRepairBlock } from './network-calendar-repair.js';
 import {
-  assertCurrentRocksdbArtifactSource,
-  assertExistingRocksdbDirectory,
-} from './rocksdb-artifact-source.js';
+  assertCurrentKasumiArtifactSource,
+  assertExistingKasumiDirectory,
+} from './kasumi-artifact-source.js';
 
 import type {
   IndexerCollection,
@@ -1186,51 +1187,59 @@ const progressToConsole = (progress: NetworkVolumeRepairProgress): void => {
   console.info(details.join('; '));
 };
 
-export const openOfflineNetworkVolumeRepairRepository = async (
-  rocksdbPath: string,
-  _apply: boolean,
-  config: ReturnType<typeof readConfig>
-): Promise<RocksRepository> => {
-  await assertExistingRocksdbDirectory(rocksdbPath);
+const availableBytes = async (path: string): Promise<number> => {
+  const stats = await statfs(path);
+  return Number(stats.bavail) * Number(stats.bsize);
+};
 
-  // Validate through a non-mutating handle before asking RocksDB for its
-  // exclusive writer lock. A typo or unversioned directory must never be
-  // initialized merely because this is an offline maintenance command.
-  let validator: RocksRepository;
+export const openOfflineNetworkVolumeRepairRepository = async (
+  kasumiPath: string,
+  apply: boolean,
+  config: ReturnType<typeof readConfig>
+): Promise<KasumiRepository> => {
+  await assertExistingKasumiDirectory(kasumiPath);
+
+  // Validate through a non-mutating handle before taking Kasumi's exclusive
+  // writer lock. A typo or unversioned directory must never be initialized
+  // merely because this is an offline maintenance command.
+  let validator: KasumiRepository;
   try {
-    validator = RocksRepository.openReadOnly({
+    validator = KasumiRepository.openReadOnly({
       ...config,
-      rocksdbPath,
-      storageEngine: 'rocksdb',
+      kasumiPath,
+      storageEngine: 'kasumi',
     });
   } catch (error) {
     throw new Error(
-      `Cannot inspect RocksDB at ${rocksdbPath}; stop the combined indexer before running the network volume repair`,
+      `Cannot inspect Kasumi at ${kasumiPath}; stop the combined indexer before running the network volume repair`,
       { cause: error }
     );
   }
   try {
     await validator.prepare();
     validator.inspectCurrentSnapshot((database) =>
-      assertCurrentRocksdbArtifactSource(database, rocksdbPath)
+      assertCurrentKasumiArtifactSource(database, kasumiPath)
     );
-  } finally {
+  } catch (error) {
     await validator.close().catch(() => undefined);
+    throw error;
   }
+  // A dry run keeps this read-only view: it writes nothing (not even index preparation), and Kasumi refuses a
+  // writer for as long as it is open, so the scanned snapshot cannot change beneath the plan.
+  if (!apply) return validator;
+  await validator.close().catch(() => undefined);
 
-  let repository: RocksRepository;
+  let repository: KasumiRepository;
   try {
-    // Dry-run deliberately takes the same writer lock as apply mode. It never
-    // calls a write method, but it must prove the combined service is stopped
-    // and that the scanned snapshot cannot change beneath the preflight.
-    repository = new RocksRepository({
+    repository = new KasumiRepository({
       ...config,
-      rocksdbPath,
-      storageEngine: 'rocksdb',
+      kasumiPath,
+      storageEngine: 'kasumi',
+      kasumiCreateIfMissing: false,
     });
   } catch (error) {
     throw new Error(
-      `Cannot open RocksDB exclusively at ${rocksdbPath}; stop the combined indexer before running the network volume repair`,
+      `Cannot open Kasumi exclusively at ${kasumiPath}; stop the combined indexer before running the network volume repair`,
       { cause: error }
     );
   }
@@ -1238,7 +1247,7 @@ export const openOfflineNetworkVolumeRepairRepository = async (
   try {
     await repository.prepare();
     repository.inspectCurrentSnapshot((database) =>
-      assertCurrentRocksdbArtifactSource(database, rocksdbPath)
+      assertCurrentKasumiArtifactSource(database, kasumiPath)
     );
     return repository;
   } catch (error) {
@@ -1252,17 +1261,19 @@ export const runNetworkVolumeRepairCli = async (
 ): Promise<NetworkVolumeRepairSummary> => {
   const config = readConfig();
   const mode = readNetworkVolumeRepairMode(env);
+  if (config.storageEngine !== 'kasumi' || !config.kasumiPath) {
+    throw new Error('The network volume repair requires STORAGE_ENGINE=kasumi and KASUMI_PATH');
+  }
   const repository = await openOfflineNetworkVolumeRepairRepository(
-    config.rocksdbPath,
+    config.kasumiPath,
     mode.apply,
     config
   );
 
   try {
-    const availableBytes = await rocksAvailableBytes(config.rocksdbPath);
     const summary = await executeNetworkVolumeRepair(repository, {
       apply: mode.apply,
-      availableBytes,
+      availableBytes: await availableBytes(config.kasumiPath),
       minimumFreeBytes: mode.minimumFreeBytes,
       limits: mode.limits,
       onProgress: progressToConsole,

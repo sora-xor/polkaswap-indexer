@@ -302,7 +302,7 @@ export type PostgresDocumentCheckConstraint = {
 
 /**
  * PostgreSQL JSONB can hold arbitrary-precision numeric values while the Node
- * and RocksDB representations use IEEE-754 numbers. These immutable helpers
+ * and Kasumi representations use IEEE-754 numbers. These immutable helpers
  * reject a direct-SQL value unless converting it to the shortest float8 decimal
  * preserves its exact numeric value. Integer-valued numbers are restricted to
  * the JavaScript safe-integer domain shared by both engines.
@@ -486,7 +486,7 @@ export const POSTGRES_DOCUMENT_CHECK_CONSTRAINTS: readonly PostgresDocumentCheck
 ] as const;
 
 /**
- * Composite/partial indexes that mirror the equality-prefix RocksDB plans.
+ * Composite/partial indexes that mirror the equality-prefix Kasumi plans.
  * Keeping this manifest explicit makes the public GraphQL policy auditable and
  * avoids broad JSON indexes whose entries would be written for unrelated
  * collections.
@@ -512,6 +512,11 @@ export const POSTGRES_QUERY_INDEX_DEFINITIONS: readonly PostgresQueryIndexDefini
     name: 'indexer_documents_history_eth_bridge_out_address_block_idx',
     definition: `(data->>'address'), block_height, id collate "C"`,
     predicate: `collection = 'historyElements' and data->>'module' = 'ethBridge' and data->>'method' = 'transferToSidechain' and data->>'address' is not null`,
+  },
+  {
+    name: 'indexer_documents_history_bridge_in_timestamp_idx',
+    definition: 'timestamp, id collate "C"',
+    predicate: `collection = 'historyElements' and data->>'module' = 'bridgeMultisig' and data->>'method' = 'asMulti'`,
   },
   {
     name: 'indexer_documents_history_bridge_in_to_block_idx',

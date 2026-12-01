@@ -18,11 +18,11 @@ const {
 } = require('../../ops/storage-preflight.cjs');
 
 const PREFLIGHT = path.resolve(__dirname, '../../ops/storage-preflight.cjs');
-const COMMANDS = [
-  'backup-rocksdb', 'checkpoint-rocksdb', 'restore-rocksdb', 'migrate-postgres-to-rocksdb',
-  'repair-network-volume', 'network-stock-repair', 'compact-rocksdb', 'repair-rocksdb-legacy-checkpoint',
-];
-const ENV = { INDEXER_STORAGE_EXPECTED_WRITE_BYTES: '1024' };
+const COMMANDS = ['kasumi-copy', 'migrate-postgres-to-kasumi', 'repair-network-volume', 'network-stock-repair'];
+const ENV = { INDEXER_STORAGE_EXPECTED_WRITE_BYTES: '1024', KASUMI_PATH: '/release/data/indexer.kasumi' };
+const argvFor = (command, extension = 'js') => command === 'kasumi-copy'
+  ? ['node', `${command}.${extension}`, 'backup', '/live/indexer.kasumi', '/backups/copy']
+  : ['node', `${command}.${extension}`];
 
 /** Register cleanup for each real temporary filesystem fixture. */
 function temporaryDirectory(t) {
@@ -38,7 +38,7 @@ function runEntry(t, name, env = {}, body = 'console.log("ENTRY_RAN")', preload 
   fs.writeFileSync(entry, body);
   const childEnv = { ...process.env };
   for (const key of Object.keys(childEnv)) {
-    if (key.startsWith('INDEXER_STORAGE_') || key.startsWith('ROCKSDB_')) delete childEnv[key];
+    if (key.startsWith('INDEXER_STORAGE_') || key.startsWith('KASUMI_') || key.startsWith('ROCKSDB_')) delete childEnv[key];
   }
   childEnv.NODE_OPTIONS = preload ? `--require=${JSON.stringify(PREFLIGHT)}` : '';
   return spawnSync(process.execPath, [entry], {
@@ -52,87 +52,80 @@ test('only direct .js/.ts maintenance entrypoints match, never API imports or ar
       assert.equal(maintenanceEntrypoint(['node', `/release/src/scripts/${command}.${extension}`]), command);
     }
   }
-  for (const entry of ['combined.js', 'index.js', 'benchmark-rocksdb.js', 'audit-rocksdb.js',
-    'verify-rocksdb.ts', 'backup-rocksdb.js.map', 'my-backup-rocksdb.js', 'backup-rocksdb.cjs']) {
-    assert.equal(maintenanceEntrypoint(['node', entry, 'backup-rocksdb.js']), null);
+  for (const entry of ['combined.js', 'index.js', 'benchmark-kasumi.js', 'audit-kasumi.js',
+    'verify-kasumi.ts', 'kasumi-copy.js.map', 'my-kasumi-copy.js', 'kasumi-copy.cjs',
+    'backup-rocksdb.js', 'compact-rocksdb.js', 'migrate-postgres-to-rocksdb.js']) {
+    assert.equal(maintenanceEntrypoint(['node', entry, 'kasumi-copy.js']), null);
   }
   assert.equal(maintenanceEntrypoint(['node']), null);
 });
 
-test('uses actual CLI destination settings and default paths', () => {
+test('uses the actual Kasumi copy operands and the configured database path', () => {
   const cases = [
-    ['backup-rocksdb', {}, '/release/data/polkaswap-indexer-rocksdb-backups'],
-    ['checkpoint-rocksdb', {}, '/release/data/polkaswap-indexer-rocksdb-checkpoints'],
-    ['backup-rocksdb', { ROCKSDB_BACKUP_DIR: '/external/backups' }, '/external/backups'],
-    ['checkpoint-rocksdb', { ROCKSDB_CHECKPOINT_PATH: '/external/checkpoint' }, '/external/checkpoint'],
-    ['restore-rocksdb', { ROCKSDB_RESTORE_PARENT_PATH: ' /external/restores ' }, '/external/restores'],
-    ['migrate-postgres-to-rocksdb', { ROCKSDB_PATH: '/external/staging' }, '/external/staging'],
-    ['compact-rocksdb', { ROCKSDB_PATH: 'relative-db' }, '/release/relative-db'],
-    ['repair-network-volume', {}, '/release/data/polkaswap-indexer.rocksdb'],
-    ['network-stock-repair', {}, '/release/data/polkaswap-indexer.rocksdb'],
+    [['node', 'kasumi-copy.js', 'backup', '/live/db', '/external/backups/copy'], {}, '/external/backups/copy'],
+    [['node', 'kasumi-copy.ts', 'restore', 'live/db', 'restores/new', '/r.json'], {}, '/release/restores/new'],
+    [['node', 'migrate-postgres-to-kasumi.js'], { KASUMI_PATH: '/external/staging' }, '/external/staging'],
+    [['node', 'repair-network-volume.js'], { KASUMI_PATH: 'relative-db' }, '/release/relative-db'],
+    [['node', 'network-stock-repair.js'], {}, '/release/data/indexer.kasumi'],
   ];
-  for (const [command, env, expected] of cases) {
-    const plan = createStoragePlan(['node', `${command}.js`], { ...ENV, ...env }, '/release');
+  for (const [argv, env, expected] of cases) {
+    const plan = createStoragePlan(argv, { ...ENV, ...env }, '/release');
     assert.equal(plan.volumes[0].path, expected);
     assert.equal(plan.reserveBytes, 80_530_636_800n);
     assert.equal(plan.expectedWriteBytes, 1024n);
   }
+  const copy = createStoragePlan(argvFor('kasumi-copy'), ENV, '/release');
+  assert.deepEqual(copy.volumes, [
+    { role: 'target', path: '/backups/copy', expectedWriteBytes: 1024n },
+    { role: 'copy source', path: '/live/indexer.kasumi', expectedWriteBytes: 0n },
+  ]);
+  assert.throws(() => createStoragePlan(['node', 'kasumi-copy.js', 'backup', '/live/db'], ENV, '/release'),
+    (error) => error.message === 'The Kasumi copy destination argument must identify a nonempty filesystem path.');
+  assert.throws(() => createStoragePlan(['node', 'kasumi-copy.js', '/live/db', '/x'], ENV, '/release'),
+    (error) => error.message === 'The Kasumi copy mode must be backup or restore.');
+  const { KASUMI_PATH: _unused, ...withoutPath } = ENV;
+  assert.throws(() => createStoragePlan(['node', 'repair-network-volume.js'], { ...withoutPath, ROCKSDB_PATH: '/old/db' }, '/release'),
+    (error) => error.message === 'KASUMI_PATH must identify a nonempty filesystem path.');
 });
 
-test('requires an explicit measured estimate and permits zero only for checkpoints', () => {
+test('requires an explicit positive measured estimate for every command', () => {
   for (const command of COMMANDS) {
-    assert.throws(() => createStoragePlan(['node', `${command}.ts`], {}, '/release'), /EXPECTED_WRITE_BYTES is required/);
-    if (command !== 'checkpoint-rocksdb') {
-      assert.throws(() => createStoragePlan(['node', `${command}.js`], {
-        INDEXER_STORAGE_EXPECTED_WRITE_BYTES: '0',
-      }, '/release'), /must be positive/);
-    }
+    assert.throws(() => createStoragePlan(argvFor(command, 'ts'), { KASUMI_PATH: '/db' }, '/release'), /EXPECTED_WRITE_BYTES is required/);
+    assert.throws(() => createStoragePlan(argvFor(command), {
+      KASUMI_PATH: '/db', INDEXER_STORAGE_EXPECTED_WRITE_BYTES: '0',
+    }, '/release'), /must be positive/);
   }
-  assert.equal(createStoragePlan(['node', 'checkpoint-rocksdb.js'], {
-    INDEXER_STORAGE_EXPECTED_WRITE_BYTES: '0',
-  }, '/release').expectedWriteBytes, 0n);
 });
 
 test('rejects malformed, negative and unsafe byte settings without echoing them', () => {
   for (const key of ['INDEXER_STORAGE_EXPECTED_WRITE_BYTES', 'INDEXER_STORAGE_RESERVE_BYTES']) {
     for (const value of ['', '-1', 'NaN', 'Infinity', '1.5', '1e12', '+1', '0x100', '9007199254740992',
       '01', 'SECRET_TOKEN_VALUE', '9'.repeat(1000)]) {
-      assert.throws(() => createStoragePlan(['node', 'backup-rocksdb.js'], {
+      assert.throws(() => createStoragePlan(argvFor('kasumi-copy'), {
         ...ENV, [key]: value,
       }, '/release'), (error) => error.message === `${key} must be a nonnegative decimal safe integer.`);
     }
   }
-  assert.throws(() => createStoragePlan(['node', 'backup-rocksdb.js'], {
+  assert.throws(() => createStoragePlan(argvFor('kasumi-copy'), {
     ...ENV, INDEXER_STORAGE_RESERVE_BYTES: String(MINIMUM_RESERVE_BYTES - 1n),
   }, '/release'), /cannot be lower/);
-  assert.throws(() => createStoragePlan(['node', 'backup-rocksdb.js'], {
+  assert.throws(() => createStoragePlan(argvFor('kasumi-copy'), {
     INDEXER_STORAGE_EXPECTED_WRITE_BYTES: String(Number.MAX_SAFE_INTEGER),
   }, '/release'), /exceeds the safe integer range/);
 });
 
 test('ignores maintenance configuration for API startup and dependency imports', () => {
-  assert.equal(createStoragePlan(['node', 'combined.js', 'backup-rocksdb.js'], {
+  assert.equal(createStoragePlan(['node', 'combined.js', 'kasumi-copy.js'], {
     INDEXER_STORAGE_EXPECTED_WRITE_BYTES: 'invalid', INDEXER_STORAGE_RESERVE_BYTES: '-1',
   }, '/release'), null);
 });
 
-test('restore checks destination, live database and backup source; legacy repair checks receipt volume', () => {
-  const restore = createStoragePlan(['node', 'restore-rocksdb.js'], {
-    ...ENV, ROCKSDB_PATH: '/live/database', ROCKSDB_RESTORE_PARENT_PATH: '/staging', ROCKSDB_BACKUP_DIR: '/backup',
-  }, '/release');
-  assert.deepEqual(restore.volumes, [
-    { role: 'target', path: '/staging', expectedWriteBytes: 1024n },
-    { role: 'source or active database', path: '/live/database', expectedWriteBytes: 0n },
-    { role: 'backup source', path: '/backup', expectedWriteBytes: 0n },
-  ]);
-  const legacy = createStoragePlan(['node', 'repair-rocksdb-legacy-checkpoint.ts'], {
-    ...ENV, ROCKSDB_CHECKPOINT_REPAIR_RECEIPT: '/receipts/repair.json',
-  }, '/release');
-  assert.equal(legacy.volumes[1].path, '/receipts');
-  assert.throws(() => createStoragePlan(['node', 'restore-rocksdb.ts'], ENV, '/release'), /RESTORE_PARENT_PATH/);
-  assert.throws(() => createStoragePlan(['node', 'backup-rocksdb.ts'], {
-    ...ENV, ROCKSDB_BACKUP_DIR: 'secret\npath',
-  }, '/release'), (error) => error.message === 'ROCKSDB_BACKUP_DIR must identify a nonempty filesystem path.');
+test('rejects control characters in the configured database path without echoing it', () => {
+  assert.throws(() => createStoragePlan(['node', 'migrate-postgres-to-kasumi.ts'], {
+    ...ENV, KASUMI_PATH: 'secret\npath',
+  }, '/release'), (error) => error.message === 'KASUMI_PATH must identify a nonempty filesystem path.');
+  assert.throws(() => createStoragePlan(['node', 'kasumi-copy.js', 'backup', 'secret\npath', '/x'], ENV, '/release'),
+    (error) => error.message === 'The Kasumi copy source argument must identify a nonempty filesystem path.');
 });
 
 test('compares exact bytes at and below the reserve boundary', () => {
@@ -177,10 +170,10 @@ test('checks destination capacity and source reserve independently without touch
     },
   };
   const input = {
-    argv: ['node', 'backup-rocksdb.js'], env: { ...ENV, ROCKSDB_PATH: source, ROCKSDB_BACKUP_DIR: target },
+    argv: ['node', 'kasumi-copy.js', 'backup', source, target], env: ENV,
     cwd: directory, filesystem,
   };
-  assert.throws(() => checkStorage(input), /Insufficient free space for source or active database/);
+  assert.throws(() => checkStorage(input), /Insufficient free space for copy source/);
   assert.deepEqual(calls, [targetReal, sourceReal]);
   sourceAvailable = MINIMUM_RESERVE_BYTES;
   assert.equal(checkStorage(input).measurements.length, 2);
@@ -192,7 +185,7 @@ test('checks destination capacity and source reserve independently without touch
 
 test('filesystem access failures and invalid measurements fail closed without leaking OS error paths', (t) => {
   const directory = temporaryDirectory(t);
-  const input = { argv: ['node', 'compact-rocksdb.js'], env: { ...ENV, ROCKSDB_PATH: directory }, cwd: directory };
+  const input = { argv: ['node', 'repair-network-volume.js'], env: { ...ENV, KASUMI_PATH: directory }, cwd: directory };
   assert.throws(() => checkStorage({ ...input, filesystem: {
     ...fs, statfsSync() { throw new Error('SECRET_PATH'); },
   } }), (error) => error.message === 'Cannot measure free space on a maintenance filesystem.');
@@ -205,7 +198,7 @@ test('filesystem access failures and invalid measurements fail closed without le
 });
 
 test('real preload refuses missing budget before a direct maintenance program executes', (t) => {
-  for (const name of ['backup-rocksdb.js', 'checkpoint-rocksdb.ts', 'network-stock-repair.js']) {
+  for (const name of ['kasumi-copy.js', 'migrate-postgres-to-kasumi.ts', 'network-stock-repair.js']) {
     const result = runEntry(t, name);
     assert.equal(result.status, 78, result.stderr);
     assert.equal(result.stdout, '');
@@ -214,8 +207,9 @@ test('real preload refuses missing budget before a direct maintenance program ex
 });
 
 test('real preload refuses insufficient measured free space without creating an artifact', (t) => {
-  const result = runEntry(t, 'backup-rocksdb.js', {
+  const result = runEntry(t, 'repair-network-volume.js', {
     INDEXER_STORAGE_EXPECTED_WRITE_BYTES: String(BigInt(Number.MAX_SAFE_INTEGER) - MINIMUM_RESERVE_BYTES),
+    KASUMI_PATH: 'data/indexer.kasumi',
   });
   assert.equal(result.status, 78, result.stderr);
   assert.equal(result.stdout, '');
@@ -232,7 +226,7 @@ test('direct imports enforce the gate even without NODE_OPTIONS', (t) => {
 });
 
 test('API and read-only benchmark programs still run with the guard imported and invalid maintenance settings', (t) => {
-  for (const entry of ['combined.js', 'index.js', 'benchmark-rocksdb.js']) {
+  for (const entry of ['combined.js', 'index.js', 'benchmark-kasumi.js', 'audit-kasumi.js', 'verify-kasumi.js']) {
     const result = runEntry(t, entry, {
       INDEXER_STORAGE_EXPECTED_WRITE_BYTES: 'SECRET_INVALID_VALUE', INDEXER_STORAGE_RESERVE_BYTES: '-1',
     }, `require(${JSON.stringify(PREFLIGHT)}); console.log("ENTRY_RAN");`);
@@ -248,7 +242,7 @@ test('a sufficient real filesystem budget allows the direct maintenance sentinel
     t.skip('This test host lacks the mandatory 75 GiB reserve; injected boundary cases still run.');
     return;
   }
-  const result = runEntry(t, 'compact-rocksdb.js', ENV);
+  const result = runEntry(t, 'repair-network-volume.js', ENV);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, 'ENTRY_RAN\n');
   assert.equal(result.stderr, '');
@@ -256,7 +250,7 @@ test('a sufficient real filesystem budget allows the direct maintenance sentinel
 
 test('tsx package-script child processes inherit and enforce the guard', (t) => {
   const directory = temporaryDirectory(t);
-  const entry = path.join(directory, 'checkpoint-rocksdb.ts');
+  const entry = path.join(directory, 'migrate-postgres-to-kasumi.ts');
   fs.writeFileSync(entry, 'console.log("ENTRY_RAN");');
   const env = { ...process.env, NODE_OPTIONS: `--require=${JSON.stringify(PREFLIGHT)}` };
   delete env.INDEXER_STORAGE_EXPECTED_WRITE_BYTES;

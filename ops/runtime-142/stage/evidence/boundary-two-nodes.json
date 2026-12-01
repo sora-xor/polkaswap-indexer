@@ -1,0 +1,142 @@
+[
+  {
+    "endpoint": "https://ws.mof.sora.org",
+    "genesis": "0x7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5",
+    "finalized": {
+      "hash": "0xf414b55d66ac50553f4280be920165391e829f0eefdcd8e428af1291e8ed332b",
+      "number": 28450839
+    },
+    "blocks": {
+      "28430705": {
+        "number": 28430705,
+        "hash": "0x73b2fdc06bbd47d606110e05bd52779054cfe999b15e18b6cedf17cd07a9dda8",
+        "parentHash": "0x9465a15278cccb8d5869cfd5fbdeb3553f52f42f772e4a1e1ef6467886e49df1",
+        "specVersion": 141,
+        "transactionVersion": 134,
+        "implVersion": 1,
+        "specName": "sora-substrate",
+        "codeStorageHash": "0xca5328a1ad765f11685ef29312535ea5fa49dcfef028038fd61fa48d08deaef6",
+        "metadataHash": "0x03de65de49b4914a830acbb6c433b6c05788501082406065760b858e62efb7bb",
+        "metadataBytes": 653075
+      },
+      "28430706": {
+        "number": 28430706,
+        "hash": "0x1b63a9d632c7b411c4f89d6d5b44935521edbd171540d9c89bf8ed7ac998ecfa",
+        "parentHash": "0x73b2fdc06bbd47d606110e05bd52779054cfe999b15e18b6cedf17cd07a9dda8",
+        "specVersion": 141,
+        "transactionVersion": 134,
+        "implVersion": 1,
+        "specName": "sora-substrate",
+        "codeStorageHash": "0xca5328a1ad765f11685ef29312535ea5fa49dcfef028038fd61fa48d08deaef6",
+        "metadataHash": "0x03de65de49b4914a830acbb6c433b6c05788501082406065760b858e62efb7bb",
+        "metadataBytes": 653075
+      },
+      "28430707": {
+        "number": 28430707,
+        "hash": "0x8ee77d49762543d5b283fd9dc2fc34e7622905b678108943e8b3c88b40c07b7e",
+        "parentHash": "0x1b63a9d632c7b411c4f89d6d5b44935521edbd171540d9c89bf8ed7ac998ecfa",
+        "specVersion": 142,
+        "transactionVersion": 134,
+        "implVersion": 1,
+        "specName": "sora-substrate",
+        "codeStorageHash": "0xd601b781566850086b9341552bcde75b43902665a01fc94897da2adf3cac9a26",
+        "metadataHash": "0xf582391d89e4663c09d09bfa78bd8345b9ca7343a2ba3e0e24786c8287030592",
+        "metadataBytes": 653106
+      },
+      "28430708": {
+        "number": 28430708,
+        "hash": "0x5aaaf514ea20f675e9ce17f7f5e3e73f6eb383c558ac13fa562561bdd5c10e7b",
+        "parentHash": "0x8ee77d49762543d5b283fd9dc2fc34e7622905b678108943e8b3c88b40c07b7e",
+        "specVersion": 142,
+        "transactionVersion": 134,
+        "implVersion": 1,
+        "specName": "sora-substrate",
+        "codeStorageHash": "0xd601b781566850086b9341552bcde75b43902665a01fc94897da2adf3cac9a26",
+        "metadataHash": "0xf582391d89e4663c09d09bfa78bd8345b9ca7343a2ba3e0e24786c8287030592",
+        "metadataBytes": 653106
+      },
+      "28430709": {
+        "number": 28430709,
+        "hash": "0xf9524d36a7cfe9bd3a742c66e662566764429e36f6d7cdf338dd44b450b53910",
+        "parentHash": "0x5aaaf514ea20f675e9ce17f7f5e3e73f6eb383c558ac13fa562561bdd5c10e7b",
+        "specVersion": 142,
+        "transactionVersion": 134,
+        "implVersion": 1,
+        "specName": "sora-substrate",
+        "codeStorageHash": "0xd601b781566850086b9341552bcde75b43902665a01fc94897da2adf3cac9a26",
+        "metadataHash": "0xf582391d89e4663c09d09bfa78bd8345b9ca7343a2ba3e0e24786c8287030592",
+        "metadataBytes": 653106
+      }
+    }
+  },
+  {
+    "endpoint": "https://mof2.sora.org/archive",
+    "genesis": "0x7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5",
+    "finalized": {
+      "hash": "0xf414b55d66ac50553f4280be920165391e829f0eefdcd8e428af1291e8ed332b",
+      "number": 28450839
+    },
+    "blocks": {
+      "28430705": {
+        "number": 28430705,
+        "hash": "0x73b2fdc06bbd47d606110e05bd52779054cfe999b15e18b6cedf17cd07a9dda8",
+        "parentHash": "0x9465a15278cccb8d5869cfd5fbdeb3553f52f42f772e4a1e1ef6467886e49df1",
+        "specVersion": 141,
+        "transactionVersion": 134,
+        "implVersion": 1,
+        "specName": "sora-substrate",
+        "codeStorageHash": "0xca5328a1ad765f11685ef29312535ea5fa49dcfef028038fd61fa48d08deaef6",
+        "metadataHash": "0x03de65de49b4914a830acbb6c433b6c05788501082406065760b858e62efb7bb",
+        "metadataBytes": 653075
+      },
+      "28430706": {
+        "number": 28430706,
+        "hash": "0x1b63a9d632c7b411c4f89d6d5b44935521edbd171540d9c89bf8ed7ac998ecfa",
+        "parentHash": "0x73b2fdc06bbd47d606110e05bd52779054cfe999b15e18b6cedf17cd07a9dda8",
+        "specVersion": 141,
+        "transactionVersion": 134,
+        "implVersion": 1,
+        "specName": "sora-substrate",
+        "codeStorageHash": "0xca5328a1ad765f11685ef29312535ea5fa49dcfef028038fd61fa48d08deaef6",
+        "metadataHash": "0x03de65de49b4914a830acbb6c433b6c05788501082406065760b858e62efb7bb",
+        "metadataBytes": 653075
+      },
+      "28430707": {
+        "number": 28430707,
+        "hash": "0x8ee77d49762543d5b283fd9dc2fc34e7622905b678108943e8b3c88b40c07b7e",
+        "parentHash": "0x1b63a9d632c7b411c4f89d6d5b44935521edbd171540d9c89bf8ed7ac998ecfa",
+        "specVersion": 142,
+        "transactionVersion": 134,
+        "implVersion": 1,
+        "specName": "sora-substrate",
+        "codeStorageHash": "0xd601b781566850086b9341552bcde75b43902665a01fc94897da2adf3cac9a26",
+        "metadataHash": "0xf582391d89e4663c09d09bfa78bd8345b9ca7343a2ba3e0e24786c8287030592",
+        "metadataBytes": 653106
+      },
+      "28430708": {
+        "number": 28430708,
+        "hash": "0x5aaaf514ea20f675e9ce17f7f5e3e73f6eb383c558ac13fa562561bdd5c10e7b",
+        "parentHash": "0x8ee77d49762543d5b283fd9dc2fc34e7622905b678108943e8b3c88b40c07b7e",
+        "specVersion": 142,
+        "transactionVersion": 134,
+        "implVersion": 1,
+        "specName": "sora-substrate",
+        "codeStorageHash": "0xd601b781566850086b9341552bcde75b43902665a01fc94897da2adf3cac9a26",
+        "metadataHash": "0xf582391d89e4663c09d09bfa78bd8345b9ca7343a2ba3e0e24786c8287030592",
+        "metadataBytes": 653106
+      },
+      "28430709": {
+        "number": 28430709,
+        "hash": "0xf9524d36a7cfe9bd3a742c66e662566764429e36f6d7cdf338dd44b450b53910",
+        "parentHash": "0x5aaaf514ea20f675e9ce17f7f5e3e73f6eb383c558ac13fa562561bdd5c10e7b",
+        "specVersion": 142,
+        "transactionVersion": 134,
+        "implVersion": 1,
+        "specName": "sora-substrate",
+        "codeStorageHash": "0xd601b781566850086b9341552bcde75b43902665a01fc94897da2adf3cac9a26",
+        "metadataHash": "0xf582391d89e4663c09d09bfa78bd8345b9ca7343a2ba3e0e24786c8287030592",
+        "metadataBytes": 653106
+      }
+    }
+  }
+]

@@ -39,34 +39,39 @@ export async function exportPointJournalFile(options: JournalExportOptions, depe
   need(await realpath(dirname(output)) === dirname(output), 'canonical existing output parent required');
   const relation = relative(options.databaseCopy, output);
   need(relation.startsWith('../') || isAbsolute(relation), 'output must be outside database copy');
-  const before = await inventory(options.databaseCopy);
-  const guard = async () => {
-    need(pointsDigest(await inventory(options.databaseCopy)) === pointsDigest(before), 'database copy changed');
-    await policyFile(options.policy, options.policySha256);
-  };
-  await mkdir(output);
-  await writeNew(join(output, 'STARTED.json'), { schema: 'sora-nexus-soratopia-journal-export-start-v1', databaseFiles: before,
-    policySha256: options.policySha256, first: options.first, last: options.last, readOnlyRequested: true, productionReady: false });
+  // The read-only handle stays open from the first inventory through the final check (Kasumi refuses a writer).
+  const unlocked = await inventory(options.databaseCopy); // refuses a non-Kasumi copy before any open
   const repository = await (dependencies.openRepository ?? openReadOnly)(options.databaseCopy);
-  let summary;
   try {
+    const before = await inventory(options.databaseCopy);
+    need(pointsDigest(before) === pointsDigest(unlocked), 'database copy changed');
+    const guard = async () => {
+      need(pointsDigest(await inventory(options.databaseCopy)) === pointsDigest(before), 'database copy changed');
+      await policyFile(options.policy, options.policySha256);
+    };
+    await mkdir(output);
+    await writeNew(join(output, 'STARTED.json'), { schema: 'sora-nexus-soratopia-journal-export-start-v1', databaseFiles: before,
+      policySha256: options.policySha256, first: options.first, last: options.last, readOnlyRequested: true, productionReady: false });
     await repository.prepare?.();
+    // A ready marker is not evidence: validate every derived index of the pinned copy before exporting from it.
+    await (repository as { validateCompactIndexes?: () => Promise<void> }).validateCompactIndexes?.();
+    let summary;
     const file = await open(join(output, 'journal.jsonl'), 'wx', 0o600);
     try {
       summary = await exportPointJournalRange(repository, policy, options.first, options.last, async (entry) => { await file.writeFile(json(entry)); });
       await file.sync();
     } finally { await file.close(); }
+    await guard();
+    const journal = await hashFile(join(output, 'journal.jsonl'));
+    need(journal.bytes === summary.bytes, 'export bytes mismatch');
+    const receipt = { ...summary, policySha256: options.policySha256, journal: { file: 'journal.jsonl', ...journal },
+      databaseInventorySha256: pointsDigest(before), readOnlyRequested: true, databaseUnchanged: true };
+    const pin = await writeNew(join(output, 'EXPORT.json'), receipt);
+    await syncDirectory(output); await guard();
+    need(pointsDigest(await hashFile(join(output, 'journal.jsonl'))) === pointsDigest(journal) &&
+      pointsDigest(await hashFile(join(output, 'EXPORT.json'))) === pointsDigest(pin), 'published journal changed');
+    return { receipt: join(output, 'EXPORT.json'), ...pin, productionReady: false };
   } finally { await repository.close(); }
-  await guard();
-  const journal = await hashFile(join(output, 'journal.jsonl'));
-  need(journal.bytes === summary.bytes, 'export bytes mismatch');
-  const receipt = { ...summary, policySha256: options.policySha256, journal: { file: 'journal.jsonl', ...journal },
-    databaseInventorySha256: pointsDigest(before), readOnlyRequested: true, databaseUnchanged: true };
-  const pin = await writeNew(join(output, 'EXPORT.json'), receipt);
-  await syncDirectory(output); await guard();
-  need(pointsDigest(await hashFile(join(output, 'journal.jsonl'))) === pointsDigest(journal) &&
-    pointsDigest(await hashFile(join(output, 'EXPORT.json'))) === pointsDigest(pin), 'published journal changed');
-  return { receipt: join(output, 'EXPORT.json'), ...pin, productionReady: false };
 }
 
 /** Bounded line decoder: never lets readline allocate an unbounded attacker-controlled line. */

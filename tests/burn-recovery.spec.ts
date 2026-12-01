@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import { Metadata, TypeRegistry } from '@polkadot/types';
 import { u8aToHex } from '@polkadot/util';
 import { blake2AsHex, encodeAddress } from '@polkadot/util-crypto';
@@ -109,6 +110,24 @@ describe('recovery metadata witnesses', () => {
     expect(decoded.events).toHaveLength(0);
     expect(decoded.timestampMilliseconds).toBe('1000');
     expect(decoded.executionCodeHash).toBe(h(7));
+  });
+  it.each(['original', 'recovery'])('uses the owned layouts when decoding %s spec-134 metadata', async (variant) => {
+    const { TypeRegistry } = await import('@polkadot/types');
+    const { blake2AsHex } = await import('@polkadot/util-crypto');
+    const { decodeRecoveryBlock } = await import('../src/recovery-metadata.js');
+    const metadata = `0x${gunzipSync(await readFile(new URL(`./fixtures/recovery-134/${variant}-134.metadata.scale.gz`, import.meta.url))).toString('hex')}`;
+    const registry = new TypeRegistry(), height = RECOVERY_CHECKPOINT.block + 1;
+    const header = registry.createType('Header', { parentHash: RECOVERY_CHECKPOINT.hash, number: height,
+      stateRoot: h(6), extrinsicsRoot: h(7), digest: { logs: [] } });
+    const configured = { ...policy, metadata: [{ ...policy.metadata[0], metadataHash: blake2AsHex(metadata) }] };
+    const decoded = decodeRecoveryBlock(configured, header.hash.toHex(), height, metadata,
+      { block: { header: header.toJSON(), extrinsics: [] }, justifications: null }, '0x00', '0xe803000000000000');
+    expect(decoded.signedBlock.block.header.hash.toHex()).toBe(header.hash.toHex());
+    expect(decoded.timestampMilliseconds).toBe('1000');
+    const swapBytes = '0x000000000000000000010000000000000001000000000000000000000000000000';
+    expect(decoded.signedBlock.registry.createType('SwapAmount', swapBytes).toJSON()).toEqual({
+      withDesiredInput: { desiredAmountIn: '0x00000000000000010000000000000000', minAmountOut: 1 },
+    });
   });
 });
 

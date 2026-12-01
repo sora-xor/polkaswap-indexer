@@ -89,7 +89,16 @@ export const normalizeHttpMethodLabel = (method: string | undefined): string => 
 };
 
 const writeMetrics = (response: ServerResponse, repository: IndexerRepository): void => {
-  const snapshot = repository.metricsSnapshot?.() ?? {};
+  let snapshot: Record<string, number>;
+  try {
+    snapshot = repository.metricsSnapshot?.() ?? {};
+  } catch (error) {
+    // A scrape must never take the process down; the repository's own health check reports the failure.
+    console.error('Repository metrics snapshot failed', error);
+    response.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    response.end('repository metrics unavailable\n');
+    return;
+  }
 
   for (const [name, value] of Object.entries(snapshot)) {
     metrics.setGauge(name, {}, value);

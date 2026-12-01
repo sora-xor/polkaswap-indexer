@@ -1,3 +1,4 @@
+import { historyWireAlias, isHistoryWireAlias } from './history-transaction-alias.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
@@ -49,6 +50,21 @@ export type IndexerCapabilities = {
 
 function requireStats(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`Canonical stats/history: ${message}`);
+}
+
+const PUBLIC_STATS_READ_ERRORS = {
+  STATS_ENTITLEMENTS_UNAVAILABLE: 'Canonical stats/history: entitlements are unavailable in canonical stats/history mode',
+  STATS_CURRENT_VIEW_UNAVAILABLE: 'Canonical stats/history: this current storage view awaits complete reconciliation',
+  STATS_CORE_NOT_READY: 'Canonical stats/history: core views are not ready at the current checkpoint',
+  STATS_CORE_CHANGED: 'Canonical stats/history: core view changed during the read',
+} as const;
+
+/** Expected public read denials only; admission, storage integrity and write failures remain ordinary private errors. */
+export class StatsPublicReadError extends Error {
+  constructor(readonly code: keyof typeof PUBLIC_STATS_READ_ERRORS) {
+    super(PUBLIC_STATS_READ_ERRORS[code]);
+    this.name = 'StatsPublicReadError';
+  }
 }
 
 /** Sort public evidence keys without coercing exact numeric strings. */
@@ -193,7 +209,7 @@ const WRITE_STREAMS = new Set(['workerStatus-v1', 'chainState', STATS_CURSOR_ID,
 /** Hard writer boundary: retained entitlement evidence is never modified or deleted by this worker. */
 export function restrictStatsRecoveryWrites(repository: IndexerRepository, admission: StatsRecoveryAdmission): IndexerRepository {
   const check = (collection: IndexerCollection, id: string): void => {
-    requireStats(collection === 'updatesStreams' ? WRITE_STREAMS.has(id) : WRITE_COLLECTIONS.has(collection),
+    requireStats(collection === 'updatesStreams' ? (WRITE_STREAMS.has(id) || isHistoryWireAlias(id)) : WRITE_COLLECTIONS.has(collection),
       `write outside stats scope: ${collection}/${id}`);
   };
   const prepare = (row: IndexerDocument): IndexerDocument => {
@@ -212,12 +228,35 @@ export function restrictStatsRecoveryWrites(repository: IndexerRepository, admis
   };
   const atomic = (rows: IndexerDocument[]): IndexerDocument[] => {
     const prepared = rows.map(prepare);
+    const aliasRows = new Map(prepared.filter(row => row.collection === 'updatesStreams' && isHistoryWireAlias(row.id))
+      .map(row => [row.id, row]));
+    for (const source of prepared) {
+      if (source.collection !== 'historyElements' || source.data.historyWireHashV1 === undefined) continue;
+      const expected = historyWireAlias(source);
+      requireStats(expected && isDeepStrictEqual(aliasRows.get(expected.id), expected),
+        'history alias must match an atomic history row');
+      aliasRows.delete(expected.id);
+    }
+    requireStats(aliasRows.size === 0, 'history alias must match an atomic history row');
     const states = rows.filter((row) => row.collection === 'updatesStreams' && row.id === 'chainState');
     const cursors = rows.filter((row) => row.collection === 'updatesStreams' && row.id === STATS_CURSOR_ID);
     if (states.length || cursors.length) {
       requireStats(states.length === 1 && cursors.length === 1, 'stats cursor and chainState must commit together');
       const state = parseStoredSoraChainState(JSON.parse(String(states[0]!.data.data)));
       const cursor = cursors[0]!;
+      const creationCoverage = cursor.data.accountCreationCoverage;
+      if (creationCoverage !== undefined) {
+        const coverage = creationCoverage as Record<string, unknown>;
+        const creationRows = rows.filter(row => row.collection === 'networkSnapshots' && row.id === `block-${cursor.data.block}`);
+        const creation = creationRows[0]?.data.accountCreationEvents as Record<string, unknown> | undefined;
+        requireStats(creationRows.length === 1 && creation?.version === 1 &&
+          creation.admissionDigest === statsEvidenceDigest(admission) && creation.blockHash === cursor.data.hash &&
+          creation.parentHash === cursor.data.parentHash && Number.isSafeInteger(creation.count) && Number(creation.count) >= 0 && Number(creation.count) <= 2_147_483_647 &&
+          coverage !== null && typeof coverage === 'object' && coverage.version === 1 &&
+          coverage.admissionDigest === statsEvidenceDigest(admission) && coverage.throughBlock === cursor.data.block &&
+          coverage.throughHash === cursor.data.hash && coverage.throughTimestamp === cursor.data.blockTimestamp,
+          'creation coverage requires its matching atomic BLOCK event marker');
+      }
       const markers = rows.filter((row) => row.collection === 'updatesStreams' && row.id === STATS_RECONCILIATION_ID);
       requireStats(markers.length === 1 && markers[0]!.data.ready === false &&
         markers[0]!.blockHeight === cursor.data.block && markers[0]!.data.block === cursor.data.block &&
@@ -277,7 +316,8 @@ export function statsReconciliationPending(admission: StatsRecoveryAdmission, bl
 
 /** Verify the complete bounded normalized core row sets, then publish readiness last at the unchanged checkpoint. */
 export async function verifyStatsCoreReconciliation(repository: IndexerRepository, admission: StatsRecoveryAdmission,
-  block: number, hash: string, expectedRows: IndexerDocument[]): Promise<boolean> {
+  block: number, hash: string, expectedRows: IndexerDocument[], nominatorCount: number | null = null,
+  closedVaultHistorySha256: string | null = null): Promise<boolean> {
   requireStats(repository.query, 'bounded core verification queries are required');
   const expected = expectedRows.filter((row) => CORE_COLLECTIONS.includes(row.collection) ||
     (row.collection === 'updatesStreams' && CORE_STREAMS.includes(row.id))).map(normalizeIndexerDocument);
@@ -320,7 +360,9 @@ export async function verifyStatsCoreReconciliation(repository: IndexerRepositor
   const pending = await repository.get('updatesStreams', STATS_RECONCILIATION_ID);
   requireStats(pending?.data.ready === false && pending.data.block === block && pending.data.hash === hash &&
     typeof pending.data.generation === 'string', 'core reconciliation was not invalidated first');
-  await repository.upsert({ ...pending, data: { ...pending.data, ready: true, rows: manifest.length,
+  requireStats(nominatorCount === null || (Number.isSafeInteger(nominatorCount) && nominatorCount >= 0 && nominatorCount <= 0x7fffffff), 'invalid finalized nominator count');
+  requireStats(closedVaultHistorySha256 === null || SHA.test(closedVaultHistorySha256), 'invalid closed vault archive digest');
+  await repository.upsert({ ...pending, data: { ...pending.data, ready: true, rows: manifest.length, nominatorCount, closedVaultHistorySha256,
     normalizedRowsSha256: statsEvidenceDigest(manifest), collections: CORE_COLLECTIONS, streams: CORE_STREAMS } });
   return true;
 }
@@ -342,7 +384,7 @@ async function statsCoreReady(repository: Pick<IndexerRepository, 'get'>, admiss
 
 /** Stats mode is a durable API authorization boundary, not a presentation hint. */
 export async function assertEntitlementQueriesAvailable(repository: Pick<IndexerRepository, 'get'>): Promise<void> {
-  requireStats(!(await statsRecoveryAdmission(repository)), 'entitlements are unavailable in canonical stats/history mode');
+  if (await statsRecoveryAdmission(repository)) throw new StatsPublicReadError('STATS_ENTITLEMENTS_UNAVAILABLE');
 }
 
 const CLAIM_COLLECTIONS = new Set<IndexerCollection>(['accountMeta', 'accountPointSystems', 'xorBurns', 'referrerRewards']);
@@ -359,21 +401,26 @@ export function assertStatsQueryArguments(filter: unknown, orderBy: unknown): vo
   'account creation counts are unavailable');
 }
 
+export type StatsReadSubject = IndexerCollection | 'stakingNominatorCount' | 'closedVaultHistory';
+
 /** Guard before cache materialization, including arbitrary update-stream IDs and each subscription emission. */
-export async function assertStatsPublicRead(repository: Pick<IndexerRepository, 'get'>, collection: IndexerCollection,
+export async function assertStatsPublicRead(repository: Pick<IndexerRepository, 'get'>, collection: StatsReadSubject,
   ids: string[] = [], pipelineReady: () => Promise<boolean> = async () => false): Promise<boolean> {
   const admission = await statsRecoveryAdmission(repository);
   if (!admission) return false;
-  requireStats(!CLAIM_COLLECTIONS.has(collection), 'entitlements are unavailable in canonical stats/history mode');
+  const scopedCurrent = collection === 'stakingNominatorCount' || collection === 'closedVaultHistory';
+  if (!scopedCurrent && CLAIM_COLLECTIONS.has(collection)) throw new StatsPublicReadError('STATS_ENTITLEMENTS_UNAVAILABLE');
   if (collection === 'updatesStreams') {
     requireStats(ids.length > 0 && ids.every((id) => ['chainState', 'chainIdentity', 'price', 'apy', 'assetRegistration', 'stakingValidators'].includes(id)),
       'update stream is unavailable in stats/history mode');
   }
-  if (CURRENT_COLLECTIONS.has(collection) || (collection === 'updatesStreams' && ids.some((id) => id !== 'chainState' && id !== 'chainIdentity'))) {
-    requireStats(CORE_COLLECTIONS.includes(collection) || (collection === 'updatesStreams' && ids.every((id) => CORE_STREAMS.includes(id))),
-      'current storage views await independently verified complete reconciliation');
+  if (scopedCurrent || CURRENT_COLLECTIONS.has(collection) || (collection === 'updatesStreams' && ids.some((id) => id !== 'chainState' && id !== 'chainIdentity'))) {
+    if (!scopedCurrent && !CORE_COLLECTIONS.includes(collection) &&
+        !(collection === 'updatesStreams' && ids.every((id) => CORE_STREAMS.includes(id)))) {
+      throw new StatsPublicReadError('STATS_CURRENT_VIEW_UNAVAILABLE');
+    }
     const state = await requireStatsRecoveryState(repository, admission);
-    requireStats(await statsCoreReady(repository, admission, state, await pipelineReady()), 'core views are not ready at the current checkpoint');
+    if (!(await statsCoreReady(repository, admission, state, await pipelineReady()))) throw new StatsPublicReadError('STATS_CORE_NOT_READY');
   }
   return true;
 }
@@ -386,19 +433,19 @@ export type StatsCoreReadBoundary = {
 };
 
 /** Reject a response that crossed any partial refresh, even a refresh repeated at the same block. */
-export async function statsCoreReadBoundary(repository: Pick<IndexerRepository, 'get'>, collection: IndexerCollection,
+export async function statsCoreReadBoundary(repository: Pick<IndexerRepository, 'get'>, collection: StatsReadSubject,
   ids: string[], pipelineReady: () => Promise<boolean>): Promise<StatsCoreReadBoundary> {
   const admission = await statsRecoveryAdmission(repository);
-  const isCore = CORE_COLLECTIONS.includes(collection) || (collection === 'updatesStreams' && ids.some((id) => CORE_STREAMS.includes(id)));
+  const isCore = collection === 'stakingNominatorCount' || collection === 'closedVaultHistory' || CORE_COLLECTIONS.includes(collection) || (collection === 'updatesStreams' && ids.some((id) => CORE_STREAMS.includes(id)));
   if (!admission || !isCore) return async <T>(value: T) => value;
   const receipt = await repository.get('updatesStreams', STATS_RECONCILIATION_ID);
   const state = await repository.get('updatesStreams', 'chainState');
-  requireStats(receipt?.data.ready === true, 'core refresh is in progress');
+  if (receipt?.data.ready !== true) throw new StatsPublicReadError('STATS_CORE_NOT_READY');
   await assertStatsPublicRead(repository, collection, ids, pipelineReady);
   const finish = async <T>(value: T) => {
     const [after, afterState] = await Promise.all([repository.get('updatesStreams', STATS_RECONCILIATION_ID),
       repository.get('updatesStreams', 'chainState')]);
-    requireStats(isDeepStrictEqual(receipt, after) && isDeepStrictEqual(state, afterState), 'core view changed during the read');
+    if (!isDeepStrictEqual(receipt, after) || !isDeepStrictEqual(state, afterState)) throw new StatsPublicReadError('STATS_CORE_CHANGED');
     await assertStatsPublicRead(repository, collection, ids, pipelineReady);
     return value;
   };

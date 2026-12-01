@@ -7,8 +7,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSchema } from '../src/graphql/resolvers.js';
 import { assertNetworkFlowQuery, NETWORK_FLOW_FIELDS, projectNetworkSnapshotFlows } from '../src/graphql/network-flow.js';
 import { MemoryRepository } from '../src/repository/memory.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import { readConfig } from '../src/config.js';
+import { kasumiConfig } from './support/kasumi.js';
 import type { IndexerDocument } from '../src/repository/types.js';
 
 const times = [3500, 3590, 3599, 3600, 3650, 7000, 7100, 7190, 7199, 7200, 7250, 7300];
@@ -236,8 +237,7 @@ describe('calendar network API flow projection', () => {
 
   it('uses bounded compact native indexes with source-preserving public pagination', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'network-calendar-native-'));
-    const repository = new RocksRepository({ ...readConfig(), storageEngine: 'rocksdb', rocksdbPath: join(directory, 'db'),
-      rocksdbBlockCacheMb: 2, rocksdbWriteBufferManagerMb: 2, rocksdbParallelism: 1, rocksdbDocumentCacheMax: 0 });
+    const repository = new KasumiRepository({ ...readConfig(), ...kasumiConfig(join(directory, 'db')) });
     try {
       await repository.prepare();
       const seeded = await fixture();
@@ -258,9 +258,8 @@ describe('calendar network API flow projection', () => {
 
   it('clips historical DAY flows within the native scan limit even with many newer BLOCK rows', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'network-calendar-historical-'));
-    const repository = new RocksRepository({ ...readConfig(), storageEngine: 'rocksdb', rocksdbPath: join(directory, 'db'),
-      rocksdbBlockCacheMb: 2, rocksdbWriteBufferManagerMb: 2, rocksdbParallelism: 1,
-      rocksdbDocumentCacheMax: 0, rocksdbQueryMaxScannedRows: 12 });
+    const repository = new KasumiRepository({ ...readConfig(), ...kasumiConfig(join(directory, 'db')),
+      kasumiQueryMaxScannedRows: 12 });
     const day = 86400;
     const start = day * 10;
     const timestamps = [start - 1, start, start + 10, start + 10, start + 20, start + day - 1,

@@ -7,9 +7,10 @@ import { readConfig } from '../src/config.js';
 import { createSchema } from '../src/graphql/resolvers.js';
 import { assetHourlyCoverage } from '../src/graphql/hourly-history.js';
 import { createGraphQLQueryLimitsRule } from '../src/graphql/validation.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import { buildAssetHourlyCloseDocumentsAtBoundary, HOURLY_HISTORY_ASSETS, HOURLY_HISTORY_GENESIS, HOUR_SECONDS } from '../src/worker/hourly-history.js';
 import { MemoryRepository } from '../src/repository/memory.js';
+import { kasumiConfig } from './support/kasumi.js';
 
 import type { IndexerDocument } from '../src/repository/types.js';
 
@@ -168,17 +169,15 @@ describe('shipped hourly operations for dynamic assets', () => {
   });
 });
 
-describe('deployed Bots hourly queries against native RocksDB', () => {
+describe('deployed Bots hourly queries against Kasumi', () => {
   let directory: string;
-  let repository: RocksRepository;
-  const config = (path: string) => ({
-    ...readConfig(), storageEngine: 'rocksdb' as const, rocksdbPath: path,
-    rocksdbBlockCacheMb: 2, rocksdbWriteBufferManagerMb: 2, rocksdbParallelism: 1,
-    rocksdbDocumentCacheMax: 0, rocksdbQueryMaxScannedRows: 1_000,
+  let repository: KasumiRepository;
+  const config = (path: string, create = true) => ({
+    ...readConfig(), ...kasumiConfig(path, { create }), kasumiQueryMaxScannedRows: 1_000,
   });
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'polkaswap-hourly-api-'));
-    repository = new RocksRepository(config(join(directory, 'hourly.rocksdb')));
+    repository = new KasumiRepository(config(join(directory, 'hourly.kasumi')));
     await repository.prepare();
   });
   afterEach(async () => {
@@ -192,7 +191,7 @@ describe('deployed Bots hourly queries against native RocksDB', () => {
     const poolRow = closedHour(firstHour, KUSD);
     await repository.upsertMany([...rows, poolRow]);
     await repository.close();
-    repository = new RocksRepository(config(join(directory, 'hourly.rocksdb')));
+    repository = new KasumiRepository(config(join(directory, 'hourly.kasumi'), false));
     await repository.prepare();
     await expect(repository.get('assetSnapshots', poolRow.id)).resolves.toEqual(poolRow);
     const schema = createSchema();

@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, copyFileSync, cpSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,13 @@ const fixture = () => {
 };
 
 describe('runtime dependency audit', () => {
+  it('audits the actual source and dependency manifests without relying on stale installed packages', () => {
+    const root = fixture();
+    cpSync(new URL('../src/', import.meta.url), join(root, 'src'), { recursive: true });
+    for (const name of ['package.json', 'yarn.lock']) copyFileSync(new URL(`../${name}`, import.meta.url), join(root, name));
+    expect(auditLocalRuntime(root)).toEqual([]);
+  });
+
   it('accepts pinned local schemas but rejects dependency, lock and remote URL reintroduction', () => {
     const root = fixture();
     expect(auditLocalRuntime(root)).toEqual([]);

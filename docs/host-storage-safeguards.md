@@ -1,6 +1,7 @@
 # Pi host storage safeguards
 
-The approved MOF host is `207.254.29.218`. The controls introduced on October 17,
+The approved MOF host was then `207.254.29.218`; since 6 November 2026 Pi runs
+on `141.94.30.127` (`mof-ovh`). The controls introduced on October 17,
 2026 protect the Pi GraphQL service and its existing RocksDB history. They do
 not change snapshot retention, chain endpoints, public routing, or database
 contents.
@@ -39,7 +40,7 @@ source receipts, chain databases, and the IPFS repository remain protected.
 The original database/checkpoint cleanup from October 16 is not repeated.
 
 Each retired entry records an exact absolute path, UTC expiry, filesystem device,
-inode, and SHA-256 for files. The monitor re-reads `ROCKSDB_PATH` literally from
+inode, and SHA-256 for files. The monitor re-reads `KASUMI_PATH` (and any retained `ROCKSDB_PATH`) literally from
 both deployed environment files on every pass. It never sources an environment
 file, follows a symlink, or removes an ancestor/descendant of protected data.
 Open handles, changed identities, missing protection data, and validation errors
@@ -96,6 +97,21 @@ maintenance that sources those environments therefore inherits the preflight
 across normal releases. Reapply and verify the explicit import when activating
 a new release so direct commands remain guarded even without the environment
 preload. The root-owned preload itself is not replaced by a normal release.
+
+The Kasumi-only release renames the guarded commands (`kasumi-copy`,
+`migrate-postgres-to-kasumi`, `repair-network-volume`, `network-stock-repair`) and
+reads `KASUMI_PATH`. Before activating it, install the new
+`ops/storage-preflight.cjs` and confirm that an under-budget invocation of each
+new command is refused. A release that still uses the RocksDB command names
+needs the previous preload; keep both installed side by side until the last
+RocksDB release is retired.
+
+The new storage guard requires `KASUMI_PATH` in every environment file unless
+that file explicitly sets `STORAGE_ENGINE=rocksdb` (then `ROCKSDB_PATH`). The
+old launcher defaulted to RocksDB, so a retained RocksDB unit needs an explicit
+`STORAGE_ENGINE=rocksdb` only if the new guard is installed to watch it;
+otherwise that guard fails closed and stops monitoring. The guard installed
+today is unaffected until it is deliberately replaced.
 
 For a maintenance plan whose measured peak extra allocation is 20 GiB:
 

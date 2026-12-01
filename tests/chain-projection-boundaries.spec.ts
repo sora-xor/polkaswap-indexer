@@ -4,7 +4,7 @@ import { MemoryRepository } from '../src/repository/memory.js';
 import { ChainIndexer } from '../src/worker/chain.js';
 const instance = (): any => new ChainIndexer({ ...readConfig(), legacySoraBlockTypes: false, soraArchiveWsEndpoint: null }, new MemoryRepository());
 const SCALE = 10n ** 18n;
-const entry = (book: unknown, amount: unknown, value: unknown = null) => [{ args: [book, amount] }, value];
+const entry = (book: unknown, amount: unknown, value: unknown = [1]) => [{ args: [book, amount] }, value];
 
 describe('SORA governance reference projection', () => {
   it.each([
@@ -45,12 +45,16 @@ describe('SORA governance reference projection', () => {
 
 describe('order book authoritative storage projection', () => {
   it('finds best bid and ask regardless of storage ordering and keeps markets separate', () => {
-    const result = instance().extractOrderBookPriceLevels(
-      [entry('0-base-quote', 10), entry('0-base-quote', 20), entry('0-base-quote', 15), entry({ dexId: 1, base: 'b', quote: 'q' }, 8)],
-      [entry('0-base-quote', 30), entry('0-base-quote', 25), entry('0-base-quote', 40), entry('2-b-q', 9)]
-    );
+    const other = {dexId:1,base:'b',quote:'q'};
+    const src = [[10,20,15].map(n => entry('0-base-quote',n,[n])),[30,25,40].map(n => entry('0-base-quote',n,[n]))];
+    src[0]!.push(entry(other,8,[8])); src[1]!.push(entry('2-b-q',9,[9]));
+    const limits = src.flatMap((levels, i) => levels.map(([key]) => {
+      const [book, price] = (key as {args:unknown[]}).args;
+      return entry(book,price,{id:price,side:i===0?'Buy':'Sell',price,amount:1,expiresAt:43});
+    }));
+    const result = instance().extractOrderBookPriceLevels(src[0],src[1],limits,42);
     expect([...result]).toEqual([['0-base-quote', { bestBid: 20n, bestAsk: 25n }], ['1-b-q', { bestBid: 8n }], ['2-b-q', { bestAsk: 9n }]]);
-    expect(instance().extractOrderBookPriceLevels([], []).size).toBe(0);
+    expect(instance().extractOrderBookPriceLevels([], [], [], 42).size).toBe(0);
   });
   it('adds buy quote reserves and sell base reserves at each assets own precision', () => {
     const analytics = { orderBookActiveReserves: new Map(), assetOrderBookLiquidity: new Map() };

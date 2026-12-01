@@ -1,3 +1,4 @@
+import { wireExtrinsicHex } from './scale-block.js';
 import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -40,6 +41,10 @@ export function decodeAuthenticatedBurnRecord(record: VerifiedRecord, registry: 
   ensure(/^0x[0-9a-f]{64}$/.test(record.hash) && /^0x(?:[0-9a-f]{2})+$/.test(record.events), 'Invalid verified burn bytes');
   const signedBlock = registry.createType<SignedBlock>('SignedBlock', record.block);
   ensure(signedBlock.block.header.hash.toHex() === record.hash, 'Verified burn header changed');
+  const rawExtrinsics = (record.block as {block?: {extrinsics?: unknown}} | null)?.block?.extrinsics;
+  ensure(Array.isArray(rawExtrinsics) && rawExtrinsics.length === signedBlock.block.extrinsics.length &&
+    rawExtrinsics.every((raw, index) => raw === wireExtrinsicHex(signedBlock.block.extrinsics[index]!)),
+    'Historical extrinsics do not roundtrip under parent metadata');
   const events = registry.createType('Vec<EventRecord>', record.events);
   ensure(events.toHex() === record.events, 'Historical events do not roundtrip under parent metadata');
   const height = signedBlock.block.header.number.toNumber();

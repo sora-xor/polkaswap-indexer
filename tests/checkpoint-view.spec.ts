@@ -79,6 +79,20 @@ const expectTuple = (data: Awaited<ReturnType<typeof graphql>>['data'], height: 
 describe('request checkpoint view', () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it('reports a repository that is not ready, and refuses every read, as not ready rather than failing', async () => {
+    const { repository, execute } = await setup();
+    // A Kasumi writer fenced after a failed synchronization: unhealthy, and storage reads throw.
+    const fenced = new Error('Kasumi writer: WAL synchronization failed: injected');
+    Object.assign(repository, {
+      healthCheck: async () => false,
+      get: async () => { throw fenced; },
+      query: async () => { throw fenced; },
+    });
+    const result = await execute('{ _health { ok repositoryReady latestIndexedBlock } }');
+    expect(result.errors).toBeUndefined();
+    expect(result.data?._health).toEqual({ ok: false, repositoryReady: false, latestIndexedBlock: null });
+  });
+
   it('bypasses warm chainState and latest BLOCK TTL entries without relaxing equality', async () => {
     const { repository, execute } = await setup();
     expectTuple((await execute()).data, HEIGHT);

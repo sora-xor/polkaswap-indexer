@@ -32,18 +32,26 @@ const captureCheckpointView = async (context: CheckpointContext) => {
     context.workerReadinessThresholds ?? { maxLagBlocks: 25, maxStalenessSeconds: 120 }
   );
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const stateDocument = await context.repository.get('updatesStreams', 'chainState');
     const before = await readiness();
-    const identityDocument = await context.repository.get('updatesStreams', 'chainIdentity');
-    // All production backends implement bounded query. Legacy test/custom
-    // repositories without it retain their normal connection fallback.
-    const latestBlock: RepositoryQueryResult | null = context.repository.query
-      ? await context.repository.query('networkSnapshots', {
-          ...LATEST_BLOCK_ARGS,
-          maxBytes: context.graphqlQueryMaxBytes,
-        })
-      : null;
-    const stateAfter = await context.repository.get('updatesStreams', 'chainState');
+    let stateDocument, identityDocument, latestBlock: RepositoryQueryResult | null, stateAfter;
+    try {
+      stateDocument = await context.repository.get('updatesStreams', 'chainState');
+      identityDocument = await context.repository.get('updatesStreams', 'chainIdentity');
+      // All production backends implement bounded query. Legacy test/custom
+      // repositories without it retain their normal connection fallback.
+      latestBlock = context.repository.query
+        ? await context.repository.query('networkSnapshots', {
+            ...LATEST_BLOCK_ARGS,
+            maxBytes: context.graphqlQueryMaxBytes,
+          })
+        : null;
+      stateAfter = await context.repository.get('updatesStreams', 'chainState');
+    } catch (error) {
+      // A repository that is not ready (closed, or a writer fenced after a failed synchronization) may refuse its
+      // reads: health then reports it as not ready instead of failing the request.
+      if (!before.repositoryReady) return { stateDocument: null, identityDocument: null, readiness: before, latestBlock: null };
+      throw error;
+    }
     const after = await readiness();
     if (
       JSON.stringify(stateDocument) === JSON.stringify(stateAfter) &&

@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest';
 
 import { POSTGRES_SECONDARY_INDEX_DEFINITIONS } from '../src/db/migrate.js';
 import { validatePublicConnectionQuery } from '../src/graphql/query-policy.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import { createPinnedWalletHistoryFilter } from './pinned-wallet-history-fixture.js';
+import { kasumiConfig } from './support/kasumi.js';
 
 import type { AppConfig } from '../src/config.js';
 import type { RepositoryQueryArgs } from '../src/repository/types.js';
@@ -397,15 +398,11 @@ describe('pinned official UI public query plans', () => {
     expect(postgresPhysicalIndexes).not.toContain('indexer_documents_history_data_gin_idx');
   });
 
-  it('binds every admitted shape to a compact RocksDB source and an audited Postgres index', async () => {
+  it('binds every admitted shape to a compact Kasumi source and an audited Postgres index', async () => {
     const tempDir = await mkdtemp(join(tmpdir(), 'official-query-plan-'));
-    const repository = new RocksRepository({
-      rocksdbPath: join(tempDir, 'indexer.rocksdb'),
-      rocksdbBlockCacheMb: 1,
-      rocksdbWriteBufferManagerMb: 1,
-      rocksdbParallelism: 1,
-      rocksdbEnableStats: false,
-      rocksdbDocumentCacheMax: 10,
+    const repository = new KasumiRepository({
+      ...kasumiConfig(join(tempDir, 'indexer.kasumi')),
+      kasumiDocumentCacheMax: 10,
     } as AppConfig);
     const planner = repository as unknown as {
       selectQuerySource(

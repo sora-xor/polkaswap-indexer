@@ -19,6 +19,11 @@ export type RecoveryMetadataWitness = {
   lastBlock: number;
   executionCodeHash: string;
   metadataHash: string;
+  /**
+   * Set only by a reviewed runtime-upgrade extension (see recovery-runtime-upgrades.ts):
+   * the canonical block that enacted this code, which must be the parent of `firstBlock`.
+   */
+  enactmentBlockHash?: string;
 };
 /** Preactivation allocation commitment; no post-fork or outer-artifact hashes. */
 export type BurnAllocationPolicy = {
@@ -145,6 +150,9 @@ function natural(atoms: bigint): string {
   const fraction = (atoms % SCALE).toString().padStart(18, '0').replace(/0+$/, '');
   return `${atoms / SCALE}${fraction ? `.${fraction}` : ''}`;
 }
+/** Format exact XOR base units for public burn activity and allocations. */
+export { natural as formatBurnAtoms };
+
 function cumulativeTs(eligible: bigint): bigint {
   return (100n * TS_CAP * eligible - 45n * eligible * eligible) / (2n * TS_CAP);
 }

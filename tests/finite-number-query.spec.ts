@@ -17,7 +17,8 @@ import {
   normalizeRepositoryCursorValue,
 } from '../src/repository/cursor.js';
 import { MemoryRepository } from '../src/repository/memory.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
+import { kasumiConfig } from './support/kasumi.js';
 import { assertValidIndexedDecimal } from '../src/repository/validation.js';
 
 import type { IndexerDocument, IndexerRepository } from '../src/repository/types.js';
@@ -111,14 +112,12 @@ type Connection = {
 describe('finite Number Asset GraphQL filtering, native ranges and keyset walks', () => {
   let directory: string;
   let memory: MemoryRepository;
-  let native: RocksRepository;
+  let native: KasumiRepository;
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'polkaswap-finite-number-'));
     memory = new MemoryRepository();
-    native = new RocksRepository({
-      ...readConfig(), storageEngine: 'rocksdb', rocksdbPath: join(directory, 'assets.rocksdb'),
-      rocksdbBlockCacheMb: 2, rocksdbWriteBufferManagerMb: 2, rocksdbParallelism: 1,
-      rocksdbDocumentCacheMax: 0,
+    native = new KasumiRepository({
+      ...readConfig(), ...kasumiConfig(join(directory, 'assets.kasumi')),
     });
     await native.prepare();
     await memory.upsertMany(assets);

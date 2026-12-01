@@ -4,27 +4,26 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { graphql } from 'graphql';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RocksDatabase } from '@harperfast/rocksdb-js';
 
 import { readConfig } from '../src/config.js';
 import { createSchema } from '../src/graphql/resolvers.js';
 import { decodeRepositoryCursor } from '../src/repository/cursor.js';
 import { MemoryRepository } from '../src/repository/memory.js';
-import { ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY, RocksRepository, rocksCompactIndexKeysForDocument, rocksSwapAssetIndexIsReady } from '../src/repository/rocksdb.js';
-import { assertCurrentRocksdbArtifactSource } from '../src/scripts/rocksdb-artifact-source.js';
-import { buildRocksAuditReport } from '../src/scripts/audit-rocksdb.js';
+import { SWAP_ASSET_INDEX_METADATA_KEY, KasumiRepository, compactIndexKeysForDocument, swapAssetIndexIsReady } from '../src/repository/kasumi.js';
+import { assertCurrentKasumiArtifactSource } from '../src/scripts/kasumi-artifact-source.js';
+import { buildKasumiAuditReport } from '../src/scripts/audit-kasumi.js';
 import { metrics } from '../src/metrics.js';
 import { PINNED_SWAP_HISTORY_QUERY, PINNED_SWAP_HISTORY_QUERY_SHA256 } from './pinned-swap-history-fixture.js';
+import { createKasumiDatabase, kasumiConfig } from './support/kasumi.js';
 
+import type { KasumiStorage } from '../src/repository/kasumi-storage.js';
 import type { IndexerDocument, RepositoryQueryArgs } from '../src/repository/types.js';
 
 const xor = '0x0200000000000000000000000000000000000000000000000000000000000000';
 const floor = 1790175600;
 const range = (prefix: Array<string | Buffer>) => ({ start: prefix, end: [...prefix, Buffer.from([255])], inclusiveEnd: true });
 const config = (path: string, limit = 100_000) => ({
-  ...readConfig(), storageEngine: 'rocksdb' as const, rocksdbPath: path,
-  rocksdbBlockCacheMb: 2, rocksdbWriteBufferManagerMb: 2, rocksdbParallelism: 1,
-  rocksdbDocumentCacheMax: 0, rocksdbQueryMaxScannedRows: limit,
+  ...readConfig(), ...kasumiConfig(path, { create: false }), kasumiQueryMaxScannedRows: limit,
 });
 const history = (id: string, timestamp: number | null, assets: unknown = [xor, 'val'], module = 'liquidityProxy', method = 'swap'): IndexerDocument => ({
   collection: 'historyElements', id, timestamp, data: { id, timestamp, module, method, dataAssets: assets },
@@ -34,16 +33,17 @@ const filter = { and: [
   { dataAssets: { contains: xor } }, { timestamp: { greaterThan: floor } },
 ] };
 const args: RepositoryQueryArgs = { first: 100, offset: 0, orderBy: ['TIMESTAMP_DESC', 'ID_DESC'], filter, includeTotalCount: true };
-const internal = (repository: RocksRepository) => repository as unknown as { db: RocksDatabase };
+const internal = (repository: KasumiRepository) => repository as unknown as { db: KasumiStorage };
 
 describe('compact swap-asset timestamp index', () => {
   let directory: string;
   let path: string;
-  let repository: RocksRepository;
+  let repository: KasumiRepository;
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'polkaswap-swap-history-index-'));
-    path = join(directory, 'indexer.rocksdb');
-    repository = new RocksRepository(config(path));
+    path = join(directory, 'indexer.kasumi');
+    createKasumiDatabase(path);
+    repository = new KasumiRepository(config(path));
     await repository.prepare();
   });
   afterEach(async () => {
@@ -110,7 +110,7 @@ describe('compact swap-asset timestamp index', () => {
       await compare(args);
       await repository.validateCompactIndexes();
       await repository.close();
-      repository = new RocksRepository(config(path));
+      repository = new KasumiRepository(config(path));
       await repository.prepare();
       await compare(args);
       await repository.validateCompactIndexes();
@@ -139,7 +139,7 @@ describe('compact swap-asset timestamp index', () => {
 
   it('keeps remaining asset-intersection misses and exact totals inside the unchanged scan budget', async () => {
     await repository.close();
-    repository = new RocksRepository(config(path, 2));
+    repository = new KasumiRepository(config(path, 2));
     await repository.prepare();
     await repository.upsertMany([history('match', floor + 1), history('miss-a', floor + 3, [xor]), history('miss-b', floor + 2, [xor])]);
     const queryArgs = { ...args, filter: { ...filter, and: [...filter.and, { dataAssets: { contains: 'val' } }] } };
@@ -150,7 +150,7 @@ describe('compact swap-asset timestamp index', () => {
 
   it.each(['address', 'address-OR'] as const)('preserves the existing selective %s plan under the unchanged row cap', async (mode) => {
     await repository.close();
-    repository = new RocksRepository(config(path, 2));
+    repository = new KasumiRepository(config(path, 2));
     await repository.prepare();
     const documents = [history('target-a', floor + 1), history('target-z', floor + 1),
       history('unrelated-a', floor + 2), history('unrelated-z', floor + 3)];
@@ -181,7 +181,7 @@ describe('compact swap-asset timestamp index', () => {
 
   it('indexes oversized assets and preserves existing native Unicode membership with fixed-size keys', async () => {
     await repository.close();
-    repository = new RocksRepository(config(path, 1));
+    repository = new KasumiRepository(config(path, 1));
     await repository.prepare();
     const largeAsset = 'a'.repeat(2 * 1024 * 1024);
     const loneA = '\ud800';
@@ -204,7 +204,7 @@ describe('compact swap-asset timestamp index', () => {
       // compare residual semantics against persisted rows, not pre-codec input.
       await memory.upsertMany(stored);
       await removeDerivedIndex();
-      repository = new RocksRepository(config(path, 3));
+      repository = new KasumiRepository(config(path, 3));
       await repository.prepare();
       const entries = [...internal(repository).db.getRange(range(['x', 'historyElements', 's-a-t']))];
       expect(entries).toHaveLength(9);
@@ -229,7 +229,7 @@ describe('compact swap-asset timestamp index', () => {
       await repository.deleteMany('historyElements', ['lone-b']);
       await repository.validateCompactIndexes();
       await repository.close();
-      repository = new RocksRepository(config(path, 3));
+      repository = new KasumiRepository(config(path, 3));
       await repository.prepare();
       for (const [asset, totalCount] of [[largeAsset, 1], ['\ufffd\ufffd\ufffd', 0], [replacement, 1]] as const) {
         expect((await repository.query('historyElements', { ...args, filter: { module: { eq: 'liquidityProxy' }, method: { eq: 'swap' }, dataAssets: { contains: asset } } })).totalCount).toBe(totalCount);
@@ -242,7 +242,7 @@ describe('compact swap-asset timestamp index', () => {
     const db = internal(repository).db;
     await db.transaction(async (transaction) => {
       for (const entry of transaction.getRange(range(['x', 'historyElements', 's-a-t']))) await transaction.remove(entry.key);
-      await transaction.remove(['m', 'metadata', ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY]);
+      await transaction.remove(['m', 'metadata', SWAP_ASSET_INDEX_METADATA_KEY]);
       await transaction.put(['m', 'metadata', 'rocksdbFormatVersion'], 1);
     });
     await repository.close();
@@ -250,11 +250,11 @@ describe('compact swap-asset timestamp index', () => {
 
   it('deduplicates native Unicode aliases while preserving cached reads, persisted membership, and update/delete keys', async () => {
     await repository.close();
-    repository = new RocksRepository({ ...config(path, 1), rocksdbDocumentCacheMax: 10 });
+    repository = new KasumiRepository({ ...config(path, 1), kasumiDocumentCacheMax: 10 });
     await repository.prepare();
     const longLone = `${'x'.repeat(80)}\ud800`;
     const document = history('aliases', floor + 1, ['\ud800', '\ud801', '\ufffd', longLone]);
-    expect(rocksCompactIndexKeysForDocument(document).filter(key => key[2] === 's-a-t')).toHaveLength(1);
+    expect(compactIndexKeysForDocument(document).filter(key => key[2] === 's-a-t')).toHaveLength(1);
     await repository.upsert(document);
     expect([...internal(repository).db.getRange(range(['x', 'historyElements', 's-a-t']))]).toHaveLength(1);
     const query = (asset: string) => repository.query('historyElements', { ...args, filter: { module: { eq: 'liquidityProxy' }, method: { eq: 'swap' }, dataAssets: { contains: asset } } });
@@ -264,7 +264,7 @@ describe('compact swap-asset timestamp index', () => {
     expect((await query(longLone)).totalCount).toBe(0);
     expect((await query('\ufffd')).totalCount).toBe(1);
     await removeDerivedIndex();
-    repository = new RocksRepository(config(path, 1));
+    repository = new KasumiRepository(config(path, 1));
     await repository.prepare();
     const stored = await repository.get('historyElements', 'aliases');
     expect(stored?.data.dataAssets).toEqual(['\ufffd\ufffd\ufffd', '\ufffd\ufffd\ufffd', '\ufffd', `${'x'.repeat(80)}\ufffd`]);
@@ -282,7 +282,7 @@ describe('compact swap-asset timestamp index', () => {
     expect([...internal(repository).db.getRange(range(['x', 'historyElements', 's-a-t']))]).toHaveLength(0);
     await repository.validateCompactIndexes();
     await repository.close();
-    repository = new RocksRepository(config(path, 1));
+    repository = new KasumiRepository(config(path, 1));
     await repository.prepare();
     expect((await query('\ufffd')).totalCount).toBe(0);
   });
@@ -292,45 +292,45 @@ describe('compact swap-asset timestamp index', () => {
     const checkpoint: IndexerDocument = { collection: 'updatesStreams', id: 'chainState', blockHeight: 100, timestamp: 100, data: { id: 'chainState', blockHeight: 100 } };
     await repository.upsertMany([...documents, checkpoint]);
     await removeDerivedIndex();
-    repository = new RocksRepository(config(path));
+    repository = new KasumiRepository(config(path));
     const db = internal(repository).db;
     const original = db.transaction.bind(db);
-    vi.spyOn(db, 'transaction').mockImplementationOnce((callback, options) => original(callback, options))
-      .mockImplementationOnce((callback, options) => original(callback, options))
-      .mockImplementationOnce((callback, options) => original(async (transaction, attempt) => {
-        await callback(transaction, attempt);
+    vi.spyOn(db, 'transaction').mockImplementationOnce((callback) => original(callback))
+      .mockImplementationOnce((callback) => original(callback))
+      .mockImplementationOnce((callback) => original(async (transaction) => {
+        await callback(transaction);
         throw new Error('injected interruption before second native commit');
-      }, options));
+      }));
     await expect(repository.prepare()).rejects.toThrow('injected interruption');
     expect(repository.formatVersion()).toBe(2);
-    expect(repository.getMetadata(ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY)).toEqual({ version: 1, status: 'building', afterId: 'h-0255' });
+    expect(repository.getMetadata(SWAP_ASSET_INDEX_METADATA_KEY)).toEqual({ version: 1, status: 'building', afterId: 'h-0255' });
     expect([...db.getRange(range(['x', 'historyElements', 's-a-t']))]).toHaveLength(512);
     await expect(repository.query('historyElements', args)).rejects.toThrow('prepare() first');
     await expect(repository.upsert(history('blocked', floor + 1))).rejects.toThrow('prepare() first');
     vi.restoreAllMocks();
     await repository.close();
-    repository = RocksRepository.openReadOnly(config(path));
+    repository = KasumiRepository.openReadOnly(config(path));
     await expect(repository.prepare()).rejects.toThrow('index is incomplete');
     await repository.close();
-    repository = new RocksRepository(config(path));
+    repository = new KasumiRepository(config(path));
     await repository.prepare();
-    expect(repository.getMetadata(ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY)).toEqual({ version: 1, status: 'ready' });
+    expect(repository.getMetadata(SWAP_ASSET_INDEX_METADATA_KEY)).toEqual({ version: 1, status: 'ready' });
     expect([...internal(repository).db.getRange(range(['x', 'historyElements', 's-a-t']))]).toHaveLength(600);
     expect(await repository.get('updatesStreams', 'chainState')).toEqual(checkpoint);
     expect(await repository.list('historyElements')).toEqual(documents);
     await repository.validateCompactIndexes();
     await repository.close();
-    repository = RocksRepository.openReadOnly(config(path));
+    repository = KasumiRepository.openReadOnly(config(path));
     await repository.prepare();
     expect((await repository.query('historyElements', args)).totalCount).toBe(299);
   });
 
   it.each([null, {}, { version: 2, status: 'ready' }, { version: 1, status: 'ready', afterId: null },
     { version: 1, status: 'building', afterId: '' }, { version: 1, status: 'building', afterId: 1 }])('fails closed on malformed progress %j', async (marker) => {
-    await repository.setMetadata(ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY, marker);
+    await repository.setMetadata(SWAP_ASSET_INDEX_METADATA_KEY, marker);
     await repository.close();
-    repository = new RocksRepository(config(path));
-    await expect(repository.prepare()).rejects.toThrow('Malformed RocksDB swap-asset index progress marker');
+    repository = new KasumiRepository(config(path));
+    await expect(repository.prepare()).rejects.toThrow('Malformed Kasumi swap-asset index progress marker');
   });
 
   it('keeps one oversized existing document atomic and stops its bootstrap batch at the retained-byte bound', async () => {
@@ -338,21 +338,21 @@ describe('compact swap-asset timestamp index', () => {
     large.data.memo = 'x'.repeat(5 * 1024 * 1024);
     await repository.upsertMany([large, history('b-next', floor + 2)]);
     await removeDerivedIndex();
-    repository = new RocksRepository(config(path));
+    repository = new KasumiRepository(config(path));
     const db = internal(repository).db;
     const original = db.transaction.bind(db);
-    vi.spyOn(db, 'transaction').mockImplementationOnce((callback, options) => original(callback, options))
-      .mockImplementationOnce((callback, options) => original(callback, options))
-      .mockImplementationOnce((callback, options) => original(async (transaction, attempt) => {
-        await callback(transaction, attempt);
+    vi.spyOn(db, 'transaction').mockImplementationOnce((callback) => original(callback))
+      .mockImplementationOnce((callback) => original(callback))
+      .mockImplementationOnce((callback) => original(async (transaction) => {
+        await callback(transaction);
         throw new Error('injected stop after oversized document batch');
-      }, options));
+      }));
     await expect(repository.prepare()).rejects.toThrow('injected stop');
-    expect(repository.getMetadata(ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY)).toEqual({ version: 1, status: 'building', afterId: 'a-large' });
+    expect(repository.getMetadata(SWAP_ASSET_INDEX_METADATA_KEY)).toEqual({ version: 1, status: 'building', afterId: 'a-large' });
     expect([...db.getRange(range(['x', 'historyElements', 's-a-t']))]).toHaveLength(2);
     vi.restoreAllMocks();
     await repository.close();
-    repository = new RocksRepository(config(path));
+    repository = new KasumiRepository(config(path));
     await repository.prepare();
     expect(await repository.get('historyElements', 'a-large')).toEqual(large);
     expect((await repository.query('historyElements', args)).totalCount).toBe(2);
@@ -360,19 +360,19 @@ describe('compact swap-asset timestamp index', () => {
   });
 
   it('fails closed when a durable resume position has no authoritative document', async () => {
-    await repository.setMetadata(ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY, { version: 1, status: 'building', afterId: 'missing' });
+    await repository.setMetadata(SWAP_ASSET_INDEX_METADATA_KEY, { version: 1, status: 'building', afterId: 'missing' });
     await repository.close();
-    repository = new RocksRepository(config(path));
+    repository = new KasumiRepository(config(path));
     await expect(repository.prepare()).rejects.toThrow('resume document is missing');
   });
 
   it('refuses read-only initialization and unaccounted derived keys', async () => {
     await repository.upsert(history('existing', floor + 1));
     await removeDerivedIndex();
-    repository = RocksRepository.openReadOnly(config(path));
+    repository = KasumiRepository.openReadOnly(config(path));
     await expect(repository.prepare()).rejects.toThrow('complete writable prepare()');
     await repository.close();
-    repository = new RocksRepository(config(path));
+    repository = new KasumiRepository(config(path));
     await internal(repository).db.put(['x', 'historyElements', 's-a-t', xor, 'orphan'], 1);
     await expect(repository.prepare()).rejects.toThrow('format 1 has unexpected');
   });
@@ -380,21 +380,21 @@ describe('compact swap-asset timestamp index', () => {
   it('atomically fences format-1 writers and refuses a missing format-2 or misplaced ready marker', async () => {
     await repository.upsert(history('existing', floor + 1));
     await removeDerivedIndex();
-    repository = new RocksRepository(config(path));
+    repository = new KasumiRepository(config(path));
     const db = internal(repository).db;
     const original = db.transaction.bind(db);
-    vi.spyOn(db, 'transaction').mockImplementationOnce((callback, options) => original(async (transaction, attempt) => {
-      await callback(transaction, attempt);
+    vi.spyOn(db, 'transaction').mockImplementationOnce((callback) => original(async (transaction) => {
+      await callback(transaction);
       throw new Error('injected interruption before atomic format transition');
-    }, options));
+    }));
     await expect(repository.prepare()).rejects.toThrow('injected interruption');
     expect(repository.formatVersion()).toBe(1);
-    expect(repository.getMetadata(ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY)).toBeUndefined();
+    expect(repository.getMetadata(SWAP_ASSET_INDEX_METADATA_KEY)).toBeUndefined();
     expect([...db.getRange(range(['x', 'historyElements', 's-a-t']))]).toHaveLength(0);
     vi.restoreAllMocks();
-    await db.put(['m', 'metadata', ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY], { version: 1, status: 'ready' });
+    await db.put(['m', 'metadata', SWAP_ASSET_INDEX_METADATA_KEY], { version: 1, status: 'ready' });
     await expect(repository.prepare()).rejects.toThrow('format 1 has unexpected');
-    await db.remove(['m', 'metadata', ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY]);
+    await db.transaction((transaction) => transaction.remove(['m', 'metadata', SWAP_ASSET_INDEX_METADATA_KEY]));
     await db.put(['m', 'metadata', 'rocksdbFormatVersion'], 2);
     await expect(repository.prepare()).rejects.toThrow('format 2 is missing');
   });
@@ -403,10 +403,10 @@ describe('compact swap-asset timestamp index', () => {
     { version: 1, status: 'ready', afterId: null }, { version: 2, status: 'ready' }])('refuses raw artifact/audit readiness for incomplete marker %j', async (marker) => {
     await repository.upsert(history('existing', floor + 1));
     const db = internal(repository).db;
-    if (marker === undefined) await db.remove(['m', 'metadata', ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY]);
-    else await db.put(['m', 'metadata', ROCKSDB_SWAP_ASSET_INDEX_METADATA_KEY], marker);
-    expect(rocksSwapAssetIndexIsReady(marker)).toBe(false);
-    expect(() => assertCurrentRocksdbArtifactSource(db, path)).toThrow('incomplete or malformed swap-asset index');
-    expect(buildRocksAuditReport(db).format).toMatchObject({ version: 2, ready: false, swapAssetIndexReady: false });
+    if (marker === undefined) await db.transaction((transaction) => transaction.remove(['m', 'metadata', SWAP_ASSET_INDEX_METADATA_KEY]));
+    else await db.put(['m', 'metadata', SWAP_ASSET_INDEX_METADATA_KEY], marker);
+    expect(swapAssetIndexIsReady(marker)).toBe(false);
+    expect(() => assertCurrentKasumiArtifactSource(db, path)).toThrow('incomplete or malformed swap-asset index');
+    expect(buildKasumiAuditReport(db).format).toMatchObject({ version: 2, ready: false, swapAssetIndexReady: false });
   });
 });

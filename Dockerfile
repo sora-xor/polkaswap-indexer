@@ -58,14 +58,18 @@ ENV NODE_ENV=production \
     MOBILE_CONFIG_POLKAMARKT_VISIBLE=true \
     MOBILE_CONFIG_POLKAMARKT_MUTATIONS_AVAILABLE=false \
     MOBILE_CONFIG_TAIRA_DEFAULT_VISIBLE=true \
-    ROCKSDB_PATH=/data/polkaswap-indexer.rocksdb
+    KASUMI_PATH=/data/polkaswap-indexer.kasumi \
+    KASUMI_NATIVE_MODULE=/opt/kasumi/kasumi_live_node.node
 
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["docker-entrypoint.sh"]
 
 # Runtime commands use compiled JavaScript. Do not ship package managers and
-# their separate dependency trees or privilege-elevating mode bits.
+# their separate dependency trees or privilege-elevating mode bits. The image
+# does not contain the Kasumi addon: mount a Linux build of kasumi-live-node
+# for the image architecture read-only at KASUMI_NATIVE_MODULE.
 RUN install -d -o node -g node /data \
+    && install -d -o root -g root -m 0755 /opt/kasumi \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
         /opt/yarn-* \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \

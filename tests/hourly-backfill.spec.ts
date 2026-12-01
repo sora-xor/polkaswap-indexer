@@ -6,8 +6,9 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MemoryRepository } from '../src/repository/memory.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import { readConfig } from '../src/config.js';
+import { kasumiConfig } from './support/kasumi.js';
 import { HOURLY_HISTORY_ASSETS, buildAssetHourlyCloseDocumentsAtBoundary, type HourlyHistoryTarget } from '../src/worker/hourly-history.js';
 import { hourlyCloseMetadata } from '../src/graphql/hourly-history.js';
 import {
@@ -474,10 +475,8 @@ describe('native single-owner hourly repair', () => {
     const perHour = version === 'v1' ? 7 : extraTargets.length;
     const directory = await mkdtemp(join(tmpdir(), 'hourly-native-repair-'));
     directories.push(directory);
-    const config = { ...readConfig(), storageEngine: 'rocksdb' as const,
-      rocksdbPath: join(directory, 'indexer.rocksdb'), rocksdbBlockCacheMb: 16,
-      rocksdbWriteBufferManagerMb: 16, rocksdbDocumentCacheMax: 0, rocksdbDocumentCacheMaxBytes: 0 };
-    let repository = new RocksRepository(config);
+    const config = { ...readConfig(), ...kasumiConfig(join(directory, 'indexer.kasumi')), kasumiDocumentCacheMaxBytes: 0 };
+    let repository = new KasumiRepository(config);
     const options = { ...file, genesisHash: HOURLY_GENESIS_HASH, finalizedHeight: 500 };
     try {
       await repository.prepare();
@@ -503,7 +502,7 @@ describe('native single-owner hourly repair', () => {
       expect(await repository.get('assets', assetId)).toEqual(latest);
       writes.mockRestore();
       await repository.close();
-      repository = new RocksRepository(config);
+      repository = new KasumiRepository(config);
       await repository.prepare();
       expect(await applyHourlyBackfillFile(repository, options)).toMatchObject({ status: 'applied', hours: 2, documents: perHour * 2, changed: perHour });
       const saved = await repository.get('assetSnapshots', id);
@@ -515,7 +514,7 @@ describe('native single-owner hourly repair', () => {
       expect(await repository.get('assets', assetId)).toEqual(latest);
       await repository.validateCompactIndexes();
       await repository.close();
-      repository = new RocksRepository(config);
+      repository = new KasumiRepository(config);
       await repository.prepare();
       const replay = vi.spyOn(repository, 'upsertMany');
       expect(await applyHourlyBackfillFile(repository, options)).toMatchObject({ status: 'already-applied', changed: 0 });

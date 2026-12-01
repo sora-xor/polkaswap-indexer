@@ -31,6 +31,8 @@ vi.mock('../src/worker/chain.js', () => ({
 }));
 
 let signals: Map<string, (...args: any[]) => void>;
+/** Signals registered with process.on, which stay registered after their first delivery. */
+let persistentSignals: Set<string>;
 let priorExitCode: typeof process.exitCode;
 const repository = { prepare: fixture.prepare, close: fixture.close };
 const lease = { fencingToken: 'fixture-fence', release: fixture.release };
@@ -51,11 +53,17 @@ beforeEach(() => {
   fixture.startServer.mockResolvedValue(http); fixture.startObservability.mockResolvedValue(http);
   fixture.leaseLoss.mockReturnValue(undefined);
   signals = new Map();
+  persistentSignals = new Set();
   const once = process.once.bind(process);
   vi.spyOn(process, 'once').mockImplementation(((name: string, callback: (...args: any[]) => void) => {
     if (name === 'SIGINT' || name === 'SIGTERM') { signals.set(name, callback); return process; }
     return once(name, callback);
   }) as typeof process.once);
+  const on = process.on.bind(process);
+  vi.spyOn(process, 'on').mockImplementation(((name: string, callback: (...args: any[]) => void) => {
+    if (name === 'SIGINT' || name === 'SIGTERM') { signals.set(name, callback); persistentSignals.add(name); return process; }
+    return on(name, callback);
+  }) as typeof process.on);
   priorExitCode = process.exitCode; process.exitCode = undefined;
   vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
@@ -66,6 +74,9 @@ afterEach(() => { process.exitCode = priorExitCode; vi.restoreAllMocks(); });
 describe.each(['combined', 'worker'] as const)('%s process lifecycle', (kind) => {
   const boot = () => kind === 'combined' ? import('../src/combined.js') : import('../src/worker/index.js');
   const startHttp = () => kind === 'combined' ? fixture.startServer : fixture.startObservability;
+  // Only the combined process asks for the Kasumi service writer, which applies the operator's durability choice.
+  const factoryOptions = (postgresWorkerFencingToken: string | undefined) =>
+    kind === 'combined' ? { postgresWorkerFencingToken, kasumiServiceWriter: true } : { postgresWorkerFencingToken };
 
   it('verifies identity before storage and passes the fenced repository to the worker', async () => {
     fixture.archive = 'wss://archive.invalid';
@@ -76,7 +87,7 @@ describe.each(['combined', 'worker'] as const)('%s process lifecycle', (kind) =>
     ]);
     expect(fixture.preflight.mock.invocationCallOrder[0]).toBeLessThan(fixture.migrate.mock.invocationCallOrder[0]!);
     expect(fixture.migrate.mock.invocationCallOrder[0]).toBeLessThan(fixture.acquire.mock.invocationCallOrder[0]!);
-    expect(fixture.create).toHaveBeenCalledWith(fixture.config, { postgresWorkerFencingToken: lease.fencingToken });
+    expect(fixture.create).toHaveBeenCalledWith(fixture.config, factoryOptions(lease.fencingToken));
     expect(fixture.constructed).toHaveBeenCalledWith(fixture.config, repository);
     expect(fixture.start).toHaveBeenCalledOnce();
     expect(signals.size).toBe(2);
@@ -98,9 +109,9 @@ describe.each(['combined', 'worker'] as const)('%s process lifecycle', (kind) =>
 
   it('does not migrate a repository that does not require PostgreSQL migration', async () => {
     fixture.shouldMigrate.mockReturnValue(false);
-    fixture.config.storageEngine = 'rocksdb';
+    fixture.config.storageEngine = 'kasumi';
     await boot(); expect(fixture.migrate).not.toHaveBeenCalled(); expect(fixture.acquire).not.toHaveBeenCalled();
-    expect(fixture.create).toHaveBeenCalledWith(fixture.config, { postgresWorkerFencingToken: undefined });
+    expect(fixture.create).toHaveBeenCalledWith(fixture.config, factoryOptions(undefined));
   });
 
   it('releases the lease when repository initialization fails, even if release fails too', async () => {
@@ -129,6 +140,34 @@ describe.each(['combined', 'worker'] as const)('%s process lifecycle', (kind) =>
     expect(fixture.stopHttp).toHaveBeenCalledOnce(); expect(fixture.release).toHaveBeenCalledOnce();
     expect(fixture.stop.mock.invocationCallOrder[0]).toBeLessThan(fixture.stopHttp.mock.invocationCallOrder[0]!);
     expect(process.exit).toHaveBeenCalledWith(0);
+  });
+
+  it.skipIf(kind !== 'combined')('keeps its signal handlers registered, so a second signal waits for the first shutdown', async () => {
+    await boot();
+    expect([...persistentSignals].sort()).toEqual(['SIGINT', 'SIGTERM']);
+    let finish!: () => void;
+    fixture.stop.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    signals.get('SIGTERM')!('SIGTERM'); await flush();
+    signals.get('SIGTERM')!('SIGTERM'); signals.get('SIGINT')!('SIGINT'); await flush();
+    expect(fixture.stopAccepting).toHaveBeenCalledOnce(); expect(process.exit).not.toHaveBeenCalled();
+    finish(); await flush();
+    expect(fixture.stopHttp).toHaveBeenCalledOnce(); expect(process.exit).toHaveBeenCalledOnce();
+    expect(process.exit).toHaveBeenCalledWith(0);
+  });
+
+  it.skipIf(kind !== 'combined')('closes the opened repository when a signal arrives during startup', async () => {
+    let listen!: (value: typeof http) => void;
+    fixture.startServer.mockReturnValue(new Promise((resolve) => { listen = resolve; }));
+    const booting = boot();
+    await vi.waitFor(() => expect(fixture.startServer).toHaveBeenCalledOnce());
+    expect(fixture.create).toHaveBeenCalledOnce();
+    signals.get('SIGTERM')!('SIGTERM'); await flush();
+    expect(fixture.close).toHaveBeenCalledOnce(); expect(fixture.release).toHaveBeenCalledOnce();
+    expect(process.exit).toHaveBeenCalledWith(0);
+    // The listener that finished starting afterwards is stopped, and the worker never starts.
+    listen(http); await booting;
+    expect(fixture.stopAccepting).toHaveBeenCalledOnce(); expect(fixture.stopHttp).toHaveBeenCalledOnce();
+    expect(fixture.start).not.toHaveBeenCalled();
   });
 
   it('preserves a prior failing exit code during shutdown', async () => {

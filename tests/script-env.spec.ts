@@ -9,7 +9,6 @@ import {
   assertDisjointPaths,
   assertPostgresCaptureTableDropConfirmation,
   assertPostgresReclaimConfirmation,
-  createRocksdbRestorePlan,
   readNonNegativeSafeInteger,
   readOptionalPositiveSafeInteger,
   readPositiveSafeInteger,
@@ -68,22 +67,6 @@ describe('operational script environment validation', () => {
     );
   });
 
-  it('generates a fresh staging restore target instead of accepting a live database path', () => {
-    const cwd = '/srv/indexer';
-    const restoreParent = path.resolve(cwd, '../restore-staging');
-    const env = {
-      ROCKSDB_BACKUP_DIR: '../backups',
-      ROCKSDB_RESTORE_PARENT_PATH: '../restore-staging',
-      ROCKSDB_RESTORE_BACKUP_ID: '42',
-    };
-
-    expect(createRocksdbRestorePlan(env, cwd, 'test-run')).toEqual({
-      backupDir: path.resolve(cwd, '../backups'),
-      targetPath: path.join(restoreParent, 'backup-42-test-run.rocksdb'),
-      backupId: 42,
-    });
-  });
-
   it('rejects operational paths that are equal or nested in either direction', () => {
     expect(() => assertDisjointPaths('database', 'data/db', 'backup', 'data/backups', '/srv')).not.toThrow();
     expect(() => assertDisjointPaths('database', 'data/db', 'backup', 'data/db', '/srv')).toThrow(/contain/);
@@ -91,12 +74,15 @@ describe('operational script environment validation', () => {
       /contain/
     );
     expect(() => assertDisjointPaths('database', 'data/db', 'backup', 'data', '/srv')).toThrow(/contain/);
+    // A child whose name starts with two dots is inside, not a parent-directory escape.
+    expect(() => assertDisjointPaths('database', 'data/db', 'backup', 'data/db/..backup', '/srv')).toThrow(/contain/);
+    expect(() => assertDisjointPaths('database', 'data/db', 'backup', 'data/..db', '/srv')).not.toThrow();
   });
 
   it('rejects disjoint-looking paths whose symlinked ancestors resolve inside one another', async () => {
     const tempDir = await mkdtemp(path.join(tmpdir(), 'polkaswap-path-guard-'));
     try {
-      const databasePath = path.join(tempDir, 'live', 'indexer.rocksdb');
+      const databasePath = path.join(tempDir, 'live', 'indexer.kasumi');
       await mkdir(databasePath, { recursive: true });
       const aliasPath = path.join(tempDir, 'apparently-separate');
       await symlink(databasePath, aliasPath, 'dir');
@@ -115,56 +101,6 @@ describe('operational script environment validation', () => {
     } finally {
       await rm(tempDir, { recursive: true, force: true });
     }
-  });
-
-  it.each([
-    [{}, /PARENT_PATH/],
-    [{ ROCKSDB_RESTORE_PARENT_PATH: '.', ROCKSDB_RESTORE_BACKUP_ID: '1' }, /dedicated/],
-    [{ ROCKSDB_RESTORE_PARENT_PATH: '/', ROCKSDB_RESTORE_BACKUP_ID: '1' }, /dedicated/],
-    [
-      {
-        ROCKSDB_RESTORE_PARENT_PATH: 'data/restores',
-        ROCKSDB_BACKUP_DIR: 'data/restores/backups',
-        ROCKSDB_RESTORE_BACKUP_ID: '1',
-      },
-      /must not contain/,
-    ],
-    [
-      {
-        ROCKSDB_RESTORE_PARENT_PATH: 'data/restores',
-        ROCKSDB_BACKUP_DIR: 'data',
-        ROCKSDB_RESTORE_BACKUP_ID: '1',
-      },
-      /must not contain/,
-    ],
-    [
-      {
-        ROCKSDB_RESTORE_PARENT_PATH: 'data/restores',
-        ROCKSDB_BACKUP_DIR: 'backups',
-      },
-      /BACKUP_ID is required/,
-    ],
-    [
-      {
-        ROCKSDB_RESTORE_PARENT_PATH: 'data/restores',
-        ROCKSDB_BACKUP_DIR: 'backups',
-        ROCKSDB_RESTORE_BACKUP_ID: '1',
-        ROCKSDB_PATH: 'data/restores/backup-1-test-run.rocksdb',
-      },
-      /must not contain/,
-    ],
-  ] as Array<[NodeJS.ProcessEnv, RegExp]>)('rejects unsafe restore plan %#', (env, error) => {
-    expect(() => createRocksdbRestorePlan(env, '/srv/indexer', 'test-run')).toThrow(error);
-  });
-
-  it('rejects a malformed generated restore suffix', () => {
-    expect(() =>
-      createRocksdbRestorePlan(
-        { ROCKSDB_RESTORE_PARENT_PATH: 'restore', ROCKSDB_RESTORE_BACKUP_ID: '1' },
-        '/srv/indexer',
-        '../escape'
-      )
-    ).toThrow(/suffix/);
   });
 
   it('keeps Postgres reclaim in dry-run mode without a confirmation', () => {
@@ -190,11 +126,17 @@ describe('operational script environment validation', () => {
   it('requires an exact acknowledgement before deleting the retained migration change log', () => {
     expect(() => assertPostgresCaptureTableDropConfirmation({}, false)).not.toThrow();
     expect(() => assertPostgresCaptureTableDropConfirmation({}, true)).toThrow(
-      /ROCKSDB_DROP_CHANGE_TABLE_CONFIRM/
+      /KASUMI_DROP_CHANGE_TABLE_CONFIRM/
     );
     expect(() =>
       assertPostgresCaptureTableDropConfirmation(
         { ROCKSDB_DROP_CHANGE_TABLE_CONFIRM: 'DROP:polkaswap_indexer_migration.rocksdb_changes' },
+        true
+      )
+    ).toThrow(/KASUMI_DROP_CHANGE_TABLE_CONFIRM/);
+    expect(() =>
+      assertPostgresCaptureTableDropConfirmation(
+        { KASUMI_DROP_CHANGE_TABLE_CONFIRM: 'DROP:polkaswap_indexer_migration.rocksdb_changes' },
         true
       )
     ).not.toThrow();

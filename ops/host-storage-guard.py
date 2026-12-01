@@ -154,15 +154,26 @@ def protections(config):
         env = checked_path(filename)
         if not env.is_file() or env.stat().st_size > 1024 * 1024:
             raise GuardError('Invalid environment file')
-        matches = re.findall(r'^\s*(?:export\s+)?ROCKSDB_PATH\s*=\s*(.*?)\s*$', env.read_text(), re.M)
-        if len(matches) != 1:
-            raise GuardError(f'Expected one ROCKSDB_PATH in {env}')
-        value = matches[0]
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        if any(c in value for c in '$`\\\n\r'):
-            raise GuardError('Dynamic ROCKSDB_PATH expressions are refused')
-        paths.extend((env, checked_path(value)))
+        text = env.read_text()
+        paths.append(env)
+        # A Kasumi unit (the launcher's default engine) must name its KASUMI_PATH; only
+        # a unit that still selects STORAGE_ENGINE=rocksdb may name just ROCKSDB_PATH.
+        # Every named path, including a retained RocksDB path, stays protected.
+        engines = re.findall(r'^\s*(?:export\s+)?STORAGE_ENGINE\s*=\s*["\']?\s*(\w+)', text, re.M)
+        legacy = len(engines) == 1 and engines[0].lower() == 'rocksdb'
+        required = 'ROCKSDB_PATH' if legacy else 'KASUMI_PATH'
+        found = 0
+        for name in ('KASUMI_PATH', 'ROCKSDB_PATH'):
+            matches = re.findall(rf'^\s*(?:export\s+)?{name}\s*=\s*(.*?)\s*$', text, re.M)
+            if len(matches) > 1 or (name == required and len(matches) != 1):
+                raise GuardError(f'Expected one {name} in {env}')
+            found += len(matches)
+            for value in matches:
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                    value = value[1:-1]
+                if any(c in value for c in '$`\\\n\r'):
+                    raise GuardError(f'Dynamic {name} expressions are refused')
+                paths.append(checked_path(value))
     return paths
 
 

@@ -1,9 +1,3 @@
-import { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.hoisted(() => ({ create: vi.fn(), providers: [] as Array<{ disconnect: ReturnType<typeof vi.fn> }> }));
@@ -17,14 +11,11 @@ vi.mock('@polkadot/api', () => ({
 
 import { readConfig } from '../src/config.js';
 import { MemoryRepository } from '../src/repository/memory.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
 import { ChainIndexer } from '../src/worker/chain.js';
 import { createCheckpointProjectionCapture } from '../src/worker/checkpointRepair.js';
-import { readCheckpointRepairOptions, repairRocksdbLegacyCheckpoint } from '../src/scripts/repair-rocksdb-legacy-checkpoint.js';
-import { createPostgresRocksdbMigrationState, POSTGRES_ROCKSDB_MIGRATION_STATE_KEY } from '../src/scripts/rocksdb-migration-state.js';
-import { captureSentinelHash } from '../src/scripts/postgres-rocksdb-capture.js';
-import { INDEXER_COLLECTIONS, type IndexerDocument } from '../src/repository/types.js';
+import { type IndexerDocument } from '../src/repository/types.js';
 import { SORA_MAINNET_GENESIS_HASH, SORA_LEGACY_IDENTITY_ANCHOR } from '../src/soraIdentity.js';
+import { kasumiEnvironment } from './support/kasumi.js';
 
 const BLOCK = 27_159_179;
 const TIME = 1_785_761_832;
@@ -87,27 +78,14 @@ const makeApi = () => {
   return api;
 };
 
-const migrationState = () => {
-  const sourceId = '11111111-1111-4111-8111-111111111111';
-  const sentinel = captureSentinelHash(sourceId);
-  const state = createPostgresRocksdbMigrationState({ version: 1, sourceId, sourceDatabaseIdentity: 'a'.repeat(64),
-    headSeq: '0', headHash: sentinel, sealed: false, sealedSeq: null, sealedHash: null,
-    cutoverRunId: null, cutoverDestinationId: null, cutoverSeq: null, cutoverHash: null });
-  return { ...state, status: 'validated_complete' as const, exportCompleted: true,
-    sealedSeq: '0', sealedHash: sentinel, validatedAt: new Date().toISOString(), rows: originals().length,
-    collection: 'updatesStreams', id: 'chainState' };
-};
-
 describe('offline missing legacy checkpoint projection', () => {
-  let root: string;
   let primary: ReturnType<typeof makeApi>;
   let archive: ReturnType<typeof makeApi>;
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'checkpoint-repair-'));
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('STORAGE_ENGINE', 'rocksdb');
-    vi.stubEnv('ROCKSDB_PATH', join(root, 'indexer.rocksdb'));
+    // The projection never opens storage; only the production configuration needs an embedded database path.
+    for (const [name, value] of Object.entries(kasumiEnvironment('/srv/checkpoint-repair/indexer.kasumi', false))) vi.stubEnv(name, value);
     vi.stubEnv('SORA_WS_ENDPOINT', 'wss://mof2.sora.org');
     vi.stubEnv('SORA_ARCHIVE_WS_ENDPOINT', 'wss://mof2.sora.org');
     vi.stubEnv('CHAIN_START_BLOCK', String(SORA_LEGACY_IDENTITY_ANCHOR.block));
@@ -116,7 +94,6 @@ describe('offline missing legacy checkpoint projection', () => {
   });
   afterEach(async () => {
     vi.restoreAllMocks(); vi.unstubAllEnvs(); rpc.providers.length = 0;
-    await rm(root, { force: true, recursive: true });
   });
 
   const memory = async () => { const repository = new MemoryRepository(); await repository.upsertMany(originals()); return repository; };
@@ -203,113 +180,6 @@ describe('offline missing legacy checkpoint projection', () => {
       if (label === 'present identity') await repository.upsert({ collection: 'updatesStreams', id: 'chainIdentity', data: {} });
       await expect(prepare(repository)).rejects.toThrow();
     });
-
-  const seed = async (migration: unknown = migrationState()) => {
-    const repository = new RocksRepository(readConfig());
-    try { await repository.prepare(); await repository.upsertMany(originals()); if (migration !== null) await repository.setMetadata(POSTGRES_ROCKSDB_MIGRATION_STATE_KEY, migration); }
-    finally { await repository.close(); }
-  };
-  const options = () => ({ targetBlock: BLOCK, confirmation: `add-derived-block-${BLOCK}`, receiptPath: join(root, 'repair.json') });
-
-  it('adds exactly one BLOCK, validates indexes, preserves metadata and writes a private durable receipt', async () => {
-    const migration = migrationState(); await seed(migration);
-    const receipt = await repairRocksdbLegacyCheckpoint(readConfig(), options());
-    expect(receipt.status).toBe('applied'); expect(receipt.originalDocumentCount).toBe(originals().length);
-    expect((await stat(options().receiptPath)).mode & 0o777).toBe(0o600);
-    expect(JSON.parse(await readFile(options().receiptPath, 'utf8')).addedDocuments).toBe(1);
-    const repository = new RocksRepository(readConfig());
-    try {
-      await repository.prepare(); await repository.validateCompactIndexes();
-      for (const document of originals()) expect(await repository.get(document.collection, document.id)).toEqual(document);
-      expect(repository.getMetadata(POSTGRES_ROCKSDB_MIGRATION_STATE_KEY)).toEqual(migration);
-      let total = 0; for (const collection of INDEXER_COLLECTIONS) total += (await repository.query(collection, { first: 1, includeTotalCount: true })).totalCount!;
-      expect(total).toBe(originals().length + 1);
-      expect(await repository.get('historyElements', HISTORY)).toBeNull();
-      expect(await repository.get('updatesStreams', 'chainIdentity')).toBeNull();
-    } finally { await repository.close(); }
-    rpc.create.mockReset();
-    expect((await repairRocksdbLegacyCheckpoint(readConfig(), options())).status).toBe('applied');
-    expect(rpc.create).not.toHaveBeenCalled();
-  });
-
-  it.each([null, { ...migrationState(), status: 'in_progress', sealedSeq: null, sealedHash: null, validatedAt: null }])(
-    'rejects absent or incomplete migration metadata', async (migration) => {
-      await seed(migration);
-      await expect(repairRocksdbLegacyCheckpoint(readConfig(), options())).rejects.toThrow(/complete migration/);
-      expect(rpc.create).not.toHaveBeenCalled();
-    });
-
-  it('requires explicit target confirmation and private receipt custody before opening storage', async () => {
-    expect(() => readCheckpointRepairOptions({})).toThrow('REPAIR_BLOCK');
-    expect(() => readCheckpointRepairOptions({ ROCKSDB_CHECKPOINT_REPAIR_BLOCK: String(BLOCK) })).toThrow('REPAIR_CONFIRM');
-    await seed(); await writeFile(options().receiptPath, '{}', { mode: 0o644 });
-    await expect(repairRocksdbLegacyCheckpoint(readConfig(), options())).rejects.toThrow('owner-only real file');
-    expect(rpc.create).not.toHaveBeenCalled();
-  });
-
-  it('keeps a durable prepared receipt on insertion failure and resumes with one addition', async () => {
-    await seed();
-    const insert = vi.spyOn(RocksRepository.prototype, 'upsert').mockRejectedValueOnce(new Error('injected write failure'));
-    await expect(repairRocksdbLegacyCheckpoint(readConfig(), options())).rejects.toThrow('injected write failure');
-    expect(JSON.parse(await readFile(options().receiptPath, 'utf8')).status).toBe('prepared');
-    insert.mockRestore();
-    rpc.create.mockReset().mockResolvedValueOnce(makeApi()).mockResolvedValueOnce(makeApi());
-    const receipt = await repairRocksdbLegacyCheckpoint(readConfig(), options());
-    expect(receipt.status).toBe('applied');
-    expect(receipt.originalDocumentCount).toBe(originals().length);
-  });
-
-  it('recovers a prepared receipt after committed insertion without RPC, writes or duplicate counts', async () => {
-    await seed();
-    await repairRocksdbLegacyCheckpoint(readConfig(), options());
-    const receipt = JSON.parse(await readFile(options().receiptPath, 'utf8'));
-    receipt.status = 'prepared'; receipt.appliedAt = null;
-    await writeFile(options().receiptPath, `${JSON.stringify(receipt)}\n`, { mode: 0o600, flush: true });
-    const insert = vi.spyOn(RocksRepository.prototype, 'upsert');
-    rpc.create.mockReset();
-    expect((await repairRocksdbLegacyCheckpoint(readConfig(), options())).status).toBe('applied');
-    expect(insert).not.toHaveBeenCalled(); expect(rpc.create).not.toHaveBeenCalled();
-  });
-
-  it('rejects a symlink database without creating or altering storage', async () => {
-    await seed();
-    const config = readConfig(); const alias = join(root, 'alias.rocksdb');
-    await symlink(config.rocksdbPath, alias);
-    await expect(repairRocksdbLegacyCheckpoint({ ...config, rocksdbPath: alias }, options())).rejects.toThrow('real database directory');
-    expect(rpc.create).not.toHaveBeenCalled();
-  });
-
-  it('rejects another live writer under the native exclusive lock', async () => {
-    await seed();
-    const child = spawn(process.execPath, ['--input-type=module', '-e', `
-      import { RocksDatabase } from '@harperfast/rocksdb-js';
-      const db = RocksDatabase.open(${JSON.stringify(readConfig().rocksdbPath)});
-      process.stdout.write('ready\\n');
-      process.stdin.once('data', () => { db.close(); process.exit(0); });
-    `], { stdio: ['pipe', 'pipe', 'pipe'], cwd: process.cwd() });
-    try {
-      await new Promise<void>((resolve, reject) => {
-        child.once('error', reject);
-        child.once('exit', (code) => reject(new Error(`Test writer exited early: ${code}`)));
-        child.stdout.once('data', () => resolve());
-      });
-      await expect(repairRocksdbLegacyCheckpoint(readConfig(), options())).rejects.toThrow(/lock|temporarily unavailable/i);
-      expect(rpc.create).not.toHaveBeenCalled();
-    } finally {
-      child.stdin.end('\n');
-      if (child.exitCode === null) await once(child, 'exit');
-    }
-  });
-
-  it('rejects malformed or conflicting prepared repair receipts', async () => {
-    await seed(); await repairRocksdbLegacyCheckpoint(readConfig(), options());
-    const receipt = JSON.parse(await readFile(options().receiptPath, 'utf8'));
-    receipt.repair.document.data.transactions = 1;
-    await writeFile(options().receiptPath, JSON.stringify(receipt), { mode: 0o600 });
-    rpc.create.mockReset();
-    await expect(repairRocksdbLegacyCheckpoint(readConfig(), options())).rejects.toThrow('malformed');
-    expect(rpc.create).not.toHaveBeenCalled();
-  });
 
   it('refuses unexpected capture reads, writes and nonzero business output', async () => {
     const capture = createCheckpointProjectionCapture(BLOCK, HASH, TIME, HISTORY, String(TIME * 1_000));

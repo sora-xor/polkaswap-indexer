@@ -112,7 +112,8 @@ describe('canonical stats guards', () => {
     const ready = async () => true;
     expect(await assertStatsPublicRead(repo, 'updatesStreams', ['chainState', 'chainIdentity'])).toBe(true);
     for (const ids of [['stakingValidators'], ['price', 'stakingValidators']]) {
-      await expect(assertStatsPublicRead(repo, 'updatesStreams', ids, ready)).rejects.toThrow('await independently verified complete reconciliation');
+      await expect(assertStatsPublicRead(repo, 'updatesStreams', ids, ready)).rejects.toMatchObject({
+        name: 'StatsPublicReadError', code: 'STATS_CURRENT_VIEW_UNAVAILABLE', message: expect.stringContaining('awaits complete reconciliation') });
     }
     await expect(assertStatsPublicRead(repo, 'updatesStreams', ['price'], ready)).rejects.toThrow('core views are not ready');
     await verifyStatsCoreReconciliation(repo, admission, prefix.block, prefix.hash, rows);
@@ -133,7 +134,8 @@ describe('canonical stats guards', () => {
     expect(identity.generation).toBeUndefined();
     await repo.upsert(statsReconciliationPending(admission, prefix.block, prefix.hash));
     await expect(fence('crossed')).rejects.toThrow('core view changed during the read');
-    await expect(statsCoreReadBoundary(repo, 'updatesStreams', ['apy'], async () => true)).rejects.toThrow('core refresh is in progress');
+    await expect(statsCoreReadBoundary(repo, 'updatesStreams', ['apy'], async () => true)).rejects.toMatchObject({
+      name: 'StatsPublicReadError', code: 'STATS_CORE_NOT_READY', message: expect.stringContaining('core views are not ready') });
     expect(await identity('still readable')).toBe('still readable');
   });
 

@@ -106,7 +106,7 @@ normal catchup. The entire artifact validates before writing; each hour writes
 atomically and is reread. Interrupted repair safely resumes and records completion
 only after every hour verifies. It leaves `chainState` and current asset projections
 unchanged and never assigns current denomination to legacy prices. Do not open
-another RocksDB writer or run the PostgreSQL standalone worker against native data.
+another Kasumi writer or run the PostgreSQL standalone worker against native data.
 
 Deploy the API and worker together, retaining the usual health, source custody and
 rollback controls. The additions require no collection or index migration. Repair

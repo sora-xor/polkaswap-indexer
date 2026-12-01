@@ -1,7 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ATTACKER_ACCOUNT, RECOVERY_CHECKPOINT } from '../src/burn-recovery.js';
 import { PRE_FORK_HISTORY_HOLD_CHECKPOINT } from '../src/recovery-hold.js';
@@ -13,8 +11,6 @@ import { STATS_ADMISSION_ID, STATS_CURSOR_ID, STATS_RECONCILIATION_ID, requireSt
   type StatsRecoveryAdmission } from '../src/stats-recovery.js';
 import { PI_STATS_DATABASE, PI_STATS_SOURCE_DATABASE, PI_STATS_PINS, piStatsQualificationDocument,
   preparePiStatsRecoverySeed, validatePiStatsQualification, type PiStatsQualificationBytes } from '../src/pi-stats-recovery-admission.js';
-import { initializeStatsRecovery } from '../src/scripts/initialize-stats-recovery.js';
-import { initializePiStatsRecovery } from '../src/scripts/initialize-pi-stats-recovery.js';
 
 const hash = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
 const sha = (raw: Uint8Array) => createHash('sha256').update(raw).digest('hex');
@@ -84,16 +80,6 @@ describe('strict Pi COW qualification', () => {
     const f = qualified(); const raw = Buffer.from(JSON.stringify(f.receipt).replace('{', '{"schema":"shadow",'));
     f.admission.qualification.executorReceiptSha256 = sha(raw);
     expect(() => validatePiStatsQualification(f.admission, { ...f.bytes, executorReceipt: raw })).toThrow('noncanonical');
-  });
-  it('preserves the existing MOF2 CLI target guard before native open', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'pi-admission-test-'));
-    try {
-      const f = qualified(), raw = Buffer.from(JSON.stringify(f.admission)), path = join(dir, 'admission.json');
-      await writeFile(path, raw);
-      await expect(initializeStatsRecovery([path, sha(raw), 'unused', 'unused', 'unused', '--apply-private-stats-copy']))
-        .rejects.toThrow('unreviewed initializer target');
-      await expect(initializePiStatsRecovery([])).rejects.toThrow('explicit');
-    } finally { await rm(dir, { recursive: true, force: true }); }
   });
 });
 

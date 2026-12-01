@@ -47,6 +47,17 @@ export const typeDefs = /* GraphQL */ `
     DELETE
   }
 
+  """Observed finalized assets.Burn events for XOR over the inclusive block interval."""
+  type PublicBurnActivity {
+    startBlock: Int!
+    throughBlock: Int!
+    throughTimestamp: Int!
+    burnCount: Int!
+    burnedXor: String!
+    tonswapCount: Int!
+    tonswapXor: String!
+  }
+
   type IndexerCapabilities {
     schemaVersion: Int!
     genesisHash: String!
@@ -204,6 +215,7 @@ export const typeDefs = /* GraphQL */ `
 
   type Asset {
     id: String!
+    priceUSDExact: String
     priceUSD: String
     supply: String
     liquidity: String
@@ -310,6 +322,8 @@ export const typeDefs = /* GraphQL */ `
 
   type PoolXYK {
     id: String!
+    priceUSDExact: String
+    liquidityUSDExact: String
     baseAssetId: String
     targetAssetId: String
     baseAssetReserves: String
@@ -398,6 +412,8 @@ export const typeDefs = /* GraphQL */ `
     flowBucketEnd: Int
     flowThroughBlock: Int
     accounts: Int
+    """Finalized System.NewAccount observations, including recreated accounts; null without complete interval coverage."""
+    accountCreations: Int
     transactions: Int
     fees: String
     liquidityUSD: String
@@ -424,11 +440,25 @@ export const typeDefs = /* GraphQL */ `
     totalCount: Int!
   }
 
+  """Exact network counters for a certified portion [start,end) of one historical UTC day."""
+  type VerifiedNetworkCounterDay {
+    start: Int!
+    end: Int!
+    transactions: Int!
+    bridgeIncomingTransactions: Int!
+    bridgeOutgoingTransactions: Int!
+  }
+
   type NetworkAccountActivity {
     id: String!
     from: Int!
     to: Int!
-    activeAccounts: Int!
+    """Distinct participants in the complete indexed interval, or null when retained history has a gap."""
+    activeAccounts: Int
+    """Distinct participants actually observed in the available records, including partial intervals."""
+    observedActiveAccounts: Int!
+    """Finalized indexed horizon for a recovery-mode response, in Unix seconds."""
+    indexedThroughTimestamp: Int
   }
 
   type ExploreStats {
@@ -670,6 +700,7 @@ export const typeDefs = /* GraphQL */ `
 
   type OrderBook {
     id: String!
+    priceExact: String
     dexId: Int
     baseAssetId: String
     quoteAssetId: String
@@ -761,6 +792,8 @@ export const typeDefs = /* GraphQL */ `
 
   type HistoryElement {
     id: String!
+    txHash: String
+    legacyId: String
     type: String
     timestamp: Int
     blockHash: String
@@ -949,6 +982,7 @@ export const typeDefs = /* GraphQL */ `
 
   type UpdatesStream {
     id: String!
+    pricesExact: JSON
     block: Int
     data: String
   }
@@ -985,6 +1019,8 @@ export const typeDefs = /* GraphQL */ `
   }
 
   type Query {
+    publicBurnActivity: PublicBurnActivity
+    publicTonswapCampaignActivity: PublicBurnActivity
     indexerCapabilities: IndexerCapabilities!
     _health: Health!
     mobileConfig: MobileConfig!
@@ -1020,6 +1056,8 @@ export const typeDefs = /* GraphQL */ `
     accountTrades(first: Int, last: Int, offset: Int, after: Cursor, before: Cursor, orderBy: [OrderBy!], filter: AccountTradeFilter, where: AccountTradeFilter): AccountTradeConnection!
     exploreStats: ExploreStats!
     polkamarktSignals: PolkamarktSignals!
+    """Only certified portions are returned. Omitted UTC days are unknown, and account totals are independently sourced."""
+    verifiedNetworkCounterDays(start: Int!, end: Int!): [VerifiedNetworkCounterDay!]!
     networkAccountActivity(from: Int!, to: Int!): NetworkAccountActivity!
   }
 

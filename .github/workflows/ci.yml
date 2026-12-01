@@ -117,7 +117,7 @@ jobs:
       - name: Validate Docker Compose deployment
         run: |
           docker compose --profile postgres config --quiet
-          docker compose --profile rocksdb config --quiet
+          docker compose --profile kasumi config --quiet
           POLKASWAP_INDEXER_IMAGE_REPOSITORY=registry.invalid/polkaswap-indexer \
           POLKASWAP_INDEXER_IMAGE_DIGEST=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
           POLKASWAP_MIGRATION_OWNER_DATABASE_URL=postgres://migration-owner:owner-test-only@database.invalid:5432/polkaswap?sslmode=verify-full \
@@ -151,7 +151,7 @@ jobs:
         run: |
           test "$(docker image inspect --format '{{.Config.User}}' polkaswap-indexer:ci)" = node
           docker run --rm --entrypoint node polkaswap-indexer:ci -e \
-            "const {createRequire}=await import('node:module');const require=createRequire(import.meta.url);for(const name of ['@graphql-tools/schema','@harperfast/rocksdb-js','@polkadot/api','graphql','graphql-ws','graphql-yoga','pg','ws'])require.resolve(name);for(const name of ['tsx','typescript','vitest','@sora-substrate/type-definitions']){let found=true;try{require.resolve(name)}catch{found=false}if(found)throw new Error('prohibited dependency shipped: '+name)}"
+            "const {createRequire}=await import('node:module');const require=createRequire(import.meta.url);for(const name of ['@graphql-tools/schema','@polkadot/api','graphql','graphql-ws','graphql-yoga','msgpackr','ordered-binary','pg','ws'])require.resolve(name);for(const name of ['tsx','typescript','vitest','@sora-substrate/type-definitions','@harperfast/rocksdb-js']){let found=true;try{require.resolve(name)}catch{found=false}if(found)throw new Error('prohibited dependency shipped: '+name)}"
 
       - name: Verify reviewed schemas in production container
         run: |
@@ -166,10 +166,10 @@ jobs:
           await import('./dist/src/server.js');
           JS
 
-      - name: Verify native RocksDB runtime in production container
+      - name: Verify the Kasumi storage boundary in production container
         run: >-
-          docker run --rm --entrypoint node polkaswap-indexer:ci -e
-          "import('@harperfast/rocksdb-js').then(async ({RocksDatabase})=>{const db=RocksDatabase.open('/data/ci-native-smoke.rocksdb');await db.put('ready',true);if(db.getSync('ready')!==true)throw new Error('RocksDB native round trip failed');db.close()})"
+          docker run --rm --entrypoint node polkaswap-indexer:ci --input-type=module -e
+          "const {existsSync}=await import('node:fs');if(process.env.KASUMI_NATIVE_MODULE!=='/opt/kasumi/kasumi_live_node.node'||existsSync(process.env.KASUMI_NATIVE_MODULE))throw new Error('image must expect a mounted Kasumi addon and ship none');const {loadKasumiBinding}=await import('./dist/src/repository/kasumi-storage.js');let refused=false;try{loadKasumiBinding(process.env.KASUMI_NATIVE_MODULE)}catch(error){refused=/Cannot find module/.test(String(error))}if(!refused)throw new Error('missing addon was not refused by the loader');const {readConfig}=await import('./dist/src/config.js');process.env.STORAGE_ENGINE='rocksdb';try{readConfig();throw new Error('rocksdb engine accepted')}catch(error){if(!/RocksDB support was removed/.test(String(error)))throw error}"
 
       - name: Verify runtime package managers and privileged file modes are absent
         run: |

@@ -1,5 +1,4 @@
 import pg from 'pg';
-import { RocksDatabase } from '@harperfast/rocksdb-js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,9 +11,9 @@ import { evaluateServiceReadiness } from '../src/readiness.js';
 import { decodeRepositoryCursor } from '../src/repository/cursor.js';
 import { MemoryRepository } from '../src/repository/memory.js';
 import { PostgresRepository } from '../src/repository/postgres.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
-import { cleanupPostgresRocksdbCapture } from '../src/scripts/cleanup-postgres-rocksdb-capture.js';
-import { runPostgresToRocksdbMigration } from '../src/scripts/migrate-postgres-to-rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
+import { cleanupPostgresKasumiCapture } from '../src/scripts/cleanup-postgres-kasumi-capture.js';
+import { runPostgresToKasumiMigration } from '../src/scripts/migrate-postgres-to-kasumi.js';
 import {
   acquireMigrationProcessLock,
   beginChangeCaptureSeal,
@@ -25,9 +24,11 @@ import {
   installChangeCapture,
   readChangeCaptureDescriptor,
   releaseMigrationProcessLock,
-} from '../src/scripts/postgres-rocksdb-capture.js';
+} from '../src/scripts/postgres-kasumi-capture.js';
 import { createPersistedWorkerStatusDocument } from '../src/worker/status.js';
+import { createKasumiDatabase, kasumiConfig, MEMORY_KASUMI_MODULE } from './support/kasumi.js';
 
+import type { KasumiStorage } from '../src/repository/kasumi-storage.js';
 import type {
   IndexerDocument,
   RepositoryKeyset,
@@ -456,6 +457,12 @@ describeWithPostgres('PostgresRepository integration', () => {
           order by id collate "C" asc limit 100`)
       ).resolves.toContain('indexer_documents_history_bridge_in_to_block_idx');
       await expect(
+        explain(`select id from indexer_documents
+          where collection = 'historyElements' and data->>'module' = 'bridgeMultisig'
+            and data->>'method' = 'asMulti' and timestamp > 20
+          order by timestamp desc, id collate "C" desc limit 100`)
+      ).resolves.toContain('indexer_documents_history_bridge_in_timestamp_idx');
+      await expect(
         explain(`select id from indexer_documents where collection = 'assets' and
           (case when jsonb_typeof(data->'liquidity') in ('number', 'string')
             and nullif(data->>'liquidity', '') ~ '^-?[0-9]+(\\.[0-9]+)?$'
@@ -474,18 +481,15 @@ describeWithPostgres('PostgresRepository integration', () => {
     }
   });
 
-  it('matches exact vault ordering and partial-index counts across PostgreSQL, RocksDB, and memory', async () => {
+  it('matches exact vault ordering and partial-index counts across PostgreSQL, Kasumi, and memory', async () => {
     if (!repository) throw new Error('Postgres repository was not initialized');
     const postgres = repository;
     const memory = new MemoryRepository();
     const tempDir = await mkdtemp(join(tmpdir(), 'polkaswap-cross-engine-exactness-'));
-    const rocks = new RocksRepository({
+    const rocks = new KasumiRepository({
       ...readConfig(),
-      storageEngine: 'rocksdb',
-      rocksdbPath: join(tempDir, 'indexer.rocksdb'),
-      rocksdbBlockCacheMb: 32,
-      rocksdbWriteBufferManagerMb: 16,
-      rocksdbParallelism: 1,
+      ...kasumiConfig(join(tempDir, 'indexer.kasumi')),
+      kasumiDocumentCacheMax: 10_000,
     });
     const documents: IndexerDocument[] = [
       {
@@ -1057,32 +1061,35 @@ describeWithPostgres('PostgresRepository integration', () => {
     repository = null;
 
     const tempDir = await mkdtemp(join(tmpdir(), 'polkaswap-migration-integration-'));
-    const rocksdbPath = join(tempDir, 'destination.rocksdb');
+    // The migration command creates its missing destination itself.
+    const kasumiPath = join(tempDir, 'destination.kasumi');
     const previous = {
       databaseUrl: process.env.DATABASE_URL,
-      rocksdbPath: process.env.ROCKSDB_PATH,
+      kasumiPath: process.env.KASUMI_PATH,
+      kasumiNativeModule: process.env.KASUMI_NATIVE_MODULE,
       storageEngine: process.env.STORAGE_ENGINE,
-      follow: process.env.ROCKSDB_MIGRATION_FOLLOW,
-      batchSize: process.env.ROCKSDB_MIGRATION_BATCH_SIZE,
-      batchBytes: process.env.ROCKSDB_MIGRATION_BATCH_BYTES,
-      replayBatchSize: process.env.ROCKSDB_CHANGE_REPLAY_BATCH_SIZE,
-      replayBatchBytes: process.env.ROCKSDB_CHANGE_REPLAY_BATCH_BYTES,
-      drop: process.env.ROCKSDB_DROP_CHANGE_TABLE,
-      dropConfirm: process.env.ROCKSDB_DROP_CHANGE_TABLE_CONFIRM,
+      follow: process.env.KASUMI_MIGRATION_FOLLOW,
+      batchSize: process.env.KASUMI_MIGRATION_BATCH_SIZE,
+      batchBytes: process.env.KASUMI_MIGRATION_BATCH_BYTES,
+      replayBatchSize: process.env.KASUMI_CHANGE_REPLAY_BATCH_SIZE,
+      replayBatchBytes: process.env.KASUMI_CHANGE_REPLAY_BATCH_BYTES,
+      drop: process.env.KASUMI_DROP_CHANGE_TABLE,
+      dropConfirm: process.env.KASUMI_DROP_CHANGE_TABLE_CONFIRM,
     };
-    let rocks: RocksRepository | null = null;
+    let rocks: KasumiRepository | null = null;
     try {
       process.env.DATABASE_URL = databaseUrl;
-      process.env.ROCKSDB_PATH = rocksdbPath;
-      process.env.STORAGE_ENGINE = 'rocksdb';
-      process.env.ROCKSDB_MIGRATION_FOLLOW = 'false';
-      process.env.ROCKSDB_MIGRATION_BATCH_SIZE = '100';
-      process.env.ROCKSDB_MIGRATION_BATCH_BYTES = '8192';
-      process.env.ROCKSDB_CHANGE_REPLAY_BATCH_SIZE = '100';
-      process.env.ROCKSDB_CHANGE_REPLAY_BATCH_BYTES = '1048576';
-      delete process.env.ROCKSDB_DROP_CHANGE_TABLE;
+      process.env.KASUMI_PATH = kasumiPath;
+      process.env.KASUMI_NATIVE_MODULE = MEMORY_KASUMI_MODULE;
+      process.env.STORAGE_ENGINE = 'kasumi';
+      process.env.KASUMI_MIGRATION_FOLLOW = 'false';
+      process.env.KASUMI_MIGRATION_BATCH_SIZE = '100';
+      process.env.KASUMI_MIGRATION_BATCH_BYTES = '8192';
+      process.env.KASUMI_CHANGE_REPLAY_BATCH_SIZE = '100';
+      process.env.KASUMI_CHANGE_REPLAY_BATCH_BYTES = '1048576';
+      delete process.env.KASUMI_DROP_CHANGE_TABLE;
 
-      const migration = runPostgresToRocksdbMigration();
+      const migration = runPostgresToKasumiMigration();
       void migration.catch(() => undefined);
       let captureVisible = false;
       for (let attempt = 0; attempt < 200; attempt += 1) {
@@ -1119,7 +1126,7 @@ describeWithPostgres('PostgresRepository integration', () => {
            from generate_series(1, 100) as changes(change_number)`
       );
       await migration;
-      const crashWindow = new RocksRepository(readConfig(), { allowIncompleteMigration: true });
+      const crashWindow = new KasumiRepository(readConfig(), { allowIncompleteMigration: true });
       await crashWindow.prepare();
       const completedBeforeCrash = crashWindow.getMetadata<Record<string, unknown>>(
         'postgresToRocksdbMigration'
@@ -1139,14 +1146,14 @@ describeWithPostgres('PostgresRepository integration', () => {
       });
       await crashWindow.close();
 
-      const refusedCrashArtifact = new RocksRepository(readConfig());
+      const refusedCrashArtifact = new KasumiRepository(readConfig());
       await expect(refusedCrashArtifact.prepare()).rejects.toThrow(/incomplete or failed PostgreSQL migration artifact/);
       await refusedCrashArtifact.close();
       // This is the durable-source-receipt / unpublished-destination crash
       // window. A rerun must repeat exhaustive verification and publish the
       // destination receipt without reopening source writes.
-      await runPostgresToRocksdbMigration();
-      rocks = new RocksRepository(readConfig());
+      await runPostgresToKasumiMigration();
+      rocks = new KasumiRepository(readConfig());
       await rocks.prepare();
       await expect(rocks.get('assets', 'xor')).resolves.toMatchObject({ data: { version: 'source-xor' } });
       await expect(rocks.get('assets', 'val')).resolves.toMatchObject({ data: { version: 'source-val' } });
@@ -1197,7 +1204,7 @@ describeWithPostgres('PostgresRepository integration', () => {
         cutoverBytes: 32,
       });
 
-      await cleanupPostgresRocksdbCapture();
+      await cleanupPostgresKasumiCapture();
       await expect(
         adminPool.query(
           `insert into indexer_documents(collection, id, block_height, timestamp, data)
@@ -1220,9 +1227,9 @@ describeWithPostgres('PostgresRepository integration', () => {
       await expect(
         adminPool.query<{ exists: boolean }>('select to_regclass($1) is not null as exists', [CHANGE_TABLE])
       ).resolves.toMatchObject({ rows: [{ exists: true }] });
-      process.env.ROCKSDB_DROP_CHANGE_TABLE = 'true';
-      process.env.ROCKSDB_DROP_CHANGE_TABLE_CONFIRM = `DROP:${CHANGE_TABLE}`;
-      await cleanupPostgresRocksdbCapture();
+      process.env.KASUMI_DROP_CHANGE_TABLE = 'true';
+      process.env.KASUMI_DROP_CHANGE_TABLE_CONFIRM = `DROP:${CHANGE_TABLE}`;
+      await cleanupPostgresKasumiCapture();
       await expect(
         adminPool.query<{ exists: boolean }>('select to_regclass($1) is not null as exists', [CHANGE_TABLE])
       ).resolves.toMatchObject({ rows: [{ exists: false }] });
@@ -1247,46 +1254,50 @@ describeWithPostgres('PostgresRepository integration', () => {
         else process.env[name] = value;
       };
       restore('DATABASE_URL', previous.databaseUrl);
-      restore('ROCKSDB_PATH', previous.rocksdbPath);
+      restore('KASUMI_PATH', previous.kasumiPath);
+      restore('KASUMI_NATIVE_MODULE', previous.kasumiNativeModule);
       restore('STORAGE_ENGINE', previous.storageEngine);
-      restore('ROCKSDB_MIGRATION_FOLLOW', previous.follow);
-      restore('ROCKSDB_MIGRATION_BATCH_SIZE', previous.batchSize);
-      restore('ROCKSDB_MIGRATION_BATCH_BYTES', previous.batchBytes);
-      restore('ROCKSDB_CHANGE_REPLAY_BATCH_SIZE', previous.replayBatchSize);
-      restore('ROCKSDB_CHANGE_REPLAY_BATCH_BYTES', previous.replayBatchBytes);
-      restore('ROCKSDB_DROP_CHANGE_TABLE', previous.drop);
-      restore('ROCKSDB_DROP_CHANGE_TABLE_CONFIRM', previous.dropConfirm);
+      restore('KASUMI_MIGRATION_FOLLOW', previous.follow);
+      restore('KASUMI_MIGRATION_BATCH_SIZE', previous.batchSize);
+      restore('KASUMI_MIGRATION_BATCH_BYTES', previous.batchBytes);
+      restore('KASUMI_CHANGE_REPLAY_BATCH_SIZE', previous.replayBatchSize);
+      restore('KASUMI_CHANGE_REPLAY_BATCH_BYTES', previous.replayBatchBytes);
+      restore('KASUMI_DROP_CHANGE_TABLE', previous.drop);
+      restore('KASUMI_DROP_CHANGE_TABLE_CONFIRM', previous.dropConfirm);
       await rm(tempDir, { recursive: true, force: true });
     }
   });
 
-  it('refuses any untracked RocksDB destination key even when no document is present', async () => {
+  it('refuses any untracked Kasumi destination key even when no document is present', async () => {
     const tempDir = await mkdtemp(join(tmpdir(), 'polkaswap-untracked-destination-'));
-    const rocksdbPath = join(tempDir, 'destination.rocksdb');
-    const previousDatabaseUrl = process.env.DATABASE_URL;
-    const previousRocksdbPath = process.env.ROCKSDB_PATH;
-    const previousStorageEngine = process.env.STORAGE_ENGINE;
-    let rocks: RocksRepository | null = null;
+    const kasumiPath = join(tempDir, 'destination.kasumi');
+    const previous = {
+      DATABASE_URL: process.env.DATABASE_URL,
+      KASUMI_PATH: process.env.KASUMI_PATH,
+      KASUMI_NATIVE_MODULE: process.env.KASUMI_NATIVE_MODULE,
+      STORAGE_ENGINE: process.env.STORAGE_ENGINE,
+    };
+    let rocks: KasumiRepository | null = null;
     try {
       process.env.DATABASE_URL = databaseUrl;
-      process.env.ROCKSDB_PATH = rocksdbPath;
-      process.env.STORAGE_ENGINE = 'rocksdb';
-      rocks = new RocksRepository(readConfig());
+      process.env.KASUMI_PATH = kasumiPath;
+      process.env.KASUMI_NATIVE_MODULE = MEMORY_KASUMI_MODULE;
+      process.env.STORAGE_ENGINE = 'kasumi';
+      createKasumiDatabase(kasumiPath);
+      rocks = new KasumiRepository(readConfig());
       await rocks.prepare();
-      const raw = rocks as unknown as { db: RocksDatabase };
+      const raw = rocks as unknown as { db: KasumiStorage };
       await raw.db.put(['x', 'assets', 'orphan-index-only'], 1);
       await rocks.close();
       rocks = null;
 
-      await expect(runPostgresToRocksdbMigration()).rejects.toThrow(/non-empty RocksDB destination/);
+      await expect(runPostgresToKasumiMigration()).rejects.toThrow(/non-empty Kasumi destination/);
     } finally {
       await rocks?.close().catch(() => undefined);
-      if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
-      else process.env.DATABASE_URL = previousDatabaseUrl;
-      if (previousRocksdbPath === undefined) delete process.env.ROCKSDB_PATH;
-      else process.env.ROCKSDB_PATH = previousRocksdbPath;
-      if (previousStorageEngine === undefined) delete process.env.STORAGE_ENGINE;
-      else process.env.STORAGE_ENGINE = previousStorageEngine;
+      for (const [name, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
       await rm(tempDir, { recursive: true, force: true });
     }
   });
@@ -1299,7 +1310,7 @@ describeWithPostgres('PostgresRepository integration', () => {
     try {
       await expect(acquireMigrationProcessLock(adminPool)).rejects.toThrow(/already running/);
       await expect(installChangeCapture(unlockedClient)).rejects.toThrow(/process lock must be held by this session/);
-      await expect(cleanupPostgresRocksdbCapture()).rejects.toThrow(/already running/);
+      await expect(cleanupPostgresKasumiCapture()).rejects.toThrow(/already running/);
     } finally {
       unlockedClient.release();
       await releaseMigrationProcessLock(processLock);

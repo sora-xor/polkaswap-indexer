@@ -93,6 +93,14 @@ valid, and a refresh crossing one emission rejects it. A stopped, lagging, stale
 cannot expose the current core through an old reconciliation receipt. A failed
 refresh remains unavailable and retains its data for review.
 
+Historical asset normalization uses the SDK's standard Struct field conversion,
+with exact numeric JSON for its standard `u8` precision field. This avoids
+locale formatting for every asset while preserving the existing integer range
+of 0 through 255. Every other field and whole-value error fallback retain the
+SDK behavior. Custom codecs, legacy tuples and plain inputs use the original
+conversion. This introduces no storage cache: complete pinned map reads,
+metadata checks and per-block valuation remain unchanged.
+
 Before any public activation, the shipped frontend must enforce a fresh,
 network-only capability check on the same captured indexer transport before
 points, burns, referral scoring and TONSWAP claims. Missing/unknown/malformed
@@ -157,3 +165,235 @@ Ordinary and full-recovery header paths remain unchanged. An offline real SDK
 fixture verifies the wire-call reduction; throughput still requires a new
 bounded private trial.
 
+The statistics worker also retains up to four execution registries, with at most
+16 MiB of raw metadata text. Each entry is bound to the unchanged
+complete policy and exact witness range, metadata hash and execution-code hash;
+equal spec versions or metadata bytes alone never share an entry. Every payload
+still fetches its witnessed parent metadata, checks its raw hash, and independently
+decodes and verifies the block, events and timestamp. Registry configuration
+methods reject repointing. Returned codecs are owned by trusted worker code,
+which does not mutate registry metadata; this is not a sandbox against arbitrary
+JavaScript reflection. Exact raw metadata bytes and their hash are checked on
+every reuse, without repeatedly encoding the entire SDK metadata structure.
+Least-recently-used entries are evicted within the bound, and shutdown clears
+the cache and rejects late decodes. The fresh `decodeRecoveryBlock` function remains
+the independent audit path and the ordinary/full-recovery worker path. Retained
+runtime fixtures cover both spec-134 layouts, separate execution-code witnesses,
+old-context reentry, nonempty extrinsics/events, mutation rejection and shutdown;
+this optimization still needs an exact-release Linux witness and cadence trial.
+
+
+## Public Burn activity
+
+The nullable GraphQL field `publicBurnActivity` reports emitted XOR burn events in
+the inclusive interval `startBlock` through `throughBlock`. `throughTimestamp`
+is the final block's Unix time in seconds. `burnCount` and `burnedXor` cover all
+observed XOR burn events. `tonswapCount` and `tonswapXor` select the subset
+paired with the exact atomic TONSWAP marker. The amount strings preserve all
+18 decimal places of XOR precision. Each canonical block commits these totals
+with the protected Stats cursor. An ambiguous receipt interrupts coverage. The
+next complete block can begin a new interval. A missing, stale or inconsistent
+cursor returns null. Wallet claims continue to require certified owner history.
+
+To include a pre-deployment interval, independently verify the consecutive
+finalized archive receipts through the stopped Stats checkpoint. Record their
+source digest and seal the aggregate in a file on the service host. Set both
+`PUBLIC_BURN_PREFIX_PATH` (absolute path) and `PUBLIC_BURN_PREFIX_SHA256` (SHA-256
+of the exact file bytes). Its JSON object contains exactly these fields:
+
+- `schema` is `pi-public-burn-prefix-v1`.
+- `genesisHash`, `policyHash`, `admissionDigest` identify the active admission.
+- `startBlock`, `startParentHash`, `throughBlock`, `throughHash` and
+  `throughTimestamp` identify the witnessed inclusive interval.
+- `burnCount`, `burnedXor`, `tonswapCount` and `tonswapXor` hold the exact totals.
+  Use unsigned integers for counts and natural decimal strings without
+  redundant trailing zeros for amounts.
+- `sourceSha256` is the 64-character lowercase hex digest of the retained
+  archive evidence. Chain hashes are lowercase, nonzero and 0x-prefixed.
+
+At startup the worker checks the file pin, schema and chain policy. It can
+attach the prefix only to a matching predecessor height, hash, timestamp and
+admission. Subsequent blocks retain the original digest and extend their
+durable totals across restarts. With no configured prefix, coverage begins
+with the first complete block the running worker observes.
+
+### Pi archive evidence and feature rollback
+
+For the November 9 rollout, two scans verified all 14,441 finalized blocks
+from 28,281,700 through 28,296,140. Both produced identical hashes for all 226
+pages. Each scan checked the canonical header chain, ordered extrinsics
+trie root and state proofs for `System.Events` and `Timestamp.Now`. A separate
+decoder matched the event bytes to every page and found zero `Assets.Burn`
+events in that interval. Consequently both the all-XOR and TONSWAP totals
+for this interval are zero. The displayed range always gives the scope of a
+total. Claims, account points and TS allocations require their own certified
+owner and campaign history.
+
+On the approved Pi host, let `D=/srv/services/pi-stats-recovery-20261107/burn-activity-20261109`.
+The base seed at `$D/backfill/verified/base.json` has SHA-256
+`c24f39301323b39d28d6d2875aea457f4d8df7ea8fd7597e990d8467ba7e93e4`.
+The accompanying `report.json`, `pages.json` and `event-byte-audit.json`
+record the independent checks. At handoff the scanner extends the base
+through the stopped Kasumi cursor. The service reads the resulting root-owned
+`$D/ops/prefix.json` and its own exact-byte pin from `$D/ops/prefix.env`.
+Its first new finalized block must link to this predecessor. Verify the mounted
+release, advancing cursor, public response and actual covered bounds before
+reporting the rollout complete.
+
+To roll back the Burn runtime, compare
+`/etc/systemd/system/pi-canonical-stats-live.service.d/96-public-burn.conf`
+to the recorded drop-in SHA-256. Stop `pi-canonical-stats-live.service`,
+remove that verified override, reload systemd and start the service. The
+preceding `95-kasumi.conf` selects the previous release with the same
+`kasumi-20261109/data/live` database and admission. Check the effective unit
+and database handles, then verify the public GraphQL health, advancing Stats
+and history readiness on port 4039. Keep the prefix and rollout receipts.
+
+An archived range can extend the Burn query back to the recovery anchor. Set
+`PUBLIC_BURN_HISTORY_PATH` and `PUBLIC_BURN_HISTORY_SHA256` to a pinned aggregate
+whose last finalized header is the parent of the existing `PUBLIC_BURN_PREFIX_PATH`
+seed. The API validates both files against the database admission at startup. For
+each read it checks the live cursor's seed digest before adding the disjoint
+counts and exact XOR amounts. A later break in coverage reduces the published
+range to the interval the current cursor can prove. The writer and the stored
+cursor continue to track their original interval. Removing the history settings
+restores that interval to the API.
+
+The Kasumi storage adapter also implements RocksDB's exact `getRange({key})`
+lookup. The public planner uses it for ID equality and ID lists, including
+history hashes. Missing IDs return an empty page. Compound document keys
+select only the requested row, and exact lookups work inside a staged write.
+
+### Historical transaction wire hashes
+
+The SDK's general-v5 wrapper hashes a second compact length prefix and version.
+Polkaswap wallet and bridge history display `HistoryElement.id` as the network
+transaction hash. For affected records the API returns the wire hash and also
+exposes `legacyId` for the prior physical key. `txHash` is populated on these
+verified alias records. Both hash selectors return the same row. Sort positions
+and cursors use the stored physical key, including for `ID_ASC`. Existing call,
+account and synthetic bridge records keep their original references.
+
+The 9 November finalized capture covers blocks 28,281,700 through 28,296,140.
+All 226 evidence pages were hash-checked. The native ordered trie verifier
+matched each RPC block's extrinsics to its finalized header. Of 14,494
+extrinsics, one general-v5 transaction differs at block 28,293,308, index 1.
+The manifest is `docs/reports/history-wire-aliases-20261109.json`, SHA-256
+`3b303eba99055e71dc23b428ecbaad2ce1756cec9fb2771e12e78c8c9dc78d6d`.
+Earlier or later historical ranges require their own verified capture.
+
+Use the runtime built from the combined production source with the exact-key
+Kasumi adapter. Check the effective writer's native module and compression
+settings, its actual database directory and existing rollback checkpoint.
+Stop the writer gracefully and confirm the process and database handles are
+closed. Run the offline repair with the service identity, the writer's Node
+runtime and environment (including format-3 Brotli compression), from the
+updated release directory.
+
+```sh
+node dist/src/scripts/repair-history-wire-aliases.js \
+  "$KASUMI_PATH" "$ABSOLUTE_MANIFEST" \
+  3b303eba99055e71dc23b428ecbaad2ce1756cec9fb2771e12e78c8c9dc78d6d --apply
+```
+
+The utility checks the stored Stats admission and checkpoint, rejects
+conflicting physical keys or aliases, writes the history row and secondary
+lookup together, then confirms a repeat pass changes zero records. The
+`changed` result is 1 on first application and 0 on subsequent runs. Start
+the merged release and query both manifest hashes separately using
+`historyElements(first:1,orderBy:[ID_ASC],filter:{id:{equalTo:...}})`;
+require one identical wire ID at height 28,293,308 and verify the Stats
+checkpoint continues to advance. The preceding runtime still reads the
+original history ID if a binary rollback is required.
+
+The Staking overview asks for the unfiltered nominator count. The canonical
+worker reads the runtime's four-byte `staking.counterForNominators` at its
+pinned finalized state and stores the count on that block's reconciliation
+receipt. The existing `stakingStakers(orderBy: ID_DESC) { totalCount }` query
+requires a fresh matching generation. A verified zero is distinct from missing
+or invalid data. Row lists, filters and other current views still require their
+own complete projections. The API reports `STATS_CURRENT_VIEW_UNAVAILABLE` for
+unverified current views such as closed vaults.
+
+### Network account activity
+
+The canonical Stats API counts distinct transaction participants across a complete retained block interval. A partial interval returns a nullable `activeAccounts`. Callers can request `observedActiveAccounts` for a count over retained records and `indexedThroughTimestamp` for the finalized horizon. A near-live request ends at the indexed timestamp in `to`. All pages read through the same captured block height. The original data model and scan budgets apply in ordinary indexing mode.
+
+An optional immutable `STATS_ACTIVITY_COVERAGE_FILE` and matching `STATS_ACTIVITY_COVERAGE_SHA256` admit earlier intervals. The verification reads an isolated stopped copy, identifies contiguous BLOCK heights with corresponding history, and reconstructs and compares per-account transaction membership. An incomplete boundary timestamp needs an adjacent block to establish coverage. The live worker can extend the final contiguous run through its admitted cursor. Without a pinned audit, only the atomically indexed suffix after the recovery seed qualifies.
+
+
+### Complete recovery suffix wire hash inventory
+
+The verified capture spans 28,191,817 through finalized block 28,298,054
+(`0x129eee594a3c903bea5cfcbd09f9bf52030c0d555a00a2baeff6b76cc540c4f4`).
+It contains 106,238 contiguous headers and 108,999 extrinsics over 830 pages.
+Each SCALE header hashes to its canonical block ID. Each block's raw
+extrinsics reproduce its ordered trie root. The deployed SDK reproduced
+all five affected historical IDs and wire hashes using executing-parent
+metadata. Direct readback before the second repair found all five physical
+rows. Four still required their canonical hash alias.
+
+Apply the same offline Kasumi repair procedure above using
+`docs/reports/history-wire-post-recovery-20261109.json` and checksum
+`141dc50c6d0eaea6392d8447928bc8a02e036f01854ea76f83524f2a63fa1c3a`.
+An installation with the first alias present reports `checked=5` and
+`changed=4`. A second invocation reports `changed=0`. Check each pair
+of IDs plus a missing ID after reopening the service.
+
+### Historical closed vaults
+
+`CLOSED_VAULT_HISTORY_FILE` and `CLOSED_VAULT_HISTORY_SHA256` identify a root-owned archive of Kensetsu terminal vaults. Its issued IDs must partition exhaustively between audited terminal rows and open IDs. Each core reconciliation checks the file’s canonical anchor, the finalized `nextCDPId` counter and a bounded complete page of `cdpDepository` keys. The worker records the archive digest only when they still match.
+
+The wallet can query `vaults` with a terminal status filter and an indexed owner filter. The response uses the existing finalized core health, generation, cursor and scope checks. A later creation or closure makes this history unavailable until a refreshed verified archive is supplied. A successful empty page means that the requested owner has no matching terminal rows in the verified archive.
+
+
+### Current quote availability
+
+Current `Asset.priceUSDExact` and `PoolXYK.priceUSDExact` use natural decimal USD per token
+from the finalized liquidity-qualified route. Pools quote the target asset. Full fixed-point
+precision is retained. `PoolXYK.liquidityUSDExact` values all positive reserve legs at their
+actual token precision and returns zero for an empty pool. An unpriced positive leg makes
+the complete TVL unavailable. `OrderBook.priceExact` is in native quote units per base asset,
+using the bid/ask midpoint, a single populated side, or the most recent observed paid fill.
+A level must reference an unexpired, positive-amount limit order in the same trading book
+with the same side and price. Dangling price-level entries cannot supply a quote.
+Missing evidence and earlier rows with legacy-only fields return null. On the `price`
+updates stream, `pricesExact` is an object of asset IDs and decimal strings for sourced marks.
+An omitted asset has no qualified USD quote in that generation. A missing object means
+that generation predates this projection. The original numeric fields continue to serve
+existing clients. The price graph and its liquidity qualification remain shared with
+finalized hourly closes; reserves, volume and entitlements keep their own semantics.
+
+### Historical TONSWAP campaign activity
+
+`publicTonswapCampaignActivity` reads a fixed, inclusive range starting at block 27,720,478.
+The timestamps and amounts belong to that historical range. `burnCount` and `burnedXor`
+cover all direct XOR burn events in the range. `tonswapCount` and `tonswapXor` cover the
+marked subset. The worker validates the historical first parent, end hash and end timestamp
+against the admitted chain and binds the root-owned aggregate to its Stats cursor.
+`PUBLIC_TONSWAP_CAMPAIGN_PATH` and `PUBLIC_TONSWAP_CAMPAIGN_SHA256` select the verified
+archive. The field returns null until its archive and cursor agree. This history carries
+no account data and cannot establish claims, allocations or ownership.
+
+### Verified archived network counters
+
+`verifiedNetworkCounterDays(start: Int!, end: Int!)` returns only the covered portions of UTC days in the half-open interval, up to 366 days. Each row covers `[start,end)` and supplies integer counts for fee-paying transactions and incoming and outgoing bridge movements. An absent day is unknown; a zero is returned only for a covered interval. Clients must check the union of intervals before displaying a period total. Event totals do not establish distinct or newly participating accounts, volume, fees or personal rewards.
+
+The optional `STATS_ARCHIVED_COUNTER_FILE` and `STATS_ARCHIVED_COUNTER_SHA256` select an independently replayed archive under the current Stats recovery admission. The reader checks its digest, date boundaries, adjacent block anchors, count limits and sorted sparse decisions. Queries require a fresh, coherent Stats cursor on that admission. Older deployments without the field or file continue to serve ordinary calendar data.
+
+### Ethereum bridge history
+
+The published bridge requests `historyElements` ordered by `TIMESTAMP_DESC, ID_DESC`
+with the exact `bridgeMultisig.asMulti` operation and an optional exclusive
+`timestamp.greaterThan` synchronization floor. Late parsing of the recipient by
+the web client requires the complete operation range, including legacy records
+whose only transfer evidence is an encoded call. Cursors use the timestamp and
+transaction ID so transfers with the same timestamp remain individually pageable.
+
+The Kasumi repository prepares a process-local list of operation IDs
+and timestamps from primary history records when opened. Preparation reads 256 rows
+at a time. Committed history replacements and deletions update the list before the
+repository publishes its notifications. The next query after a membership or sort
+change sorts the list, then uses binary searches for count, floor and cursor.
+Rollback to an older writer needs no index cleanup. PostgreSQL uses the partial
+index `indexer_documents_history_bridge_in_timestamp_idx` installed by its migrator.

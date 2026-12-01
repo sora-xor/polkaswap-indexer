@@ -52,6 +52,39 @@ describe('complete chain projection refresh', () => {
     expect(await repository.list('assetSnapshots')).toEqual([]);
   });
 
+  it('publishes micro-prices, unavailable route evidence, and complete pool valuations from one finalized generation', async () => {
+    const { indexer, repository, query } = fixture();
+    const tiny = '0x'+'9'.repeat(64), unknown = '0x'+'8'.repeat(64);
+    query.assets.assetInfosV2 = storage([
+      ...[[XOR,18],[KUSD,18],[tiny,18],[unknown,6]].map(([id,precision]) =>
+        entry([id], {symbol:'TEST', name:'Test', precision})),
+    ]);
+    query.poolXYK.reserves = storage([
+      entry([XOR,KUSD], [String(100n*SCALE),String(200n*SCALE)]),
+      entry([KUSD,tiny], [String(1000n*SCALE),String(10n**31n)]),
+      entry([KUSD,unknown], [String(SCALE),String(10n**6n)]),
+      entry([XOR,unknown], [String(10n*SCALE), '0']),
+      entry([unknown,tiny], ['0','0']),
+      entry([tiny,unknown], ['1','0']),
+    ]);
+    await indexer.refreshDerivedStateInternal(query, 100, 1_700_000_000, false);
+    const row = (id:string) => repository.get('poolXYKs',id);
+    expect((await repository.get('assets',tiny))?.data).toMatchObject({priceUSDExact:'0.0000000001',priceUSD:'0.0000000001'});
+    expect((await repository.get('assets',unknown))?.data).toMatchObject({priceUSDExact:null,priceUSD:'0'});
+    expect((await row(KUSD+'-'+tiny))?.data).toMatchObject({priceUSDExact:'0.0000000001',liquidityUSDExact:'2000'});
+    expect((await row(KUSD+'-'+unknown))?.data).toMatchObject({priceUSDExact:null,liquidityUSDExact:null});
+    expect((await row(XOR+'-'+unknown))?.data).toMatchObject({priceUSDExact:null,liquidityUSDExact:'20'});
+    expect((await row(unknown+'-'+tiny))?.data).toMatchObject({liquidityUSDExact:'0'});
+    expect((await row(tiny+'-'+unknown))?.data).toMatchObject({liquidityUSDExact:'0.0000000000000000000000000001'});
+    const stream = (await repository.get('updatesStreams','price'))!;
+    expect(stream.blockHeight).toBe(100);
+    expect(stream.data.pricesExact).toMatchObject({[tiny]:'0.0000000001',[KUSD]:'1',[XOR]:'2'});
+    expect(stream.data.pricesExact).not.toHaveProperty(unknown);
+    expect(JSON.parse(String(stream.data.data))).toMatchObject({[tiny]:'0.0000000001',[unknown]:'0'});
+    const zero = indexer.createPriceStreamDocument([tiny,unknown],new Map([[tiny,0n]]),101,1_700_000_006);
+    expect(zero.data.pricesExact).toEqual({[tiny]:'0'});
+  });
+
   it('emits snapshots only when requested and reuses clean cached storage', async () => {
     const { indexer, repository, query } = fixture();
     await indexer.refreshDerivedStateInternal(query, 100, 1_700_000_000, true);

@@ -7,12 +7,13 @@ No mapping, post-fork anchor, or execution metadata is guessed or shipped as a p
 Burn receipts use actual `assets.Burn` event amounts and IDs `<blockHash>:<eventIndex>`.
 The live worker and historical backfill share the extractor. Calls establish only
 campaign and recipient association. A missing event never establishes a burn.
+Full-history extraction also checks each decoded transaction against its verified wire bytes. Receipt transaction hashes include the SCALE compact length exactly once for version 5 general transactions.
 The historical source address is immutable; `claimOwner` is the effective owner.
 Account queries use `xorBurns(orderBy: [ID_ASC], filter: { claimOwner: { equalTo:
 "<canonical replacement AccountId32 hex>" } })`. Exact owner equality or nonempty
 `in` selectors are required; receipt IDs, cursors and original addresses are preserved.
 The native owner index bounds reads to selected owners and retains the query scan
-budget for residual filters and total counts. Writable RocksDB preparation re-derives
+budget for residual filters and total counts. Writable Kasumi preparation re-derives
 this index in bounded batches before serving, including after an older format-2
 writer was used. Read-only preparation rejects missing owner keys; it never silently
 returns incomplete entitlements. Existing receipt documents are not rewritten.
@@ -22,7 +23,7 @@ SORA Nexus XOR destination until the replacement key authorizes it.
 
 ## Isolated rebuild
 
-Back up and retain the old indexer. Create a separate empty RocksDB path/database.
+Back up and retain the old indexer. Create a separate empty Kasumi path/database.
 Do not lower `chainState`, clear history, or mix old transaction-hash receipt IDs
 with event receipt IDs. Startup refuses legacy burn data without the new receipt
 schema, recovery data without its policy, a policy change on an existing recovery

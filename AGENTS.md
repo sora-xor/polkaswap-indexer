@@ -13,17 +13,22 @@ SORA_WS_ENDPOINT=wss://mof2.sora.org
 ```
 
 Pi's production API and canonical worker run in one combined process and
-share the embedded Kasumi database. The read-only rollback listener uses
-RocksDB. PostgreSQL serves as a migration source and reference/development
-backend. See `README.md` for the supported deployment topologies and the
+share the embedded Kasumi database. Kasumi is the only embedded storage engine
+in this code (RocksDB support was removed after `3ed713b`; databases keep the
+same on-disk keys and values). Pi's read-only rollback listener still runs its
+own earlier RocksDB release. PostgreSQL serves as a migration source and
+reference/development backend; its split API/worker topology is not the Kasumi
+production deployment. See `README.md` for migration, validation, verified
+copies (backup/restore) and the supported deployment topologies, and the
 production target below for the effective release and database identities.
 
 ### Production stats API deployment target
 
 The shipped Polkaswap configuration currently sets `POLKASWAP_INDEXER_ENDPOINT`
 to `https://pi.soramitsu.io/graphql`, served by the approved OVH host
-`141.94.30.127` (`mof-ovh`) since 6 November 2026. On 8 November nginx
-switched to `pi-canonical-stats-live.service` on `127.0.0.1:4039` at indexed
+`141.94.30.127` (`mof-ovh`) since 6 November 2026. The earlier MacStadium host
+`207.254.29.218` (MOF1) no longer serves Pi. On 8 November nginx switched to
+`pi-canonical-stats-live.service` on `127.0.0.1:4039` at indexed
 block 28,288,670. At that cutover the enabled unit ran as `pi-indexer` under
 `/srv/services/pi-stats-recovery-20261107` with `release-v3-calendar`, database
 `data/candidate`, and `worker-v3-cache2/live-admission.json`. Its admission
@@ -105,6 +110,11 @@ For the one-shot trading-volume repair, follow
 `docs/network-volume-repair.md` and complete the offline
 repair before starting a calendar-enabled worker.
 
+SORA runtime upgrades after the admitted policy's open-ended witness are decoded
+only through the separately pinned `SORA_RECOVERY_RUNTIME_UPGRADES_FILE`, never by
+editing the policy or admission ([mechanism](docs/recovery-runtime-upgrades.md);
+spec 141 at block 28,343,400: [restoration report](docs/reports/runtime-141-restoration-20261115.md)).
+
 On 1 November 2026, Pi began serving the exhaustively audited canonical prefix
 through block 28,191,816 in native read-only recovery hold. That canonical
 service is the rollback target; the older abandoned-fork database remains
@@ -131,14 +141,15 @@ indexer directly at the retained old node's unbounded head.
 - TypeScript with `NodeNext` ESM output
 - GraphQL Yoga plus `graphql-ws`
 - `@polkadot/api` for SORA2 chain access
-- Embedded RocksDB via `@harperfast/rocksdb-js` for production storage
+- Embedded Kasumi (the `kasumi-live-node` Node addon, loaded from the absolute
+  `KASUMI_NATIVE_MODULE` path; not an npm dependency) for production storage
 - PostgreSQL 16+ for migration sources and reference/development storage
 - Vitest
 
 ## Main Entry Points
 
 - `src/combined.ts` starts the production API and chain worker with one shared
-  RocksDB repository handle.
+  Kasumi repository handle.
 - `src/index.ts` starts the standalone PostgreSQL-backed GraphQL API.
 - `src/server.ts` configures GraphQL HTTP/WebSocket serving at `GRAPHQL_PATH`.
 - `src/worker/index.ts` starts the standalone PostgreSQL-backed chain worker.
@@ -147,19 +158,26 @@ indexer directly at the retained old node's unbounded head.
 - `src/graphql/schema.ts` and `src/graphql/resolvers.ts` define the
   SubQuery-compatible GraphQL surface consumed by the Polkaswap UI.
 - `src/repository/types.ts` defines the repository contract.
-- `src/repository/rocksdb.ts` stores compact documents and query-specific indexes
-  in native RocksDB.
+- `src/repository/kasumi.ts` (`KasumiRepository`) stores compact documents and
+  query-specific indexes in Kasumi; `src/repository/kasumi-storage.ts` adapts the
+  addon (writer `LiveDatabase`, read-only `ReadOnlyLiveDatabase`).
 - `src/repository/postgres.ts` implements the PostgreSQL reference backend.
-- `src/scripts/migrate-postgres-to-rocksdb.ts` owns the captured, sealed, and
-  exhaustively verified PostgreSQL-to-RocksDB cutover.
-- `src/repository/memory.ts` is used by tests.
+- `src/scripts/migrate-postgres-to-kasumi.ts` owns the captured, sealed, and
+  exhaustively verified PostgreSQL-to-Kasumi cutover.
+- `src/scripts/serve-recovery-hold.ts` serves a stopped database read-only; see
+  `docs/kasumi-read-only-hold.md` for moving the RocksDB hold to Kasumi.
+- `src/repository/memory.ts` is used by tests; `tests/support/memory-kasumi.cjs`
+  is an in-memory binding with the Kasumi addon's contract for the repository
+  test suite (native tests run when `KASUMI_NATIVE_MODULE` names a real addon).
 
 ## Data Model
 
 Documents share a repository contract keyed by `collection` and `id`, with
-block height, timestamp, and a `data` payload. Production RocksDB stores compact
-document envelopes and secondary indexes under `ROCKSDB_PATH`, restoring
-deduplicated fields when reading. The PostgreSQL reference/source representation
+block height, timestamp, and a `data` payload. Production Kasumi stores compact
+document envelopes and secondary indexes under `KASUMI_PATH` as ordered-binary
+keys and MessagePack values, restoring deduplicated fields when reading. Stored
+metadata names (`rocksdbFormatVersion`, `historySwapAssetIndex`,
+`postgresToRocksdbMigration`) are on-disk strings: never rename them. The PostgreSQL reference/source representation
 uses `indexer_documents` with `block_height`, `timestamp`, and JSONB `data`.
 The GraphQL schema projects those documents into collections such as:
 
@@ -178,10 +196,24 @@ names because the UI expects SubQuery-style names.
 
 Configuration is read in `src/config.ts`.
 
-- `STORAGE_ENGINE`: set explicitly to `rocksdb` for production; the configuration
-  default remains `postgres` for reference/development commands
-- `ROCKSDB_PATH`, default `./data/polkaswap-indexer.rocksdb`; production must use
-  its explicit persistent database path
+- `STORAGE_ENGINE`: set explicitly to `kasumi` for production; the configuration
+  default remains `postgres` for reference/development commands; `rocksdb` is
+  rejected
+- `KASUMI_PATH` and `KASUMI_NATIVE_MODULE`: required absolute paths of the
+  database directory and the addon. A writable open needs an existing database;
+  `KASUMI_CREATE_IF_MISSING=true` (refused in production) creates an empty one
+- `KASUMI_DURABILITY` (default `commit`: every commit is durable before it
+  returns), `KASUMI_SYNC_INTERVAL_MS`, `KASUMI_WAL_RECOVERY` (default `strict`)
+  and `KASUMI_READ_CACHE_BYTES` (default `0`): explicit operator opt-ins that
+  nothing shipped sets. Only the combined service applies the first three;
+  offline commands and read-only handles always use the defaults. Never enable
+  `interval` or `valid-prefix` in a Compose file, launcher, workflow or script:
+  the owner decides per deployment (README, "Kasumi write durability"). A fenced
+  interval writer leaves `<KASUMI_PATH>.fenced.json`; no writer opens the database
+  until an operator has followed that README section and removed it
+- `KASUMI_DOCUMENT_COMPRESSION`, `KASUMI_DOCUMENT_CACHE_MAX(_BYTES)`,
+  `KASUMI_WATCH_QUEUE_MAX`, `KASUMI_QUERY_MAX_SCANNED_ROWS`; their old `ROCKSDB_*`
+  names remain aliases (conflicting values fail)
 - `HOST`, default `0.0.0.0`
 - `PORT`, default `4350`
 - `GRAPHQL_PATH`, default `/graphql`
@@ -207,10 +239,12 @@ and its receipts until validation proves the replacement.
 corepack enable
 yarn install
 yarn build
-STORAGE_ENGINE=rocksdb ROCKSDB_PATH=./data/polkaswap-indexer.rocksdb yarn start:combined
+STORAGE_ENGINE=kasumi KASUMI_PATH="$PWD/data/polkaswap-indexer.kasumi" \
+KASUMI_NATIVE_MODULE=/absolute/path/kasumi_live_node.node KASUMI_CREATE_IF_MISSING=true \
+  yarn start:combined
 ```
 
-Use an empty RocksDB path for a fresh indexer. To retain an existing PostgreSQL
+Use a new Kasumi path for a fresh indexer. To retain an existing PostgreSQL
 history, follow the captured migration and verification procedure in `README.md`
 before starting the combined process.
 
@@ -229,12 +263,12 @@ Useful commands:
 ```sh
 yarn test
 yarn build
-docker compose --profile rocksdb up --build
+docker compose --profile kasumi up --build
 docker compose --profile postgres up --build
 ```
 
 The two complete Compose profiles are mutually exclusive because both publish
-port `4350`. Standalone API and worker entry points reject RocksDB; use the
+port `4350`. Standalone API and worker entry points reject Kasumi; use the
 combined entry point for that backend. Chain workers require a reachable SORA2
 WebSocket endpoint and enforce the reviewed chain identity and history anchor.
 Production workers also require an independently validated archive endpoint.

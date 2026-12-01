@@ -1,3 +1,4 @@
+import { incomingBridgeTimestampFloor } from '../repository/incoming-bridge-history.js';
 import { getOrderField } from './order.js';
 import { finiteNumberToPlainDecimal } from '../decimal-number.js';
 import {
@@ -753,7 +754,7 @@ const collectConjunctiveExactValues = (
 
 /**
  * Published Swap History uses the operation/asset timestamp index. Require a
- * conjunctive timestamp floor so RocksDB seeks the range, and retain its
+ * conjunctive timestamp floor so Kasumi seeks the range, and retain its
  * row-scan budget for every examined swap, including residual misses and
  * total-count requests.
  */
@@ -915,6 +916,10 @@ export const validatePublicConnectionQuery = (
   // Primary ID equality/IN is a bounded set of direct document reads for any
   // requested output order; residual predicates only reduce that set.
   if (boundedDirectId) return;
+
+  if (connectionName === 'historyElements' && field === 'timestamp' && incomingBridgeTimestampFloor(filter) !== undefined) {
+    return;
+  }
 
   if (connectionName === 'historyElements' && field === 'timestamp' && historySwapTimestampPlanSupported(filter, selectedFields)) {
     return;

@@ -1,0 +1,21 @@
+Disposable-VM runs of 28 November (lima pi-backlog-rehearsal), before the recorded final run of 0574f7c.
+
+1. 07b43b8 (tool 50d81a8e…), source /root/pi-src-2.
+   - lay, baseline, stage (created 313), stage rerun (created 0) and activation passed.
+   - The nine preflights exited 0 as pi-indexer, but their substitution records were missing: the shim's log
+     /run/pi-rehearsal-standins/log.jsonl had been created by root (0644), so the service user's processes could not
+     append. The log was made 0666 by hand for that run; 18c9eb3 creates it so from the start (later replaced by
+     per-process records).
+   - The controller rollback failed: install.py runs the incoming release's own preflight as pi-indexer, whose host.py
+     the shim did not cover, and the stand-in base unit failed BASE_UNIT_PIN. Nothing was exchanged; the incoming
+     directory was reused by the retry. 18c9eb3 extends the stand-in rule to incoming-controller-* and
+     retained-controller-*; that rule was installed by hand for the retry, which passed, as did the re-upgrade (first
+     refused 'unexpected controller backup', then passed after the proven-identical backup was moved aside).
+   - The offline rehearsal (d) passed all 42 assertions. Its evidence is not kept: it ran pre-review code.
+2. e643588 (tool 52fa251c…), source /root/pi-src-3: (a) to (c) passed with fatal verdicts; (d) stopped at check:
+   /usr/lib/python3.12/sitecustomize.py is a link to /etc/python3.12/sitecustomize.py and the new interpreter report
+   read it through a no-follow descriptor. Fixed in f1b1b93. No unit had been started.
+3. f1b1b93, source /root/pi-src-4: a trial of (d) only (setup and run) passed all 42 assertions, the records bound to
+   each unit's invocation.
+4. 2af75e4 (tool e2a279b6…), source /root/pi-src-5: (a) to (d) passed, 43 assertions. It is the state the third Codex
+   review examined; its reports are not kept here, as 0574f7c's run supersedes them.

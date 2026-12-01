@@ -8,7 +8,8 @@ import { readConfig } from '../src/config.js';
 import { decodeRepositoryCursor } from '../src/repository/cursor.js';
 import { MemoryRepository } from '../src/repository/memory.js';
 import { decodePostgresDocumentText } from '../src/repository/postgres-document.js';
-import { RocksRepository, rocksCompactIndexKeysForDocument } from '../src/repository/rocksdb.js';
+import { KasumiRepository, compactIndexKeysForDocument } from '../src/repository/kasumi.js';
+import { kasumiEnvironment } from './support/kasumi.js';
 
 import type { IndexerDocument } from '../src/repository/types.js';
 
@@ -20,19 +21,16 @@ const auditedReward = {
   referral, referrer, timestamp: 1_779_860_520, blockHeight: '26309250',
 };
 
-describe('lossless payload position strings with native RocksDB', () => {
+describe('lossless payload position strings with Kasumi', () => {
   let temporary: string;
-  let repository: RocksRepository;
+  let repository: KasumiRepository;
 
   beforeEach(async () => {
     temporary = await mkdtemp(join(tmpdir(), 'polkaswap-position-strings-'));
-    vi.stubEnv('STORAGE_ENGINE', 'rocksdb');
-    vi.stubEnv('ROCKSDB_PATH', join(temporary, 'indexer.rocksdb'));
-    vi.stubEnv('ROCKSDB_BLOCK_CACHE_MB', '16');
-    vi.stubEnv('ROCKSDB_WRITE_BUFFER_MANAGER_MB', '16');
-    vi.stubEnv('ROCKSDB_DOCUMENT_CACHE_MAX', '0');
-    vi.stubEnv('ROCKSDB_DOCUMENT_CACHE_MAX_BYTES', '0');
-    repository = new RocksRepository(readConfig());
+    for (const [name, value] of Object.entries(kasumiEnvironment(join(temporary, 'indexer.kasumi')))) vi.stubEnv(name, value);
+    vi.stubEnv('KASUMI_DOCUMENT_CACHE_MAX', '0');
+    vi.stubEnv('KASUMI_DOCUMENT_CACHE_MAX_BYTES', '0');
+    repository = new KasumiRepository(readConfig());
     await repository.prepare();
   });
 
@@ -58,7 +56,7 @@ describe('lossless payload position strings with native RocksDB', () => {
     await repository.validateCompactIndexes();
     expect(repository.count('referrerRewards')).toBe(503);
     await repository.close();
-    repository = new RocksRepository(readConfig());
+    repository = new KasumiRepository(readConfig());
     await repository.prepare();
     const restored = await repository.getMany('referrerRewards', documents.map(({ id }) => id));
     expect(restored.size).toBe(503);
@@ -78,7 +76,7 @@ describe('lossless payload position strings with native RocksDB', () => {
         dataText: JSON.stringify({ id: `history-${index}`, address: 'alice', module: 'system',
           blockHeight: String(position), timestamp: String(position) }) }));
     for (const document of documents) {
-      expect(rocksCompactIndexKeysForDocument(document)).toEqual(rocksCompactIndexKeysForDocument({
+      expect(compactIndexKeysForDocument(document)).toEqual(compactIndexKeysForDocument({
         ...document, data: { ...document.data, blockHeight: document.blockHeight, timestamp: document.timestamp },
       }));
     }

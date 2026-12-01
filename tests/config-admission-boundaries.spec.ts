@@ -16,7 +16,7 @@ describe('runtime configuration boundary admission', () => {
   });
 
   it.each([
-    ['ROCKSDB_COMPACTION_MIN_FREE_GB', '   ', /must not be empty/],
+    ['KASUMI_NATIVE_MODULE', '   ', /must not be empty/],
     ['DATABASE_URL', 'postgres://localhost/db?sslmode=verify-full&sslnegotiation=invalid', /sslnegotiation/],
     ['HOST', 'a'.repeat(254), /hostname/], ['HOST', 'a'.repeat(64) + '.example', /hostname/],
     ['HOST', 'a..example', /hostname/], ['HOST', 'bad_name.example', /hostname/],
@@ -24,6 +24,10 @@ describe('runtime configuration boundary admission', () => {
     ['SORA_WS_ENDPOINT', 'wss://ws.sora2.soramitsu.co.jp#fragment', /fragment/],
   ])('rejects %s=%s', (name, value, expected) => {
     if (name === 'DATABASE_URL') vi.stubEnv('NODE_ENV', 'production');
+    if (name === 'KASUMI_NATIVE_MODULE') {
+      vi.stubEnv('STORAGE_ENGINE', 'kasumi');
+      vi.stubEnv('KASUMI_PATH', '/srv/polkaswap/kasumi');
+    }
     vi.stubEnv(name as string, value as string); expect(readConfig).toThrow(expected as RegExp);
   });
   it.each(['direct', 'postgres'])('accepts the explicitly supported PostgreSQL TLS negotiation %s', mode => {

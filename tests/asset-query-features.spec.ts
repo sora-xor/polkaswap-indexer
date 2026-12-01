@@ -8,8 +8,9 @@ import { readConfig } from '../src/config.js';
 import { createSchema } from '../src/graphql/resolvers.js';
 import { validatePublicConnectionQuery } from '../src/graphql/query-policy.js';
 import { MemoryRepository } from '../src/repository/memory.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import { metrics } from '../src/metrics.js';
+import { kasumiConfig } from './support/kasumi.js';
 
 import type { IndexerDocument, IndexerRepository } from '../src/repository/types.js';
 
@@ -38,17 +39,15 @@ const connection = (data: unknown) => (data as {
 describe('bounded declared Asset public query features', () => {
   let directory: string;
   let memory: MemoryRepository;
-  let native: RocksRepository;
+  let native: KasumiRepository;
   const config = (path: string, budget = 100_000) => ({
-    ...readConfig(), storageEngine: 'rocksdb' as const, rocksdbPath: path,
-    rocksdbBlockCacheMb: 2, rocksdbWriteBufferManagerMb: 2, rocksdbParallelism: 1,
-    rocksdbDocumentCacheMax: 0, rocksdbQueryMaxScannedRows: budget,
+    ...readConfig(), ...kasumiConfig(path), kasumiQueryMaxScannedRows: budget,
   });
 
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'polkaswap-asset-query-'));
     memory = new MemoryRepository();
-    native = new RocksRepository(config(join(directory, 'assets.rocksdb')));
+    native = new KasumiRepository(config(join(directory, 'assets.kasumi')));
     await native.prepare();
     await memory.upsertMany(assets);
     await native.upsertMany(assets);
@@ -122,7 +121,7 @@ describe('bounded declared Asset public query features', () => {
 
   it('fails closed at the existing configured native scan cap for fallback and indexed residual count scans', async () => {
     await native.close();
-    native = new RocksRepository(config(join(directory, 'capped.rocksdb'), 2));
+    native = new KasumiRepository(config(join(directory, 'capped.kasumi'), 2));
     await native.prepare();
     await native.upsertMany(assets.slice(0, 3));
     for (const orderBy of ['ID_ASC', 'VOLUME_DAY_USD_DESC', 'PRICE_USD_DESC']) {

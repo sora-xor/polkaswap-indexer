@@ -110,7 +110,8 @@ A plan reports `observations`, `changedRows`, `unchangedRows`, and the exact fie
 names changed for each ID. Its write payload is private to the issuing module
 instance; a forged or copied summary cannot authorize writes. Apply rechecks all
 original target and source documents before one bounded `upsertMany` call. The
-production RocksDB implementation commits that batch atomically. Full-document
+production Kasumi implementation commits that batch atomically (the procedure
+below was first run on RocksDB; it now applies to Kasumi). Full-document
 reads after application detect both incorrect writes and changes to unrelated
 fields or canonical sources.
 
@@ -123,7 +124,7 @@ operation, so these checks do not replace exclusive offline access.
 
 1. Confirm the live frontend's `env.json` and actual GraphQL requests. Inspect
    the approved Pi host's exact launcher, process owner, release, database path,
-   and RocksDB `LOCK` owner. Preserve the deployed release and persistent DB;
+   and the process holding the Kasumi directory lock. Preserve the deployed release and persistent DB;
    stage only the reviewed repair module and harness outside that release.
 2. Inventory every affected aggregate type and ID, retaining complete original
    rows and canonical source positions. Qualify the archive artifact, verify its
@@ -133,9 +134,10 @@ operation, so these checks do not replace exclusive offline access.
 3. Stop only the verified combined service gracefully. Confirm its process has
    exited, API listener is closed, and no process holds the exact database lock.
    Do not run a second worker, PostgreSQL worker, or repair against an open
-   production RocksDB handle.
-4. Create a native RocksDB checkpoint before writing, then create a separate
-   rehearsal checkpoint from it. Keep the first checkpoint untouched. Validate
+   production Kasumi handle (Kasumi refuses a second writer).
+4. Make a verified copy with `storage:copy:kasumi` before writing, keep its
+   receipt, then make a separate rehearsal copy from it. Keep the first copy
+   untouched. Validate
    the current artifact format and retained chain state/identity before opening
    either candidate or production for repair.
 5. On the rehearsal checkpoint, compare intact controls, plan, inspect the

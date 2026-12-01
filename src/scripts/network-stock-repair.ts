@@ -4,7 +4,7 @@
  * archive and pin each observation to its exact aggregate block. Run only with
  * the combined worker stopped and an exclusive repository handle. Planning and
  * applying perform no network calls and never rewind checkpoints. Production
- * RocksRepository.upsertMany commits the entire validated call atomically.
+ * KasumiRepository.upsertMany commits the entire validated call atomically.
  */
 import { isDeepStrictEqual } from 'node:util';
 import type { IndexerDocument, IndexerRepository } from '../repository/types.js';
