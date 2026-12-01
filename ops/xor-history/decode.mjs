@@ -6,7 +6,14 @@ import { accountId, isHash } from './store.mjs';
 const xor = '0x02'+'00'.repeat(31);
 const definitions=JSON.parse(readFileSync(new URL('../../src/runtime/sora-legacy-types.json',import.meta.url)));
 export function registry(metadata) {
-  const r=new TypeRegistry();r.register(definitions);r.setMetadata(new Metadata(r,metadata));return r;
+  const r=new TypeRegistry();
+  r.register(definitions);
+  const meta=new Metadata(r,metadata);
+  // Before scale-info (metadata v14), FRAME encoded ModuleError.error as a u8.
+  // Portable runtimes carry their concrete error layout in execution metadata.
+  if(meta.version<14)r.register({DispatchErrorModule:'DispatchErrorModuleU8'});
+  r.setMetadata(meta);
+  return r;
 }
 function owner(codec) {
   if (codec?.isId) return owner(codec.asId);

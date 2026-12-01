@@ -52,7 +52,8 @@ async function fetchChunk(start,size) {
       // A runtime-environment-updated digest applies to the next child.
       if (prior.digest.logs.some(log=>log.startsWith('0x08')) || heights[i]===28191818)r=await runtime(b.header.parentHash);
     }
-    result.push(project(r,heights[i],hashes[i],b,events[i]));
+    try { result.push(project(r,heights[i],hashes[i],b,events[i])); }
+    catch(error){throw Error('Block '+heights[i]+' '+hashes[i]+': '+error.message,{cause:error});}
   }
   return result;
 }
