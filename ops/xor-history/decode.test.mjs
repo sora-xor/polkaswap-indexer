@@ -17,7 +17,7 @@ const event = (section, method, ...data) => ({ section, method, data });
 const success = event('system', 'ExtrinsicSuccess', { paysFee: 'Yes' });
 const failed = event('system', 'ExtrinsicFailed', { module: 'Balances' }, { paysFee: 'Yes' });
 
-function projectCall(section, method, args, events) {
+function projectCall(section, method, args, events, rawEvents = '0x00') {
   const header = types.createType('Header', { number: 1 });
   const body = { header: header.toJSON(), extrinsics: ['0x0404', '0x0484'] };
   const records = events.map((event) => ({
@@ -25,7 +25,6 @@ function projectCall(section, method, args, events) {
     event,
   }));
   // Stand in for a runtime's metadata-decoded block fixtures. The test exercises projection.
-  const rawEvents = '0x00';
   records.toHex = () => rawEvents;
   const registry = {
     createType(type, value) {
@@ -48,6 +47,13 @@ function projectCall(section, method, args, events) {
   };
   return project(registry, 1, header.hash.toHex(), body, rawEvents).rows;
 }
+
+test('large archived event vectors pass the same byte validation as small blocks', () => {
+  const bytes = '0x' + 'ab'.repeat(3417298);
+  assert.deepEqual(projectCall('system', 'remark', [], [success], bytes), []);
+  for (const malformed of ['0x', '0x0', '0xaz', bytes + '0', bytes.slice(0, -1) + 'z'])
+    assert.throws(() => projectCall('system', 'remark', [], [], malformed), /Missing event state/);
+});
 
 test('an unsuccessful legacy assets.transfer wrapper cannot credit its intended recipient', () => {
   const rows = projectCall('assets', 'transfer', [xor, recipient, amount], [

@@ -73,7 +73,9 @@ export function project(r, height, hash, body, rawEvents, wireHeader) {
   const hdr = wireHeader ?? r.createType('Header', body.header);
   if (hdr.number.toNumber() !== height || hdr.hash.toHex() !== hash)
     throw Error('Canonical block header mismatch at ' + height);
-  if (!rawEvents || !/^0x([0-9a-f]{2})+$/i.test(rawEvents)) throw Error('Missing event state at ' + height);
+  if (typeof rawEvents !== 'string' || rawEvents.length < 4 || rawEvents.length % 2 !== 0 ||
+      !/^0x/i.test(rawEvents) || /[^0-9a-f]/i.test(rawEvents.slice(2)))
+    throw Error('Missing event state at ' + height);
   const xts = body.extrinsics;
   const decodeXT = (index) => r.createType('Extrinsic', xts[index]);
   const stamp = decodeXT(0);
