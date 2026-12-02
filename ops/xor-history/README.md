@@ -18,6 +18,16 @@ node ops/xor-history/serve.mjs /var/lib/pi-xor-history/history-v2.sqlite /run/pi
 
 The replay accepts a separate optional block-body endpoint. Production uses the canonical node on Pi for bodies and the canonical historical gateway for event state. Both inputs must agree on network and fork. To check specific finalized blocks without advancing a checkpoint, set `XOR_SAMPLE_HEIGHTS` to comma-separated heights and use an isolated database path.
 
+## Import from a retained historical node
+
+A trusted operator can export blocks 1 through 28,191,817 from an isolated loopback archive. The exporter verifies the genesis and shared checkpoint and runs the same event decoder as Pi. It writes a gzip file and publishes its manifest after the file is complete. Each span starts at `1 + 4096 × n`. Independent exporter processes may handle interleaved spans using the final stride argument.
+
+```sh
+node ops/xor-history/export.mjs /path/to/private-output http://127.0.0.1:PORT 1 28191817
+```
+
+Install the gzip files in Pi's private `XOR_HISTORY_SPANS` directory, followed by their manifests. Only the deploying operator should have write access. The worker checks the installed decoder identity, file SHA-256, contiguous parent hashes, and every height against Pi's local canonical block mapping. It independently checks both boundaries and replays a populated block from the historical gateway when the span has transfers. Only then can a span extend the production checkpoint. Missing spans use ordinary canonical RPC replay. The recovery-chain suffix always uses the live canonical reader.
+
 ## Production
 
 The systemd units and nginx location are in `deploy/`. The root-owned release under `/opt/pi-xor-history/current` contains the replay, reader and legacy runtime definitions. The reader opens the SQLite database read-only. The worker alone writes it. The `www-data` group can connect to the reader's Unix socket. Keep the existing nginx Pi routes in place. Validate with `nginx -t` before a reload.

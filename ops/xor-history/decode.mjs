@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { accountId, isHash } from './store.mjs';
 
 const xor = '0x02' + '00'.repeat(31);
+const knownOwners = new Map();
+const quietEvents = new WeakMap();
 const definitions = JSON.parse(readFileSync(new URL('../../src/runtime/sora-legacy-types.json', import.meta.url)));
 export function registry(metadata) {
   const r = new TypeRegistry();
@@ -20,7 +22,13 @@ export function registry(metadata) {
 function owner(codec) {
   if (codec?.isId) return owner(codec.asId);
   const hex = codec.toHex();
-  if (/^0x[0-9a-f]{64}$/i.test(hex)) return accountId(hex);
+  if (/^0x[0-9a-f]{64}$/i.test(hex)) {
+    if (!knownOwners.has(hex)) {
+      if (knownOwners.size === 8192) knownOwners.clear();
+      knownOwners.set(hex, accountId(hex));
+    }
+    return knownOwners.get(hex);
+  }
   return accountId(codec.toString());
 }
 function units(codec) {
@@ -61,13 +69,11 @@ function nativeTransfer(event) {
   const move = { from: owner(from), to: owner(to), amount: units(value) };
   if (method === 'Transfer' || (move.from !== move.to && move.amount !== '0')) return move;
 }
-export function project(r, height, hash, body, rawEvents) {
-  const hdr = r.createType('Header', body.header);
+export function project(r, height, hash, body, rawEvents, wireHeader) {
+  const hdr = wireHeader ?? r.createType('Header', body.header);
   if (hdr.number.toNumber() !== height || hdr.hash.toHex() !== hash)
     throw Error('Canonical block header mismatch at ' + height);
   if (!rawEvents || !/^0x([0-9a-f]{2})+$/i.test(rawEvents)) throw Error('Missing event state at ' + height);
-  const records = r.createType('Vec<EventRecord>', rawEvents);
-  if (records.toHex() !== rawEvents) throw Error('Event bytes did not round-trip at ' + height);
   const xts = body.extrinsics;
   const decodeXT = (index) => r.createType('Extrinsic', xts[index]);
   const stamp = decodeXT(0);
@@ -75,12 +81,27 @@ export function project(r, height, hash, body, rawEvents) {
     throw Error('Missing timestamp inherent at ' + height);
   const timestamp = Number(BigInt(stamp.method.args[0].toString()) / 1000n);
   if (!Number.isSafeInteger(timestamp) || timestamp <= 0) throw Error('Invalid block timestamp');
+  const block = { height, hash, parent: body.header.parentHash, timestamp, rows: [], runtimeUpdated: false };
+  // With no other extrinsics, the very same verified event bytes in the very
+  // same runtime yield the same empty history. Header and timestamp still vary.
+  const cacheable = xts.length === 1 && rawEvents.length <= 514;
+  if (cacheable && quietEvents.get(r)?.has(rawEvents)) return block;
+  const records = r.createType('Vec<EventRecord>', rawEvents);
+  if (records.toHex() !== rawEvents) throw Error('Event bytes did not round-trip at ' + height);
   const groups = new Map();
   let runtimeUpdated = false;
+  let finalExtrinsicFinished = false;
   for (const [i, record] of records.entries()) {
     const { phase, event } = record;
     const index = phase.isApplyExtrinsic ? phase.asApplyExtrinsic.toNumber() : xts.length;
-    if (phase.isApplyExtrinsic && index >= xts.length) throw Error('Invalid extrinsic phase');
+    const outcome = event.section === 'system' && (event.method === 'ExtrinsicSuccess' || event.method === 'ExtrinsicFailed');
+    if (phase.isApplyExtrinsic) {
+      // Post-inherent hooks can still carry ApplyExtrinsic(count) after FRAME
+      // increments its extrinsic index. No signed extrinsic owns these events.
+      if (index > xts.length || (index === xts.length && (!finalExtrinsicFinished || outcome)))
+        throw Error('Invalid extrinsic phase');
+      if (index === xts.length - 1 && outcome) finalExtrinsicFinished = true;
+    }
     let g = groups.get(index);
     if (!g) {
       g = { moves: [], debits: new Map(), reportedFees: new Map(), failedAt: null, succeededAt: null };
@@ -146,5 +167,10 @@ export function project(r, height, hash, body, rawEvents) {
       }
     }
   }
-  return { height, hash, parent: body.header.parentHash, timestamp, rows, runtimeUpdated };
+  if (cacheable && !rows.length && !runtimeUpdated) {
+    let known = quietEvents.get(r);
+    if (!known) quietEvents.set(r, (known = new Set()));
+    if (known.size < 64) known.add(rawEvents);
+  }
+  return { ...block, rows, runtimeUpdated };
 }

@@ -138,3 +138,18 @@ test('a successful direct self-send appears once with or without a matching nati
       [[address(sender), address(sender), address(sender), amount.toString(), true, 0]]);
   }
 });
+
+test('real post-extrinsic migration hooks decode without inventing a transaction', async () => {
+  const { registry } = await import('./decode.mjs');
+  const { readFileSync } = await import('node:fs');
+  const { gunzipSync } = await import('node:zlib');
+  for (const [spec, height] of [[141, 28343401], [142, 28430708]]) {
+    const dir = new URL('../../tests/fixtures/runtime-' + spec + '/', import.meta.url);
+    const bytes = gunzipSync(readFileSync(new URL('spec-' + spec + '.metadata.scale.gz', dir)));
+    const r = registry('0x' + bytes.toString('hex'));
+    const b = JSON.parse(readFileSync(new URL('blocks.json', dir))).find((block) => block.height === height);
+    const projected = project(r, height, b.hash, b.block.block, b.events);
+    assert.equal(projected.hash, b.hash);
+    assert.deepEqual(projected.rows, []);
+  }
+});
