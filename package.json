@@ -57,7 +57,7 @@
     "msgpackr": "2.0.4",
     "ordered-binary": "1.6.1",
     "pg": "^8.23.1",
-    "ws": "8.22.0"
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",
@@ -67,5 +67,8 @@
     "tsx": "4.23.15",
     "typescript": "~5.9.3",
     "vitest": "4.1.12"
+  },
+  "resolutions": {
+    "node-gyp/tar": "8.1.0"
   }
 }

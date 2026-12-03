@@ -1,0 +1,26 @@
+[Unit]
+Description=Pi finalized SORA XOR history replay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi-indexer
+Group=pi-indexer
+WorkingDirectory=/opt/pi-xor-history/current
+ExecStart=/opt/node-v24.22.2-linux-x64/bin/node ops/xor-history/replay.mjs /var/lib/pi-xor-history/history-v2.sqlite https://mof2.sora.org/archive http://127.0.0.1:9944
+Restart=on-failure
+RestartSec=20
+StateDirectory=pi-xor-history
+StateDirectoryMode=0750
+Environment=XOR_MIN_FREE_BYTES=85899345920
+Environment=XOR_PARALLEL=1
+Environment=XOR_HISTORY_SPANS=/var/lib/pi-xor-spans
+UMask=0027
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+MemoryMax=1G
+Nice=10
+[Install]
+WantedBy=multi-user.target
