@@ -1,0 +1,213 @@
+// One-off generator, run in a 3ed713b checkout: writes Kasumi databases with the pre-removal
+// RocksRepository + KasumiStorage and records their raw rows and observable behaviour.
+import { createRequire } from 'node:module';
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { afterAll, expect, it, vi } from 'vitest';
+
+import { readConfig } from '../src/config.js';
+import { RocksRepository } from '../src/repository/rocksdb.js';
+import { INDEXER_COLLECTIONS, type IndexerDocument } from '../src/repository/types.js';
+import { createGraphQLHandler } from '../src/server.js';
+import { captureSentinelHash } from '../src/scripts/postgres-rocksdb-capture.js';
+import { createPostgresRocksdbMigrationState, POSTGRES_ROCKSDB_MIGRATION_STATE_KEY } from '../src/scripts/rocksdb-migration-state.js';
+import { at, coverageEvidence, setup, snapshot, timeFor } from './chain-stats-backlog-fixture.js';
+
+const addon = process.env.KASUMI_NATIVE_MODULE!;
+// Every run claims a new directory below COMPAT_OUT_PARENT and removes nothing outside it.
+const out = mkdtempSync(join(process.env.COMPAT_OUT_PARENT!, 'kasumi-compat-'));
+const { LiveDatabase } = createRequire(import.meta.url)(addon);
+const evidence = coverageEvidence();
+afterAll(() => evidence.remove());
+
+type Row = [string, string];
+const dump = (dir: string): Row[] => {
+  const db = LiveDatabase.open(dir);
+  try {
+    const rows: Row[] = [];
+    let start: Buffer | undefined;
+    for (;;) {
+      const page = db.range({ limit: 1024, ...(start ? { start, startExclusive: true } : {}) }) as Array<{ key: Buffer; value: Buffer }>;
+      for (const row of page) rows.push([row.key.toString('hex'), row.value.toString('hex')]);
+      if (page.length < 1024) return rows;
+      start = page[page.length - 1]!.key;
+    }
+  } finally { db.close(); }
+};
+
+const substitute = (value: unknown, now: number): unknown => {
+  if (typeof value === 'string') {
+    const match = /^\$NOW(?:_(HOUR|DAY))?(?:([+-])(\d+))?$/.exec(value);
+    if (!match) return value;
+    const base = match[1] === 'HOUR' ? now - now % 3_600 : match[1] === 'DAY' ? now - now % 86_400 : now;
+    return match[2] === '-' ? base - Number(match[3]) : match[2] === '+' ? base + Number(match[3]) : base;
+  }
+  if (Array.isArray(value)) return value.map((item) => substitute(item, now));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, substitute(item, now)]));
+  return value;
+};
+
+it('generates the pre-removal Kasumi compatibility fixtures', async () => {
+  const FIXED_NOW = Date.UTC(2026, 10, 16, 12);
+  vi.spyOn(Date, 'now').mockReturnValue(FIXED_NOW);
+  const head = at(20);
+  const layer = await setup(head, evidence, { refresh: 'real' });
+  layer.finalize(head);
+  await layer.worker.drainFinalizedHeads();
+  const rows = await snapshot(layer.repo);
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  const all = INDEXER_COLLECTIONS.flatMap((collection) => rows[collection] ?? []);
+  const counts = Object.fromEntries(INDEXER_COLLECTIONS.map((c) => [c, rows[c]?.length ?? 0]).filter(([, n]) => n));
+  console.log(JSON.stringify(counts));
+  // A large compressible document exercises the brotli value format on format 3.
+  all.push({ collection: 'historyElements', id: '0x' + 'ab'.repeat(32), blockHeight: head, timestamp: timeFor(head),
+    data: { id: '0x' + 'ab'.repeat(32), blockHeight: head, timestamp: timeFor(head), module: 'utility', method: 'batchAll',
+      address: 'cnTQ1kbv7PBNNQrEb1tZpmK7hZnHFQdaqTRbGVgLDmXnqDAh8', networkFee: '0.0007', execution: { success: true },
+      data: Array.from({ length: 40 }, (_, i) => ({ module: 'liquidityProxy', method: 'swap', index: i, amount: String(i * 1000) })) } });
+  // Swaps (swap-asset index) and burn receipts (burn-owner index) with production shapes.
+  const XOR = '0x0200000000000000000000000000000000000000000000000000000000000000';
+  const VAL = '0x0200040000000000000000000000000000000000000000000000000000000000';
+  const PSWAP = '0x0200050000000000000000000000000000000000000000000000000000000000';
+  for (let i = 0; i < 12; i++) {
+    const id = '0x' + (0x5000 + i).toString(16).padStart(64, '0');
+    const height = head - 11 + i;
+    const assets = [XOR, i % 2 ? VAL : PSWAP];
+    all.push({ collection: 'historyElements', id, blockHeight: height, timestamp: timeFor(height),
+      data: { id, blockHeight: height, timestamp: timeFor(height), blockHash: '0x' + (0x7000 + i).toString(16).padStart(64, '0'),
+        module: 'liquidityProxy', method: 'swap', address: 'cnTQ1kbv7PBNNQrEb1tZpmK7hZnHFQdaqTRbGVgLDmXnqDAh' + (i % 3),
+        networkFee: '0.0007', execution: { success: true }, dataAssets: assets, type: 'swap',
+        data: { baseAssetId: assets[0], targetAssetId: assets[1], baseAssetAmount: String(10 + i), targetAssetAmount: String(3 * i + 1),
+          selectedMarket: 'SMART', liquidityProviderFee: '0.003' } } });
+  }
+  for (let i = 0; i < 6; i++) {
+    const id = `${head - i}-${i}`;
+    const owner = '0x' + String(i % 2 + 1).repeat(64);
+    all.push({ collection: 'xorBurns', id, blockHeight: head - i, timestamp: timeFor(head - i),
+      data: { id, address: '0x' + '1'.repeat(64), originalAddress: '0x' + '1'.repeat(64), claimOwner: owner, amount: String(i + 1),
+        claimStatus: i % 2 ? 'recipient-confirmation-required' : 'claimable', blockHeight: head - i, timestamp: timeFor(head - i) } });
+  }
+  all.sort((a, b) => (a.blockHeight ?? 0) - (b.blockHeight ?? 0) || (a.collection < b.collection ? -1 : a.collection > b.collection ? 1 : 0) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const now = Math.floor(FIXED_NOW / 1000);
+  const frontend = JSON.parse(readFileSync(new URL('./fixtures/stats-backlog/frontend-queries.json', import.meta.url), 'utf8')) as
+    { queries: Array<{ name: string; query: string; variables: Record<string, unknown>; operationName?: string }> };
+
+  for (const compression of ['none', 'brotli'] as const) {
+    const dir = join(out, `db-${compression}`);
+    LiveDatabase.create(dir).close();
+    const config = { ...readConfig(), storageEngine: 'kasumi' as const, kasumiPath: dir, rocksdbDocumentCompression: compression,
+      graphqlCacheTtlMs: 0 };
+    const repo = new RocksRepository(config);
+    await repo.prepare();
+    // Block-ordered batches as the worker writes them, then updates, deletes and metadata.
+    for (let i = 0; i < all.length;) {
+      const height = all[i]!.blockHeight ?? 0;
+      let j = i;
+      while (j < all.length && (all[j]!.blockHeight ?? 0) === height && j - i < 200) j++;
+      await repo.upsertMany(all.slice(i, j));
+      i = j;
+    }
+    const block = rows.networkSnapshots!.find((row) => row.data.type === 'BLOCK')!;
+    await repo.upsertMany([{ ...block, data: { ...block.data, fees: '123.456' } }]);
+    const victims = rows.historyElements!.slice(0, 2);
+    await repo.deleteMany('historyElements', victims.map((row) => row.id));
+    await repo.setMetadata('compat.marker', { written: 'pre-removal 3ed713b', height: head });
+    // A completed PostgreSQL migration receipt, as a migrated production database carries it.
+    const sourceId = '11111111-1111-4111-8111-111111111111';
+    const sentinel = captureSentinelHash(sourceId);
+    const migration = createPostgresRocksdbMigrationState({ version: 1, sourceId, sourceDatabaseIdentity: 'a'.repeat(64),
+      headSeq: '0', headHash: sentinel, sealed: false, sealedSeq: null, sealedHash: null,
+      cutoverRunId: null, cutoverDestinationId: null, cutoverSeq: null, cutoverHash: null });
+    await repo.setMetadata(POSTGRES_ROCKSDB_MIGRATION_STATE_KEY, { ...migration, destinationId: '22222222-2222-4222-8222-222222222222',
+      runId: '33333333-3333-4333-8333-333333333333', status: 'validated_complete', exportCompleted: true,
+      sealedSeq: '0', sealedHash: sentinel, validatedAt: '2026-11-27T00:00:00.000Z', rows: 3,
+      collection: 'updatesStreams', id: 'chainState' });
+    await repo.flushWrites();
+
+    // Observable behaviour through the old code.
+    const repository: Record<string, unknown> = {};
+    for (const collection of INDEXER_COLLECTIONS) {
+      const listed = await repo.list(collection);
+      if (!listed.length) continue;
+      const queries: Record<string, unknown> = {};
+      const sample = listed.find((row) => Object.values(row.data).some((v) => typeof v === 'string' && v.length < 80)) ?? listed[0]!;
+      const field = Object.entries(sample.data).find(([k, v]) => typeof v === 'string' && v.length < 80 && k !== 'id')?.[0];
+      const args: Record<string, unknown> = {
+        default: { first: 7, includeTotalCount: true },
+        idDesc: { first: 5, orderBy: ['ID_DESC'], includeTotalCount: true },
+        timestampDesc: { first: 6, orderBy: ['TIMESTAMP_DESC'] },
+        heightAsc: { first: 6, orderBy: ['BLOCK_HEIGHT_ASC'], includeTotalCount: true },
+        ...(field ? { filtered: { first: 10, filter: { [field]: { equalTo: sample.data[field] } }, includeTotalCount: true } } : {}),
+        idIn: { first: 10, filter: { id: { in: listed.slice(0, 3).map((row) => row.id) } } },
+      };
+      for (const [name, query] of Object.entries(args)) {
+        try {
+          const first = await repo.query(collection, query as never);
+          const cursor = first.itemCursors?.[first.itemCursors.length - 1];
+          const second = cursor ? await repo.query(collection, { ...(query as object), after: cursor } as never) : null;
+          queries[name] = { args: query, first, second };
+        } catch (error) {
+          queries[name] = { args: query, error: (error as Error).message };
+        }
+      }
+      repository[collection] = {
+        list: listed,
+        getMany: Object.fromEntries((await repo.getMany(collection, [...listed.slice(0, 3).map((r) => r.id), 'missing-id'])).entries()),
+        queries,
+      };
+    }
+    const metadata = Object.fromEntries(['rocksdbFormatVersion', 'historySwapAssetIndex', 'compat.marker', POSTGRES_ROCKSDB_MIGRATION_STATE_KEY]
+      .map((name) => [name, repo.getMetadata(name) ?? null]));
+    const handler = createGraphQLHandler(config, repo, { getStatus: () => ({ lifecycle: 'running', startupComplete: true,
+      latestFinalizedBlock: head, latestIndexedBlock: head, lag: 0, lastSuccessfulIndexTimestamp: timeFor(head),
+      lastError: null, lastErrorTimestamp: null }) } as never);
+    const graphql: Record<string, unknown> = {};
+    vi.spyOn(Date, 'now').mockReturnValue(FIXED_NOW);
+    for (const query of frontend.queries) {
+      const response = await handler.yoga.fetch('http://localhost/graphql', { method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify({ query: query.query, variables: substitute(query.variables, now), operationName: query.operationName }) });
+      graphql[query.name] = await response.json();
+    }
+    vi.restoreAllMocks();
+    await repo.close();
+    const before = dump(dir);
+    cpSync(dir, dir + '-original', { recursive: true, errorOnExist: true, force: false });
+
+    // One more write through the old code, recorded as a raw diff.
+    const write = {
+      upserts: [
+        { ...block, data: { ...block.data, fees: '7.000000000000000001' } },
+        { ...rows.historyElements![5]!, id: '0x' + 'cd'.repeat(32), data: { ...rows.historyElements![5]!.data, id: '0x' + 'cd'.repeat(32) } },
+        ...(rows.xorBurns?.length ? [{ ...rows.xorBurns[0]!, id: rows.xorBurns[0]!.id + '-copy', data: { ...rows.xorBurns[0]!.data, id: rows.xorBurns[0]!.id + '-copy' } }] : []),
+      ] as IndexerDocument[],
+      deletes: { collection: 'historyElements' as const, ids: [rows.historyElements![7]!.id] },
+    };
+    const reopen = new RocksRepository(config);
+    await reopen.prepare();
+    await reopen.close();
+    expect(dump(dir)).toEqual(before);
+    const writer = new RocksRepository(config);
+    await writer.prepare();
+    await writer.upsertMany(write.upserts);
+    await writer.deleteMany(write.deletes.collection, write.deletes.ids);
+    await writer.close();
+    const after = new Map(dump(dir));
+    const beforeMap = new Map(before);
+    const diff = {
+      put: [...after].filter(([k, v]) => beforeMap.get(k) !== v),
+      del: [...beforeMap.keys()].filter((k) => !after.has(k)),
+    };
+    // Keep the directory exactly as the old code left it before the recorded write.
+    rmSync(dir, { recursive: true, force: true });
+    renameSync(dir + '-original', dir);
+    expect(dump(dir)).toEqual(before);
+    writeFileSync(join(out, `format-${compression === 'brotli' ? 3 : 2}.json.gz`), gzipSync(JSON.stringify({
+      schema: 'polkaswap-indexer-kasumi-compat-v1', writer: '3ed713b RocksRepository storageEngine=kasumi (KasumiStorage)',
+      compression, now, head, counts, rows: before, metadata, repository, graphql, write, diff,
+    }), { level: 9 }), { flag: 'wx' });
+  }
+}, 900_000);

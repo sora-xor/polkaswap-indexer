@@ -1,0 +1,84 @@
+{
+ "assembleCheck": {
+  "command": "python3 -I -B ops/stats-backlog/assemble.py --writer-dist <clean dd90c45>/dist --check",
+  "exit": 0,
+  "sha256": {
+   "evidence/build-parity.json": "6039ef97b1fbfd6e5ef52062a5cbeebeba8c71d46ad67de89de37e7292c81b03",
+   "ops/backlog.sha256": "1435d1c0997230dbb25bf9ac71c2a367700463e765c0e835434221e0ae252fe9",
+   "ops/runtime.json": "794142192a6b3cef44bdb511da7e3b3e97ba0011dd632a9ed172b2a1f16eeccd",
+   "ops/zz-116-stats-backlog.conf": "207ba2c58f672c9c3c1dd4a63f6b34ae2adad5942fc0a0ac83512edfa5be3978",
+   "overlay/dist/src/config.js": "32ea7b419a69692949851ce727e6e99164468773b90f8916e2519128ae5a8a0a",
+   "overlay/dist/src/worker/chain.js": "40fbf3dc53d05f12d9110aaae83d6de0a7653672f84d057ec08fe45f8f742391"
+  },
+  "stale": []
+ },
+ "base": {
+  "bridgeInventoryRuntimeFiles": 139,
+  "differingFromBridgeInventory": [],
+  "dist/src files": 139,
+  "sameFileSet": true
+ },
+ "checkouts": {
+  "base": {
+   "commit": "8e0f3d9a5f35751a9da4164196d201bd2aad4299",
+   "formattingPatch": "ops/bridge-history/stage/evidence/indexer-release-source-format.patch",
+   "patchSha256": "774e131d794c1e6a9c106bfddda08a18e0690553092fd13430425ca53a354d77",
+   "patchedBridgeModuleEqualsFinal": true
+  },
+  "final": {
+   "commit": "dd90c456d22748e7296bfdce9c02b14d19fd4983",
+   "method": "git worktree add --detach"
+  },
+  "runtime141": {
+   "commit": "f9aa069",
+   "use": "runtime-141 base for the VM replica"
+  }
+ },
+ "final": {
+  "dependencyPins": {
+   "package.json": true,
+   "yarn.lock": true
+  },
+  "differingFromBacklogInventory": [],
+  "differingFromBase": [
+   "dist/src/config.js",
+   "dist/src/worker/chain.js"
+  ],
+  "dist/src files": 139,
+  "sameFileSetAsBacklogInventory": true
+ },
+ "host": "macOS workstation (arm64), shared with unrelated jobs",
+ "inventoriesDiffer": [
+  "dist/src/config.js",
+  "dist/src/worker/chain.js"
+ ],
+ "observedAt": "2026-11-26",
+ "schema": "pi-stats-backlog-clean-build-v1",
+ "toolchain": {
+  "install": "yarn install --immutable (offline cache)",
+  "lockedVersions": {
+   "@polkadot/api": "16.5.6",
+   "graphql": "16.14.2",
+   "tsx": "4.23.15",
+   "typescript": "5.9.3",
+   "vitest": "4.1.12"
+  },
+  "node": "v24.22.3",
+  "priorRunsUsed": {
+   "node": "v26.13.1",
+   "sharedNodeModules": "/Users/<user>/dev/polkaswap-indexer/node_modules (vitest 4.1.10, tsx 4.23.0; not the dd90c45 lockfile)"
+  },
+  "yarn": "4.10.3 (corepack)"
+ },
+ "yarnManifestRewrite": {
+  "assemblerResult": "refused: writer source differs from dd90c45: package.json",
+  "distFiles": {
+   "141": 311,
+   "base": 315,
+   "final": 318
+  },
+  "distIndependentOfRewrite": "dist trees byte-identical (every file) before and after restoring package.json and rebuilding, in all three checkouts",
+  "observed": "yarn install re-sorted \"dependencies\" in package.json in all three clean checkouts",
+  "remedy": "git checkout -- package.json after install, then build"
+ }
+}

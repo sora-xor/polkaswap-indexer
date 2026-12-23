@@ -1,0 +1,502 @@
+{
+ "fields": 68,
+ "freshSummary": {
+  "controllerInventories": {
+   "candidate": "6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f",
+   "installed": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+  },
+  "replica": {
+   "exactFiles": 364,
+   "standInFiles": {
+    "/etc/systemd/system/pi-canonical-stats-live.service": "host-only base unit (BASE_UNIT_PIN)",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/90-calendar.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/95-kasumi.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/96-public-burn.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/97-data-integrity.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/98-history-staking.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/99-activity-coverage.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-100-wire-suffix.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-101-closed-vaults.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-102-current-quotes.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-103-backed-books.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-104-historical-tonswap.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-106-verified-incoming.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-107-extended-incoming.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-108-earlier-accounts.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-108a-current-participation.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-109-complete-evidence-scopes.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-110-archived-network-days.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-111-verified-network-day-extension.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-112-account-creations.conf": "host-only earlier layer drop-in",
+    "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-113-runtime-141.conf": "host-only earlier layer drop-in",
+    "/srv/services/pi-stats-recovery-20261107/runtime-141-20261115/ops/runtime.json": "runtime-141 inventory reconstructed from the bridge inventory and the f9aa069 build"
+   },
+   "stubbedInheritedChecks": [
+    "verify_account_launch",
+    "verify_appended_witness",
+    "verify_archived_inputs",
+    "verify_complete_evidence",
+    "verify_counter_extension",
+    "verify_creation_inputs",
+    "verify_upgrade_inputs",
+    "verify_witness_launch"
+   ],
+   "testModuleStandIns": [
+    "dist/tests/chain-market-staking-boundaries.spec.js",
+    "dist/tests/chain-projection-boundaries.spec.js",
+    "dist/tests/chain-projection-refresh.spec.js",
+    "dist/tests/config.spec.js",
+    "dist/tests/deployment.spec.js",
+    "dist/tests/network-calendar-flow.spec.js",
+    "dist/tests/stats-graphql-errors.spec.js",
+    "dist/tests/stats-recovery.spec.js"
+   ]
+  },
+  "steps": {
+   "activation": {
+    "effectiveDropIns": [
+     "zz-114-runtime-142.conf",
+     "zz-115-bridge-history.conf",
+     "zz-116-stats-backlog.conf"
+    ],
+    "exactPins": 628,
+    "execStart": "/usr/bin/env --chdir=/srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/release PORT=4039 WORKER_METRICS_PORT=9469 STORAGE_ENGINE=kasumi KASUMI_PATH=/srv/services/pi-stats-recovery-20261107/kasumi-20261109/data/live KASUMI_NATIVE_MODULE=/srv/services/pi-stats-recovery-20261107/kasumi-20261109/tools/kasumi-live.node KASUMI_TRANSFER_RECEIPT=/srv/services/pi-stats-recovery-20261107/kasumi-20261109/rollout/transfer.json KASUMI_TRANSFER_SHA256=4fa9919623b24b8431b913580a592ea85e09e5981aea328129944c77027794f7 STATS_EARLIER_ACCOUNT_FILE=/srv/services/pi-stats-recovery-20261107/archived-network-counter-days-20261110/inputs/ad1318fe0a3c0a2e8cfd9eb96c63f6ef1ad5429e8b33050c59fbc8053b83e3b1/manifest.json STATS_EARLIER_ACCOUNT_SHA256=ad1318fe0a3c0a2e8cfd9eb96c63f6ef1ad5429e8b33050c59fbc8053b83e3b1 STATS_INCOMING_BRIDGE_FILE=/srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/inputs/b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3/manifest.json STATS_INCOMING_BRIDGE_SHA256=b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3 PUBLIC_BURN_HISTORY_PATH=/srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/inputs/e289ce86b8cfb90906867faaef18769e659acc983244f1aa9eda15a6c65317ac/manifest.json PUBLIC_BURN_HISTORY_SHA256=e289ce86b8cfb90906867faaef18769e659acc983244f1aa9eda15a6c65317ac STATS_ARCHIVED_COUNTER_FILE=/srv/services/pi-stats-recovery-20261107/verified-network-day-extension-20261110/inputs/c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22/counters.json STATS_ARCHIVED_COUNTER_SHA256=c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22 STATS_ACCOUNT_CREATION_FILE=/srv/services/pi-stats-recovery-20261107/account-creations-20261111/inputs/4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c/manifest.json STATS_ACCOUNT_CREATION_SHA256=4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c SORA_RECOVERY_RUNTIME_UPGRADES_FILE=/srv/services/pi-stats-recovery-20261107/runtime-142-20261120/inputs/8ab0cd70e28668e1a5e027ca7b416a93de0d730c7ddb6bb19ca65cf220e6f836/runtime-upgrades.json SORA_RECOVERY_RUNTIME_UPGRADES_SHA256=8ab0cd70e28668e1a5e027ca7b416a93de0d730c7ddb6bb19ca65cf220e6f836 ETH_BRIDGE_HISTORY_REPAIR_FILE=/srv/services/pi-stats-recovery-20261107/bridge-history-20261120/inputs/d23a3edcfe37b2190f8b25ada26e52fcbea91fdc5108064140401080c3a56a0a/bridge-history.json ETH_BRIDGE_HISTORY_REPAIR_SHA256=d23a3edcfe37b2190f8b25ada26e52fcbea91fdc5108064140401080c3a56a0a CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS=64 /opt/node-v24.22.2-linux-x64/bin/node --max-old-space-size=6144 /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/release/dist/src/combined.js",
+    "execStartPreAsIndexer": {
+     "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/bridge-history-20261120/ops/bridge.sha256": 0,
+     "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/runtime-142-20261120/ops/witness.sha256": 0,
+     "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/ops/backlog.sha256": 0
+    },
+    "previousControllerWithZz116": "{'refused': 'Pi unit config differs'}",
+    "processEnvironment": {
+     "backlog": "accepted",
+     "backlogSelectionWithBridgeProcess": "refused: incorrect active process data selection: CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS",
+     "bridge": "accepted"
+    },
+    "selected": "zz-116-stats-backlog.conf",
+    "systemdAnalyzeVerify": {
+     "exit": 0,
+     "output": ""
+    }
+   },
+   "baseline": {
+    "controller": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7",
+    "effectiveDropIns": [
+     "zz-113-runtime-141.conf",
+     "zz-114-runtime-142.conf",
+     "zz-115-bridge-history.conf"
+    ],
+    "exactPins": 326,
+    "execStartPre": [
+     "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/runtime-142-20261120/ops/witness.sha256",
+     "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/bridge-history-20261120/ops/bridge.sha256"
+    ],
+    "selected": "zz-115-bridge-history.conf"
+   },
+   "controllerRollback": {
+    "controllerEqualsBaseline": true,
+    "installed": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7",
+    "retained": [
+     "retained-controller-6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f",
+     "retained-controller-865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+    ],
+    "selected": "zz-115-bridge-history.conf",
+    "stageRetained": true,
+    "unitEqualsBaseline": true,
+    "unitFilesEqualBaseline": true
+   },
+   "controllerUpgrade": {
+    "installed": "6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f",
+    "retained": [
+     "retained-controller-865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+    ]
+   },
+   "layerRollback": {
+    "selected": "zz-115-bridge-history.conf",
+    "unitEqualsBaseline": true,
+    "unitFilesEqualBaseline": true
+   },
+   "stage": {
+    "checksumReadableByIndexer": true,
+    "created": 311,
+    "dropSha256": "207ba2c58f672c9c3c1dd4a63f6b34ae2adad5942fc0a0ac83512edfa5be3978",
+    "modesAndOwners": [
+     "0o640 0:pi-indexer",
+     "0o750 0:pi-indexer"
+    ],
+    "releaseFiles": 306,
+    "replaced": [
+     "dist/src/config.js",
+     "dist/src/worker/chain.js"
+    ],
+    "runtimeSha256": "794142192a6b3cef44bdb511da7e3b3e97ba0011dd632a9ed172b2a1f16eeccd",
+    "stage": "/srv/services/pi-stats-recovery-20261107/stats-backlog-20261125",
+    "systemdTouched": false,
+    "toleratedTestModuleChecks": 16,
+    "writerTouched": false
+   }
+  }
+ },
+ "matches": 68,
+ "mismatches": [],
+ "rows": [
+  {
+   "field": "controllerInventories.candidate",
+   "match": true,
+   "value": "6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f"
+  },
+  {
+   "field": "controllerInventories.installed",
+   "match": true,
+   "value": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+  },
+  {
+   "field": "replica.exactFiles",
+   "match": true,
+   "value": 364
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service",
+   "match": true,
+   "value": "host-only base unit (BASE_UNIT_PIN)"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/90-calendar.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/95-kasumi.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/96-public-burn.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/97-data-integrity.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/98-history-staking.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/99-activity-coverage.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-100-wire-suffix.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-101-closed-vaults.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-102-current-quotes.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-103-backed-books.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-104-historical-tonswap.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-106-verified-incoming.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-107-extended-incoming.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-108-earlier-accounts.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-108a-current-participation.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-109-complete-evidence-scopes.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-110-archived-network-days.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-111-verified-network-day-extension.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-112-account-creations.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-113-runtime-141.conf",
+   "match": true,
+   "value": "host-only earlier layer drop-in"
+  },
+  {
+   "field": "replica.standInFiles./srv/services/pi-stats-recovery-20261107/runtime-141-20261115/ops/runtime.json",
+   "match": true,
+   "value": "runtime-141 inventory reconstructed from the bridge inventory and the f9aa069 build"
+  },
+  {
+   "field": "replica.stubbedInheritedChecks",
+   "match": true,
+   "value": "<210 bytes, equal>"
+  },
+  {
+   "field": "replica.testModuleStandIns",
+   "match": true,
+   "value": "<337 bytes, equal>"
+  },
+  {
+   "field": "steps.activation.effectiveDropIns",
+   "match": true,
+   "value": [
+    "zz-114-runtime-142.conf",
+    "zz-115-bridge-history.conf",
+    "zz-116-stats-backlog.conf"
+   ]
+  },
+  {
+   "field": "steps.activation.exactPins",
+   "match": true,
+   "value": 628
+  },
+  {
+   "field": "steps.activation.execStart",
+   "match": true,
+   "value": "<2714 bytes, equal>"
+  },
+  {
+   "field": "steps.activation.execStartPreAsIndexer./usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/bridge-history-20261120/ops/bridge.sha256",
+   "match": true,
+   "value": 0
+  },
+  {
+   "field": "steps.activation.execStartPreAsIndexer./usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/runtime-142-20261120/ops/witness.sha256",
+   "match": true,
+   "value": 0
+  },
+  {
+   "field": "steps.activation.execStartPreAsIndexer./usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/ops/backlog.sha256",
+   "match": true,
+   "value": 0
+  },
+  {
+   "field": "steps.activation.previousControllerWithZz116",
+   "match": true,
+   "value": "{'refused': 'Pi unit config differs'}"
+  },
+  {
+   "field": "steps.activation.processEnvironment.backlog",
+   "match": true,
+   "value": "accepted"
+  },
+  {
+   "field": "steps.activation.processEnvironment.backlogSelectionWithBridgeProcess",
+   "match": true,
+   "value": "refused: incorrect active process data selection: CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS"
+  },
+  {
+   "field": "steps.activation.processEnvironment.bridge",
+   "match": true,
+   "value": "accepted"
+  },
+  {
+   "field": "steps.activation.selected",
+   "match": true,
+   "value": "zz-116-stats-backlog.conf"
+  },
+  {
+   "field": "steps.activation.systemdAnalyzeVerify.exit",
+   "match": true,
+   "value": 0
+  },
+  {
+   "field": "steps.activation.systemdAnalyzeVerify.output",
+   "match": true,
+   "value": ""
+  },
+  {
+   "field": "steps.baseline.controller",
+   "match": true,
+   "value": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+  },
+  {
+   "field": "steps.baseline.effectiveDropIns",
+   "match": true,
+   "value": [
+    "zz-113-runtime-141.conf",
+    "zz-114-runtime-142.conf",
+    "zz-115-bridge-history.conf"
+   ]
+  },
+  {
+   "field": "steps.baseline.exactPins",
+   "match": true,
+   "value": 326
+  },
+  {
+   "field": "steps.baseline.execStartPre",
+   "match": true,
+   "value": "<250 bytes, equal>"
+  },
+  {
+   "field": "steps.baseline.selected",
+   "match": true,
+   "value": "zz-115-bridge-history.conf"
+  },
+  {
+   "field": "steps.controllerRollback.controllerEqualsBaseline",
+   "match": true,
+   "value": true
+  },
+  {
+   "field": "steps.controllerRollback.installed",
+   "match": true,
+   "value": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+  },
+  {
+   "field": "steps.controllerRollback.retained",
+   "match": true,
+   "value": [
+    "retained-controller-6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f",
+    "retained-controller-865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+   ]
+  },
+  {
+   "field": "steps.controllerRollback.selected",
+   "match": true,
+   "value": "zz-115-bridge-history.conf"
+  },
+  {
+   "field": "steps.controllerRollback.stageRetained",
+   "match": true,
+   "value": true
+  },
+  {
+   "field": "steps.controllerRollback.unitEqualsBaseline",
+   "match": true,
+   "value": true
+  },
+  {
+   "field": "steps.controllerRollback.unitFilesEqualBaseline",
+   "match": true,
+   "value": true
+  },
+  {
+   "field": "steps.controllerUpgrade.installed",
+   "match": true,
+   "value": "6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f"
+  },
+  {
+   "field": "steps.controllerUpgrade.retained",
+   "match": true,
+   "value": [
+    "retained-controller-865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+   ]
+  },
+  {
+   "field": "steps.layerRollback.selected",
+   "match": true,
+   "value": "zz-115-bridge-history.conf"
+  },
+  {
+   "field": "steps.layerRollback.unitEqualsBaseline",
+   "match": true,
+   "value": true
+  },
+  {
+   "field": "steps.layerRollback.unitFilesEqualBaseline",
+   "match": true,
+   "value": true
+  },
+  {
+   "field": "steps.stage.checksumReadableByIndexer",
+   "match": true,
+   "value": true
+  },
+  {
+   "field": "steps.stage.created",
+   "match": true,
+   "value": 311
+  },
+  {
+   "field": "steps.stage.dropSha256",
+   "match": true,
+   "value": "207ba2c58f672c9c3c1dd4a63f6b34ae2adad5942fc0a0ac83512edfa5be3978"
+  },
+  {
+   "field": "steps.stage.modesAndOwners",
+   "match": true,
+   "value": [
+    "0o640 0:pi-indexer",
+    "0o750 0:pi-indexer"
+   ]
+  },
+  {
+   "field": "steps.stage.releaseFiles",
+   "match": true,
+   "value": 306
+  },
+  {
+   "field": "steps.stage.replaced",
+   "match": true,
+   "value": [
+    "dist/src/config.js",
+    "dist/src/worker/chain.js"
+   ]
+  },
+  {
+   "field": "steps.stage.runtimeSha256",
+   "match": true,
+   "value": "794142192a6b3cef44bdb511da7e3b3e97ba0011dd632a9ed172b2a1f16eeccd"
+  },
+  {
+   "field": "steps.stage.stage",
+   "match": true,
+   "value": "/srv/services/pi-stats-recovery-20261107/stats-backlog-20261125"
+  },
+  {
+   "field": "steps.stage.systemdTouched",
+   "match": true,
+   "value": false
+  },
+  {
+   "field": "steps.stage.toleratedTestModuleChecks",
+   "match": true,
+   "value": 16
+  },
+  {
+   "field": "steps.stage.writerTouched",
+   "match": true,
+   "value": false
+  }
+ ]
+}

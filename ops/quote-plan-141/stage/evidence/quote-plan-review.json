@@ -1,0 +1,362 @@
+{
+  "assets": {
+    "0x00019977e20516b9f7112cd8cfef1a5be2e5344d2ef1aa5bc92bbb503e81146e": {
+      "precision": 18,
+      "symbol": "FTT"
+    },
+    "0x00378f1c907c65cfacf46574ec5285e91fc3ef80276f730cffc8d6f66bf5229f": {
+      "precision": 18,
+      "symbol": "MEOW"
+    },
+    "0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "precision": 18,
+      "symbol": "XOR"
+    },
+    "0x0200060000000000000000000000000000000000000000000000000000000000": {
+      "precision": 18,
+      "symbol": "DAI"
+    },
+    "0x0200080000000000000000000000000000000000000000000000000000000000": {
+      "precision": 18,
+      "symbol": "XSTUSD"
+    },
+    "0x02000c0000000000000000000000000000000000000000000000000000000000": {
+      "precision": 18,
+      "symbol": "KUSD"
+    }
+  },
+  "block": "0xb5ba56e5b3c176ea54c874c1179b52391460ea61598772a20ed5533b27ed40a7",
+  "bookDirectoryComplete": true,
+  "books": {
+    "0-0x002d4e9e03f192cc33b128319a049f353db98fbf4d98f717fd0b7f66a0462142-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "0-0x00513be65493a7fc3e2128d4230061a530acf40478a4affa20bbba27a310673e-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "0-0x006a271832f44c93bd8692584d85415f0f3dccef9748fecd129442c8edcb4361-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Stop"
+    },
+    "0-0x0083a6b3fbc6edae06f115c8953ddd7cbfba0b74579d6ea190f96853073b76f4-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "0-0x00e8c8923623335128807857dfa38f9212e9803394a2c976e97245d7063bbe10-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "0-0x0200040000000000000000000000000000000000000000000000000000000000-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "0-0x0200050000000000000000000000000000000000000000000000000000000000-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "0-0x0200060000000000000000000000000000000000000000000000000000000000-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 1,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 1,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "0-0x0200070000000000000000000000000000000000000000000000000000000000-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "0-0x02000b0000000000000000000000000000000000000000000000000000000000-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "0-0x02000e0000000000000000000000000000000000000000000000000000000000-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "0-0x02000f0000000000000000000000000000000000000000000000000000000000-0x0200000000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "2-0x006a271832f44c93bd8692584d85415f0f3dccef9748fecd129442c8edcb4361-0x02000c0000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Stop"
+    },
+    "2-0x0083a6b3fbc6edae06f115c8953ddd7cbfba0b74579d6ea190f96853073b76f4-0x02000c0000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "2-0x00ef6658f79d8b560f77b7b20a5d7822f5bc22539c7b4056128258e5829da517-0x02000c0000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "2-0x0200060000000000000000000000000000000000000000000000000000000000-0x02000c0000000000000000000000000000000000000000000000000000000000": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Trade"
+    },
+    "3-0x0200040000000000000000000000000000000000000000000000000000000000-0x006a271832f44c93bd8692584d85415f0f3dccef9748fecd129442c8edcb4361": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Stop"
+    },
+    "3-0x0200050000000000000000000000000000000000000000000000000000000000-0x006a271832f44c93bd8692584d85415f0f3dccef9748fecd129442c8edcb4361": {
+      "askLevels": 0,
+      "bidLevels": 0,
+      "liveAsks": [],
+      "liveBids": [],
+      "missingOrders": 0,
+      "orders": 0,
+      "status": "Stop"
+    }
+  },
+  "changedFields": [
+    "block",
+    "codeHash",
+    "height"
+  ],
+  "codeHash": "0xca5328a1ad765f11685ef29312535ea5fa49dcfef028038fd61fa48d08deaef6",
+  "enactmentBlock": 28343400,
+  "height": 28392959,
+  "keysDerivedFromMetadata": {
+    "assets": 6,
+    "books": 18,
+    "pools": 4
+  },
+  "limitOrderPrefix": "0x4e04d9c3cc1e5a471e23399df978ca14489946c8ce2752c0ebce53f167f6ef2e",
+  "metadataAfter": {
+    "blake2": "0x03de65de49b4914a830acbb6c433b6c05788501082406065760b858e62efb7bb",
+    "gzipSha256": "7ca7e8822b08ed6c01cffc0cc2d0c37d3c6889f1e6562ea80d11f91f4af4dbda"
+  },
+  "metadataBefore": {
+    "blake2": "0x5b277f5ece9a2ca90240e5e02337fc2f92118d3e5924c039362e64f85559ace0",
+    "gzipSha256": "ee2af97dbec35c6e3ce32ccb0da90019f74c8503e8a8a73ef176ea22a10453b4"
+  },
+  "nodes": [
+    {
+      "blockHash": "0xb5ba56e5b3c176ea54c874c1179b52391460ea61598772a20ed5533b27ed40a7",
+      "codeHash": "0xca5328a1ad765f11685ef29312535ea5fa49dcfef028038fd61fa48d08deaef6",
+      "endpoint": "wss://ws.mof.sora.org",
+      "finalized": 28392959,
+      "metadataHash": "0x03de65de49b4914a830acbb6c433b6c05788501082406065760b858e62efb7bb",
+      "specVersion": 141,
+      "transactionVersion": 134
+    },
+    {
+      "blockHash": "0xb5ba56e5b3c176ea54c874c1179b52391460ea61598772a20ed5533b27ed40a7",
+      "codeHash": "0xca5328a1ad765f11685ef29312535ea5fa49dcfef028038fd61fa48d08deaef6",
+      "endpoint": "wss://mof2.sora.org/archive",
+      "finalized": 28392959,
+      "metadataHash": "0x03de65de49b4914a830acbb6c433b6c05788501082406065760b858e62efb7bb",
+      "specVersion": 141,
+      "transactionVersion": 134
+    }
+  ],
+  "orderEncoding": {
+    "levels": 1,
+    "missingOrders": 1,
+    "storedOrders": 0
+  },
+  "planSha256": "b6cad3d486355bf3847f344bb4f3e7409e5f846530f471488dc639c7d7be1669",
+  "previousCodeHash": "0x5585b306f87edbeeb7329f52ca23d709ad6f9d6bd10bb9c5a07de5a8a63a7bf3",
+  "previousPlanSha256": "ff16e50a2bf4d180a7f814b773ce5339af818551510538911ad4d810b5a0e83b",
+  "previousSpecVersion": 138,
+  "readOnly": true,
+  "reserves": {
+    "0x0200000000000000000000000000000000000000000000000000000000000000-0x00019977e20516b9f7112cd8cfef1a5be2e5344d2ef1aa5bc92bbb503e81146e": [
+      "707000000000000",
+      "65641414917895357"
+    ],
+    "0x0200000000000000000000000000000000000000000000000000000000000000-0x0200060000000000000000000000000000000000000000000000000000000000": [
+      "106208170120016471812",
+      "490932514507038771602"
+    ],
+    "0x0200000000000000000000000000000000000000000000000000000000000000-0x02000c0000000000000000000000000000000000000000000000000000000000": [
+      "28959868595845569933",
+      "221251444944697602641"
+    ],
+    "0x0200080000000000000000000000000000000000000000000000000000000000-0x00378f1c907c65cfacf46574ec5285e91fc3ef80276f730cffc8d6f66bf5229f": [
+      "1209352873356639658681",
+      "3547095868730789069004915120278"
+    ]
+  },
+  "runtimeUpgradesSha256": "11d2c6ef68cf3332d65da969eaa26f24b874bd897b26e4054fc672eaf25e63d7",
+  "schema": "pi-quote-plan-review-v1",
+  "specVersion": 141,
+  "storageShapes": {
+    "Assets.AssetInfosV2": {
+      "hashers": [
+        "Twox64Concat"
+      ],
+      "keyType": "{\"code\":\"[u8;32]\"}",
+      "modifier": "Default",
+      "shapeSha256After": "2d22069abd157492c4998daa6329a43d917ab4371d64b029f1a632affc5b67d6",
+      "shapeSha256Before": "2d22069abd157492c4998daa6329a43d917ab4371d64b029f1a632affc5b67d6",
+      "valueType": "{\"symbol\":\"Bytes\",\"name\":\"Bytes\",\"precision\":\"u8\",\"isMintable\":\"bool\",\"assetType\":\"CommonPrimitivesAssetType\",\"contentSource\":\"Option<Bytes>\",\"description\":\"Option<Bytes>\"}"
+    },
+    "OrderBook.Asks": {
+      "hashers": [
+        "Blake2_128Concat",
+        "Blake2_128Concat"
+      ],
+      "keyType": "(CommonPrimitivesOrderBookId,CommonBalanceUnit)",
+      "modifier": "Optional",
+      "shapeSha256After": "f09bb9a7857631fd370048ef8fe92ff9079b829de629e99927f9af6de20998b5",
+      "shapeSha256Before": "f09bb9a7857631fd370048ef8fe92ff9079b829de629e99927f9af6de20998b5",
+      "valueType": "Vec<u128>"
+    },
+    "OrderBook.Bids": {
+      "hashers": [
+        "Blake2_128Concat",
+        "Blake2_128Concat"
+      ],
+      "keyType": "(CommonPrimitivesOrderBookId,CommonBalanceUnit)",
+      "modifier": "Optional",
+      "shapeSha256After": "f09bb9a7857631fd370048ef8fe92ff9079b829de629e99927f9af6de20998b5",
+      "shapeSha256Before": "f09bb9a7857631fd370048ef8fe92ff9079b829de629e99927f9af6de20998b5",
+      "valueType": "Vec<u128>"
+    },
+    "OrderBook.LimitOrders": {
+      "hashers": [
+        "Blake2_128Concat",
+        "Blake2_128Concat"
+      ],
+      "keyType": "(CommonPrimitivesOrderBookId,u128)",
+      "modifier": "Optional",
+      "shapeSha256After": "934a58035dc4afb14ab8f2467af4f0600a2f75ccdc23b7551e2b417b048cafc3",
+      "shapeSha256Before": "934a58035dc4afb14ab8f2467af4f0600a2f75ccdc23b7551e2b417b048cafc3",
+      "valueType": "{\"id\":\"u128\",\"owner\":\"AccountId32\",\"side\":\"CommonPrimitivesPriceVariant\",\"price\":\"CommonBalanceUnit\",\"originalAmount\":\"CommonBalanceUnit\",\"amount\":\"CommonBalanceUnit\",\"time\":\"u64\",\"lifespan\":\"u64\",\"expiresAt\":\"u32\"}"
+    },
+    "OrderBook.OrderBooks": {
+      "hashers": [
+        "Blake2_128Concat"
+      ],
+      "keyType": "{\"dexId\":\"u32\",\"base\":\"CommonPrimitivesAssetId32\",\"quote\":\"CommonPrimitivesAssetId32\"}",
+      "modifier": "Optional",
+      "shapeSha256After": "d36c996111225ab052d1d12a330edc40436a44ddd65f911d16edf0a382139ad1",
+      "shapeSha256Before": "d36c996111225ab052d1d12a330edc40436a44ddd65f911d16edf0a382139ad1",
+      "valueType": "{\"orderBookId\":\"CommonPrimitivesOrderBookId\",\"status\":\"OrderBookOrderBookStatus\",\"lastOrderId\":\"u128\",\"tickSize\":\"CommonBalanceUnit\",\"stepLotSize\":\"CommonBalanceUnit\",\"minLotSize\":\"CommonBalanceUnit\",\"maxLotSize\":\"CommonBalanceUnit\",\"techStatus\":\"OrderBookOrderBookTechStatus\"}"
+    },
+    "PoolXYK.Reserves": {
+      "hashers": [
+        "Blake2_128Concat",
+        "Blake2_128Concat"
+      ],
+      "keyType": "(CommonPrimitivesAssetId32,CommonPrimitivesAssetId32)",
+      "modifier": "Default",
+      "shapeSha256After": "c2899d2a990f222b4c1f2ceefadf93c2eeaf410ee2b26c4b6b8b121be0230196",
+      "shapeSha256Before": "c2899d2a990f222b4c1f2ceefadf93c2eeaf410ee2b26c4b6b8b121be0230196",
+      "valueType": "(u128,u128)"
+    }
+  },
+  "transactionVersion": 134,
+  "unchangedStorageShapes": true,
+  "witnessLayout": {
+    "amountBytes": [
+      83,
+      99
+    ],
+    "buySide": 0,
+    "expiresAtBytes": [
+      116,
+      120
+    ],
+    "idBytes": [
+      0,
+      16
+    ],
+    "limitOrderBytes": 120,
+    "priceBytes": [
+      49,
+      66
+    ],
+    "priceKeyBytes": 33,
+    "runtimes": [
+      138,
+      141
+    ],
+    "sellSide": 1,
+    "sideByte": 48
+  }
+}

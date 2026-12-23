@@ -1,0 +1,31 @@
+# VM attempt with commit 15214a5 (tool f5a8dc54...): console of run_offline.sh
+== setup
+{"liveActive": true, "livePreflights": [["ARTIFACTS.sha256", "0"], ["production", "0"], ["production", "0"], ["production", "0"], ["production", "0"], ["production", "0"], ["production", "0"], ["production", "0"], ["production", "0"], ["production", "0"], ["production", "0"], ["/srv/services/pi-stats-recovery-20261107/runtime-142-20261120/ops/witness.sha256", "0"], ["/srv/services/pi-stats-recovery-20261107/bridge-history-20261120/ops/bridge.sha256", "0"]]}
+== offline rehearsal
+== placeholderRefused: exit 1 ValueError: placeholder pins remain for compare.mjs, kasumi-live-readonly.node, lib/allowlist.mjs, lib/canonical.mjs, lib/engine.mjs, lib/evidence.mjs, lib/kasumi.mjs, lib/release.mjs; fill them from the final builds first
+== check: exit 0 
+start: unexpected exit 1: Enqueued anchor job 22776 pi-stats-backlog-rehearsal.service/start.
+Traceback (most recent call last):
+  File "/root/bundle-offline/ops/stats-backlog/private-rehearsal.py", line 4065, in <module>
+    main()
+  File "/root/bundle-offline/ops/stats-backlog/private-rehearsal.py", line 4061, in main
+    print(json.dumps(actions[args.command](), indent=1, sort_keys=True))
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/bundle-offline/ops/stats-backlog/private-rehearsal.py", line 1492, in start
+    start_monitored(UNIT, guard, entry, entry)
+  File "/root/bundle-offline/ops/stats-backlog/private-rehearsal.py", line 1016, in start_monitored
+    require(match is not None, f'systemd reported no start job for {unit}: {out[-400:]}')
+  File "/root/bundle-offline/ops/stats-backlog/private-rehearsal.py", line 268, in require
+    raise ValueError(message)
+ValueError: systemd reported no start job for pi-stats-backlog-rehearsal.service: 
+
+
+# Review by hand afterwards (operator path for "review it by hand"), in the VM:
+# 1. The run journal: phase failed, no startJob, no invocation (the job line was on stderr, which run() did not read).
+# 2. `cleanup` refused: "pi-stats-backlog-rehearsal.service is active without an invocation this run recorded or witnessed; review it by hand".
+# 3. PID 1's messages for the job the console shows (journalctl -o json _PID=1 UNIT=pi-stats-backlog-rehearsal.service JOB_ID=22776):
+22776 5b5a53c52e2140d8b8494c9d0be4e910 Starting pi-stats-backlog-rehearsal.service - Pi canonical Stats writer (disposable rehearsal stand-in)...
+22776 5b5a53c52e2140d8b8494c9d0be4e910 Started pi-stats-backlog-rehearsal.service - Pi canonical Stats writer (disposable rehearsal stand-in).
+# 4. That invocation was the active one; it was stopped by hand (systemctl stop), leaving ActiveState=inactive and no Job.
+# 5. The tool's `cleanup` then removed the run completely ("unexplained": [], unit not-found).
+# Fix: run() reads standard error for `systemctl --show-transaction` (with SYSTEMD_LOG_LEVEL=info, SYSTEMD_LOG_TARGET=console).

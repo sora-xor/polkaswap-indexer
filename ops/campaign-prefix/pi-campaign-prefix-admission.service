@@ -1,0 +1,14 @@
+[Unit]
+Description=Admit a completely verified historical TONSWAP campaign prefix on Pi
+After=network-online.target nginx.service pi-canonical-stats-live.service pi-campaign-prefix-boot-recovery.service
+ConditionPathExists=/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/ARTIFACTS.sha256
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release
+ExecStartPre=/usr/bin/sha256sum --strict --status -c ARTIFACTS.sha256
+ExecStart=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py run
+ExecStopPost=/bin/sh -ec '/usr/bin/sha256sum --strict --status -c ARTIFACTS.sha256 && exec /usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py recover'
+TimeoutStartSec=40min
+TimeoutStopSec=25min
+Nice=10

@@ -1,0 +1,737 @@
+{
+  "frontendCommit": "1ac1cffd1d8486a16c7fafee26db380365f6a214",
+  "frontendWorkingTree": "DIRTY: 1154 modified/untracked paths on branch codex/polkaswap-wallet-password-fix. Documents were read from the working tree, not from the HEAD commit (HEAD predates e.g. publicBurnActivity.ts, capabilities.ts and network/archivedCounts.ts, which are untracked or modified).",
+  "generatedWith": {
+    "documentText": "gql-tagged documents were evaluated with the frontend's own @urql/core@6.0.3 gql(); the text urql puts on the wire is document.loc.source.body (the @0no-co/graphql.web print of the parsed template, fragments appended). Raw fetch() documents are the verbatim template strings.",
+    "placeholders": "$NOW = floor(Date.now()/1000) in the browser; $NOW_HOUR / $NOW_DAY = start of the current UTC hour / day; \"$NOW-86400\" style strings are integer expressions to substitute.",
+    "assumptions": "env.json as shipped: NETWORK_TYPE \"Prod\", POLKASWAP_INDEXER_ENDPOINT https://pi.soramitsu.io/graphql; fresh browser profile (no saved layouts), desktop viewport, no wallet connected.",
+    "schemaValidatedAgainst": "new-src/dist/src/graphql/schema.js (typeDefs) with graphql parse + validate + variable coercion"
+  },
+  "queries": [
+    {
+      "route": "global",
+      "name": "global.PolkaswapExactFiatPriceStreamQuery",
+      "source": "src/lib/soraneo-wallet/src/services/indexer/polkaswap/queries/fiatPrice.ts:35-39; src/lib/soraneo-wallet/src/services/indexer/polkaswap/explorer/index.ts:21-33 (supportsExactPrices); src/lib/soraneo-wallet/src/services/indexer/polkaswap/explorer/modules/price.ts:24-30,44-52; src/stores/wallet/index.ts:798-804,867-874,1357-1371; src/lib/soraneo-wallet/src/bootstrap.ts:194; src/app/shell/useAppShell.ts:818-826",
+      "query": "query PolkaswapExactFiatPriceStreamQuery {\n  data: updatesStream(id: \n\"price\") {\n    block\n    pricesExact\n  }\n}",
+      "variables": {},
+      "paginates": false,
+      "notes": "Sent on every route at app start (walletStore.selectIndexer -> subscribeOnFiatPrice -> getFiatPriceObject): first as the capability probe supportsExactPrices() (result cached 60 s per endpoint), then again to read the prices. selectIndexer is invoked by both the wallet bootstrap and the app-shell bootstrap, so 2-4 identical requests are normal. Errors whose extensions.code is STATS_CORE_NOT_READY are retried (3 attempts, 1 s / 2 s back-off). If the response carries no `data` key (e.g. schema rejects pricesExact) the frontend falls back to PolkaswapFiatPriceQuery (+ PolkaswapFiatPriceStreamQuery).",
+      "operationName": "PolkaswapExactFiatPriceStreamQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 248 => GET",
+      "conditional": null,
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "global",
+      "name": "global.PolkaswapFiatPriceQuery.fallback",
+      "source": "src/lib/soraneo-wallet/src/services/indexer/polkaswap/queries/fiatPrice.ts:8-23 (+ src/lib/soraneo-wallet/src/services/indexer/fragments/pageInfo.ts:5-12); src/lib/soraneo-wallet/src/services/indexer/polkaswap/explorer/modules/price.ts:31-36; src/lib/soraneo-wallet/src/services/indexer/polkaswap/explorer/index.ts:50-90 (fetchAllEntities)",
+      "query": "query PolkaswapFiatPriceQuery($after: Cursor = \n\"\", $first: Int = 100) {\n  data: assets(\n    first: $first\n    after: $after\n    filter: {priceUSD: {greaterThan: \n\"0\"}}\n  ) {\n    pageInfo {\n      ...PageInfoFragment\n    }\n    edges {\n      node {\n        id\n        priceUSD\n      }\n    }\n  }\n}\nfragment PageInfoFragment on PageInfo {\n  hasNextPage\n  hasPreviousPage\n  startCursor\n  endCursor\n}",
+      "variables": {
+        "after": ""
+      },
+      "paginates": true,
+      "notes": "fetchAllEntities(FiatPriceQuery, {}) sends {after: \"\"} on the first page ($first uses its default 100) and then after=<pageInfo.endCursor> while hasNextPage.",
+      "operationName": "PolkaswapFiatPriceQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 633 => GET",
+      "conditional": "Only when the exact-price probe reports no support (query error on updatesStream.pricesExact).",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "global",
+      "name": "global.PolkaswapFiatPriceStreamQuery.fallback",
+      "source": "src/lib/soraneo-wallet/src/services/indexer/polkaswap/queries/fiatPrice.ts:25-32; src/lib/soraneo-wallet/src/services/indexer/polkaswap/explorer/modules/price.ts:44-64",
+      "query": "query PolkaswapFiatPriceStreamQuery {\n  data: updatesStream(id: \n\"price\") {\n    block\n    data\n  }\n}",
+      "variables": {},
+      "paginates": false,
+      "notes": "Not sent against an indexer that answers the exact price stream query.",
+      "operationName": "PolkaswapFiatPriceStreamQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 231 => GET",
+      "conditional": "Only on the legacy (non-exact) path: when the assets snapshot above is empty, or when a websocket price update arrives without prices.",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "global",
+      "name": "global.PolkaswapIndexerStreamBlockQuery",
+      "source": "src/indexer/queries/latestIndexedBlock.ts:28-34; src/indexer/queries/latestIndexedBlock.ts:76-84; src/components/App/Footer/AppFooter.vue:306-340",
+      "query": "query PolkaswapIndexerStreamBlockQuery {\n  data: updatesStream(id: \n\"chainState\") {\n    block\n  }\n}",
+      "variables": {},
+      "paginates": false,
+      "notes": "Footer \"latest indexed block\": on mount and every 30 s on every route.",
+      "operationName": "PolkaswapIndexerStreamBlockQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 231 => GET",
+      "conditional": null,
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "global",
+      "name": "global.PolkaswapLatestIndexedBlockQuery.fallback",
+      "source": "src/indexer/queries/latestIndexedBlock.ts:36-46; src/indexer/queries/latestIndexedBlock.ts:76-84",
+      "query": "query PolkaswapLatestIndexedBlockQuery {\n  data: historyElements(first: 1, orderBy: [BLOCK_HEIGHT_DESC, ID_DESC]) {\n    edges {\n      node {\n        blockHeight\n      }\n    }\n  }\n}",
+      "variables": {},
+      "paginates": false,
+      "notes": "explorer.fetchEntities(query) with no variables (urql sends variables {}).",
+      "operationName": "PolkaswapLatestIndexedBlockQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 332 => GET",
+      "conditional": "Only when updatesStream(id:\"chainState\").block is null/unparseable.",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "global",
+      "name": "global.IndexerCapabilities.rawFetch",
+      "source": "src/indexer/queries/capabilities.ts:21-24; src/indexer/queries/capabilities.ts:101-118 (requireEndpointEntitlements); src/indexer/queries/tonswapBurn.ts:147-160,201; src/features/misc/composables/useTonswapCampaignStatus.ts:55-63,110-116; src/components/App/Menu/AppMenu.vue:158",
+      "query": "query IndexerCapabilities {\n  indexerCapabilities { schemaVersion mode genesisHash policyHash statsReady historyReady currentViewsReady\n    entitlementsReady indexedBlock indexedBlockHash reason }\n}",
+      "variables": {},
+      "paginates": false,
+      "notes": "Sidebar menu poll on every route: first read 2.5 s after mount, then every 60 s (5 s..60 s back-off after a failure). The text is the raw template string, newlines and indentation included. The same request is repeated after the last TonswapBurnSnapshot page.",
+      "operationName": "IndexerCapabilities",
+      "operationType": "query",
+      "transport": "window.fetch JSON POST {query[, variables]} (no operationName; credentials omit, cache no-store); body is exactly {\"query\": <text>} with no variables key",
+      "conditional": "NETWORK_TYPE === \"Prod\" only (sidebar TONSWAP status poll).",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "global",
+      "name": "global.TonswapBurnSnapshot",
+      "source": "src/indexer/queries/tonswapBurn.ts:15-22; src/indexer/queries/tonswapBurn.ts:161-226",
+      "query": "query TonswapBurnSnapshot($after: Cursor, $atBlock: Int, $allowStale: Boolean) {\n  tonswapBurnSnapshot(first: 100, after: $after, atBlock: $atBlock, allowStale: $allowStale) {\n    genesisHash startBlock indexedThroughBlock checkpointBlock checkpointTimestamp fresh\n    recoveryPolicyHash postForkAnchorBlock postForkAnchorHash\n    nodes { address amount assetId blockHeight campaign extrinsicIndex txHash receiptId blockHash eventIndex originalAddress claimOwner recoveryPolicyHash claimStatus }\n    pageInfo { hasNextPage endCursor }\n  }\n}",
+      "variables": {
+        "after": null,
+        "allowStale": true
+      },
+      "paginates": true,
+      "notes": "First page body: {\"query\":..., \"variables\":{\"after\":null,\"allowStale\":true}} (atBlock is undefined and dropped by JSON.stringify). Following pages: after=<pageInfo.endCursor>, atBlock=<indexedThroughBlock of page 1>, allowStale=true; first:100 is hard-coded in the document.",
+      "operationName": "TonswapBurnSnapshot",
+      "operationType": "query",
+      "transport": "window.fetch JSON POST {query[, variables]} (no operationName; credentials omit, cache no-store)",
+      "conditional": "Only when the preceding IndexerCapabilities answer passes parseEntitlementCapabilities: schemaVersion 1, mainnet genesis, mode \"full-recovery\", policyHash 0x1f4e1142...cdbb, entitlementsReady true, indexedBlock >= 28194043 (src/indexer/queries/capabilities.ts:36-73). In mode \"canonical-stats-history\" it is never sent.",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.NetworkChartCreationFlows.current",
+      "source": "src/indexer/queries/network/volume.ts:53-88 rewritten by withAccountCreations src/indexer/queries/network/volume.ts:126-152; calendar() src/indexer/queries/network/volume.ts:237-275; readNetworkPeriodCounts src/indexer/queries/network/volume.ts:497-530; src/features/misc/components/stats/NetworkStats.vue:136,204-231,237-258",
+      "query": "query NetworkChartCreationFlows($after: Cursor, $type: SnapshotType!, $start: Int!, $end: Int!) {\n  data: networkSnapshots(\n    first: 100\n    after: $after\n    orderBy: TIMESTAMP_DESC\n    filter: {and: [{type: {equalTo: $type}}, {timestamp: {greaterThanOrEqualTo: $start}}, {timestamp: {lessThanOrEqualTo: $end}}]}\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        id\n        timestamp\n        volumeUSD\n        fees\n        accounts: accountCreations\n        transactions\n        bridgeIncomingTransactions\n        bridgeOutgoingTransactions\n        flowAggregation\n        flowBucketStart\n        flowBucketEnd\n      }\n    }\n  }\n}",
+      "variables": {
+        "type": "HOUR",
+        "start": "$NOW-86400",
+        "end": "$NOW",
+        "after": null
+      },
+      "paginates": true,
+      "notes": "NetworkStats widget, current period. default Stats filter is NETWORK_STATS_FILTERS[0] = \"1D\" {type: HOUR, count: 24} (src/consts/snapshots.ts:21-26,65-73); createStatsRange(Date.now(), 3600, 24) => from=$NOW, to=$NOW-86400, previousFrom=$NOW-86400, previousTo=$NOW-172800 (src/features/misc/components/stats/range.ts:13-24). calendar() sends start = range.start - 1 = to, end = from, after = null on the first page; later pages use after=<endCursor> (first:100, at most ceil(25/100)+2 = 3 primary requests). The document is built at runtime: graphql-js visit/print renames the operation and aliases accounts -> \"accounts: accountCreations\", then urql re-prints it. If this document is rejected the widget retries once and then re-reads with the legacy NetworkChartFlows document through the same POST session.",
+      "operationName": "NetworkChartCreationFlows",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; captureNetworkOnly() session => always JSON POST (preferGetMethod:false, cache no-store, credentials omit, accept application/json)",
+      "conditional": "NETWORK_TYPE === \"Prod\" (accountMetric \"creation\"); other networks send NetworkChartFlows instead.",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.NetworkChartCreationFlows.previous",
+      "source": "same as stats.NetworkChartCreationFlows.current",
+      "query": "query NetworkChartCreationFlows($after: Cursor, $type: SnapshotType!, $start: Int!, $end: Int!) {\n  data: networkSnapshots(\n    first: 100\n    after: $after\n    orderBy: TIMESTAMP_DESC\n    filter: {and: [{type: {equalTo: $type}}, {timestamp: {greaterThanOrEqualTo: $start}}, {timestamp: {lessThanOrEqualTo: $end}}]}\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        id\n        timestamp\n        volumeUSD\n        fees\n        accounts: accountCreations\n        transactions\n        bridgeIncomingTransactions\n        bridgeOutgoingTransactions\n        flowAggregation\n        flowBucketStart\n        flowBucketEnd\n      }\n    }\n  }\n}",
+      "variables": {
+        "type": "HOUR",
+        "start": "$NOW-172800",
+        "end": "$NOW-86400",
+        "after": null
+      },
+      "paginates": true,
+      "notes": "NetworkStats widget, comparison period (previousTo, previousFrom]; issued in parallel with the current period.",
+      "operationName": "NetworkChartCreationFlows",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; captureNetworkOnly() session => always JSON POST (preferGetMethod:false, cache no-store, credentials omit, accept application/json)",
+      "conditional": "NETWORK_TYPE === \"Prod\".",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.NetworkAccountActivityQuery.current",
+      "source": "src/indexer/queries/network/stats.ts:15-21; src/indexer/queries/network/stats.ts:28-39; src/features/misc/components/stats/NetworkStats.vue:218-219",
+      "query": "query NetworkAccountActivityQuery($from: Int!, $to: Int!) {\n  data: networkAccountActivity(from: $from, to: $to) {\n    activeAccounts\n  }\n}",
+      "variables": {
+        "from": "$NOW",
+        "to": "$NOW-86399"
+      },
+      "paginates": false,
+      "notes": "fetchActiveAccounts(from, to + 1): the frontend's \"from\" is the upper (newest) bound and \"to\" the inclusive lower bound, so to = ($NOW-86400)+1. Retried once after 300 ms when the response is empty.",
+      "operationName": "NetworkAccountActivityQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 333 => GET",
+      "conditional": null,
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.NetworkAccountActivityQuery.previous",
+      "source": "same as stats.NetworkAccountActivityQuery.current",
+      "query": "query NetworkAccountActivityQuery($from: Int!, $to: Int!) {\n  data: networkAccountActivity(from: $from, to: $to) {\n    activeAccounts\n  }\n}",
+      "variables": {
+        "from": "$NOW-86400",
+        "to": "$NOW-172799"
+      },
+      "paginates": false,
+      "notes": "Comparison period: from = previousFrom, to = previousTo + 1.",
+      "operationName": "NetworkAccountActivityQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 333 => GET",
+      "conditional": null,
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.NetworkTvlQuery",
+      "source": "src/indexer/queries/network/tvl.ts:17-43; src/indexer/queries/network/tvl.ts:54-68; src/features/misc/components/stats/TvlChart.vue:64,137-147",
+      "query": "query NetworkTvlQuery($after: Cursor, $type: SnapshotType, $from: Int, $to: Int) {\n  data: networkSnapshots(\n    after: $after\n    orderBy: TIMESTAMP_DESC\n    filter: {and: [{type: {equalTo: $type}}, {timestamp: {lessThanOrEqualTo: $from}}, {timestamp: {greaterThanOrEqualTo: $to}}, {liquidityUSD: {greaterThan: \n\"0\"}}]}\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        timestamp\n        liquidityUSD\n      }\n    }\n  }\n}",
+      "variables": {
+        "from": "$NOW",
+        "to": "$NOW-86400",
+        "type": "HOUR",
+        "after": ""
+      },
+      "paginates": true,
+      "notes": "TVL chart. default Stats filter is NETWORK_STATS_FILTERS[0] = \"1D\" {type: HOUR, count: 24} (src/consts/snapshots.ts:21-26,65-73); createStatsRange(Date.now(), 3600, 24) => from=$NOW, to=$NOW-86400, previousFrom=$NOW-86400, previousTo=$NOW-172800 (src/features/misc/components/stats/range.ts:13-24). fetchAllEntities sends after \"\" first, then after=<endCursor> while hasNextPage; the document has no \"first\" argument (server default page size). The whole read is repeated once after 300 ms if it returns no rows.",
+      "operationName": "NetworkTvlQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 816 => GET",
+      "conditional": null,
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.NetworkChartFlows.current",
+      "source": "src/indexer/queries/network/volume.ts:53-88; calendar() src/indexer/queries/network/volume.ts:237-275; fetchData src/indexer/queries/network/volume.ts:440-456; src/features/misc/components/stats/BarChart.vue:80,169-195; src/features/misc/pages/StatsPage.vue:7-14",
+      "query": "query NetworkChartFlows($after: Cursor, $type: SnapshotType!, $start: Int!, $end: Int!) {\n  data: networkSnapshots(\n    first: 100\n    after: $after\n    orderBy: TIMESTAMP_DESC\n    filter: {and: [{type: {equalTo: $type}}, {timestamp: {greaterThanOrEqualTo: $start}}, {timestamp: {lessThanOrEqualTo: $end}}]}\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        id\n        timestamp\n        volumeUSD\n        fees\n        accounts\n        transactions\n        bridgeIncomingTransactions\n        bridgeOutgoingTransactions\n        flowAggregation\n        flowBucketStart\n        flowBucketEnd\n      }\n    }\n  }\n}",
+      "variables": {
+        "type": "HOUR",
+        "start": "$NOW-86400",
+        "end": "$NOW",
+        "after": null
+      },
+      "paginates": true,
+      "notes": "Sent twice with identical variables: once by the Volume bar chart and once by the Fees bar chart (same document, different field read client-side). default Stats filter is NETWORK_STATS_FILTERS[0] = \"1D\" {type: HOUR, count: 24} (src/consts/snapshots.ts:21-26,65-73); createStatsRange(Date.now(), 3600, 24) => from=$NOW, to=$NOW-86400, previousFrom=$NOW-86400, previousTo=$NOW-172800 (src/features/misc/components/stats/range.ts:13-24). start = to, end = from, after = null then <endCursor> (first:100).",
+      "operationName": "NetworkChartFlows",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 1012 => GET",
+      "conditional": null,
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.NetworkChartFlows.previous",
+      "source": "same as stats.NetworkChartFlows.current",
+      "query": "query NetworkChartFlows($after: Cursor, $type: SnapshotType!, $start: Int!, $end: Int!) {\n  data: networkSnapshots(\n    first: 100\n    after: $after\n    orderBy: TIMESTAMP_DESC\n    filter: {and: [{type: {equalTo: $type}}, {timestamp: {greaterThanOrEqualTo: $start}}, {timestamp: {lessThanOrEqualTo: $end}}]}\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        id\n        timestamp\n        volumeUSD\n        fees\n        accounts\n        transactions\n        bridgeIncomingTransactions\n        bridgeOutgoingTransactions\n        flowAggregation\n        flowBucketStart\n        flowBucketEnd\n      }\n    }\n  }\n}",
+      "variables": {
+        "type": "HOUR",
+        "start": "$NOW-172800",
+        "end": "$NOW-86400",
+        "after": null
+      },
+      "paginates": true,
+      "notes": "Comparison period for the Volume and Fees bar charts (sent twice, in parallel with the current period).",
+      "operationName": "NetworkChartFlows",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 1012 => GET",
+      "conditional": null,
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.AssetSupplyQuery.XOR",
+      "source": "src/indexer/queries/asset/supply.ts:27-55; src/indexer/queries/asset/supply.ts:112-124; src/components/shared/Widget/SupplyChart.vue:96,265-276; src/composables/useWidgetTokenSelect.ts:28 (default token XOR)",
+      "query": "query AssetSupplyQuery($after: Cursor, $type: SnapshotType, $id: String, $from: Int, $to: Int) {\n  data: assetSnapshots(\n    after: $after\n    orderBy: TIMESTAMP_DESC\n    filter: {and: [{type: {equalTo: $type}}, {assetId: {equalTo: $id}}, {timestamp: {lessThanOrEqualTo: $from}}, {timestamp: {greaterThanOrEqualTo: $to}}]}\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        timestamp\n        supply\n        mint\n        burn\n      }\n    }\n  }\n}",
+      "variables": {
+        "id": "0x0200000000000000000000000000000000000000000000000000000000000000",
+        "from": "$NOW",
+        "to": "$NOW-86400",
+        "type": "HOUR",
+        "after": ""
+      },
+      "paginates": true,
+      "notes": "Supply chart, default token XOR, default filter ASSET_SUPPLY_FILTERS[0] = \"1D\" {type: HOUR, count: 24}: now = floor(Date.now()/1000), aTime = now - 86400. fetchAllEntities: after \"\" then <endCursor>; no \"first\" argument.",
+      "operationName": "AssetSupplyQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 931 => GET",
+      "conditional": null,
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.NetworkChartGapAnchors.liveTail",
+      "source": "src/indexer/queries/network/volume.ts:155-178; recoverBlocks src/indexer/queries/network/volume.ts:296-345",
+      "query": "query NetworkChartGapAnchors($start: Int!, $end: Int!) {\n  before: networkSnapshots(\n    first: 1\n    orderBy: TIMESTAMP_DESC\n    filter: {type: {equalTo: BLOCK}, timestamp: {lessThan: $start}}\n  ) {\n    nodes {\n      id\n      timestamp\n    }\n  }\n  after: networkSnapshots(\n    first: 1\n    orderBy: TIMESTAMP_ASC\n    filter: {type: {equalTo: BLOCK}, timestamp: {greaterThan: $end}}\n  ) {\n    nodes {\n      id\n      timestamp\n    }\n  }\n}",
+      "variables": {
+        "start": "$NOW_HOUR",
+        "end": "$NOW"
+      },
+      "paginates": false,
+      "notes": "Sent by both bar charts (GET) and by the NetworkStats widget (POST session), once per gap and per period. When only the live tail is missing it is re-read up to 4 more times (after 6 s, 12 s, 24 s, 48 s) while no BLOCK snapshot newer than \"end\" exists. Budget: at most 24 recovery requests per read.",
+      "operationName": "NetworkChartGapAnchors",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST (bar charts) / POST session (NetworkStats widget). Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 730 => GET",
+      "conditional": "CONDITIONAL (data dependent): only sent when a calendar HOUR bucket is missing/rejected after the NetworkChart*Flows read. Variables are the missing gap [start,end] in unix seconds (adjacent missing hour buckets merged, clipped to the selection). Shown here for the live-tail gap (current UTC hour); the first partial bucket would be {start: $NOW-86399, end: end of that UTC hour}.",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.NetworkChartGapBlocks.liveTail",
+      "source": "src/indexer/queries/network/volume.ts:91-123; recoverBlocks src/indexer/queries/network/volume.ts:296-345",
+      "query": "query NetworkChartGapBlocks($after: Cursor, $start: Int!, $end: Int!) {\n  data: networkSnapshots(\n    first: 100\n    after: $after\n    orderBy: TIMESTAMP_DESC\n    filter: {and: [{type: {equalTo: BLOCK}}, {timestamp: {greaterThanOrEqualTo: $start}}, {timestamp: {lessThanOrEqualTo: $end}}]}\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        id\n        timestamp\n        volumeUSD\n        fees\n        accounts\n        transactions\n        bridgeIncomingTransactions\n        bridgeOutgoingTransactions\n      }\n    }\n  }\n}",
+      "variables": {
+        "start": "$NOW_HOUR",
+        "end": "$NOW",
+        "after": null
+      },
+      "paginates": true,
+      "notes": "Bar charts (Volume, Fees). after = null then <endCursor>, first:100.",
+      "operationName": "NetworkChartGapBlocks",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 886 => GET",
+      "conditional": "CONDITIONAL (data dependent): only sent when a calendar HOUR bucket is missing/rejected after the NetworkChart*Flows read. Variables are the missing gap [start,end] in unix seconds (adjacent missing hour buckets merged, clipped to the selection). Shown here for the live-tail gap (current UTC hour); the first partial bucket would be {start: $NOW-86399, end: end of that UTC hour}. Additionally requires both anchors to exist and to bracket 1..800 blocks.",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.NetworkChartCreationGapBlocks.liveTail",
+      "source": "src/indexer/queries/network/volume.ts:91-123 rewritten by withAccountCreations src/indexer/queries/network/volume.ts:126-152; recoverBlocks src/indexer/queries/network/volume.ts:296-345",
+      "query": "query NetworkChartCreationGapBlocks($after: Cursor, $start: Int!, $end: Int!) {\n  data: networkSnapshots(\n    first: 100\n    after: $after\n    orderBy: TIMESTAMP_DESC\n    filter: {and: [{type: {equalTo: BLOCK}}, {timestamp: {greaterThanOrEqualTo: $start}}, {timestamp: {lessThanOrEqualTo: $end}}]}\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        id\n        timestamp\n        volumeUSD\n        fees\n        accounts: accountCreations\n        transactions\n        bridgeIncomingTransactions\n        bridgeOutgoingTransactions\n      }\n    }\n  }\n}",
+      "variables": {
+        "start": "$NOW_HOUR",
+        "end": "$NOW",
+        "after": null
+      },
+      "paginates": true,
+      "notes": "NetworkStats widget variant (accounts aliased to accountCreations).",
+      "operationName": "NetworkChartCreationGapBlocks",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; captureNetworkOnly() session => always JSON POST (preferGetMethod:false, cache no-store, credentials omit, accept application/json)",
+      "conditional": "CONDITIONAL (data dependent): only sent when a calendar HOUR bucket is missing/rejected after the NetworkChart*Flows read. Variables are the missing gap [start,end] in unix seconds (adjacent missing hour buckets merged, clipped to the selection). Shown here for the live-tail gap (current UTC hour); the first partial bucket would be {start: $NOW-86399, end: end of that UTC hour}. Additionally requires both anchors to exist and to bracket 1..800 blocks. NETWORK_TYPE === \"Prod\".",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.VerifiedNetworkCounterDays.current",
+      "source": "src/indexer/queries/network/archivedCounts.ts:21-39; src/indexer/queries/network/volume.ts:531-548",
+      "query": "query VerifiedNetworkCounterDays($start: Int!, $end: Int!) {\n  days: verifiedNetworkCounterDays(start: $start, end: $end) {\n    start\n    end\n    transactions\n    bridgeIncomingTransactions\n    bridgeOutgoingTransactions\n  }\n  indexerCapabilities {\n    genesisHash\n    policyHash\n    mode\n    statsReady\n    historyReady\n    indexedBlock\n  }\n}",
+      "variables": {
+        "start": "$NOW-86399",
+        "end": "$NOW+1"
+      },
+      "paginates": false,
+      "notes": "Variables are {start: to + 1, end: from + 1} for the current period.",
+      "operationName": "VerifiedNetworkCounterDays",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; captureNetworkOnly() session => always JSON POST (preferGetMethod:false, cache no-store, credentials omit, accept application/json)",
+      "conditional": "Only when, after calendar + BLOCK recovery, some bucket of the period still lacks transactions / bridgeIncomingTransactions / bridgeOutgoingTransactions (NetworkStats widget, Prod).",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "stats",
+      "name": "stats.VerifiedNetworkCounterDays.previous",
+      "source": "same as stats.VerifiedNetworkCounterDays.current",
+      "query": "query VerifiedNetworkCounterDays($start: Int!, $end: Int!) {\n  days: verifiedNetworkCounterDays(start: $start, end: $end) {\n    start\n    end\n    transactions\n    bridgeIncomingTransactions\n    bridgeOutgoingTransactions\n  }\n  indexerCapabilities {\n    genesisHash\n    policyHash\n    mode\n    statsReady\n    historyReady\n    indexedBlock\n  }\n}",
+      "variables": {
+        "start": "$NOW-172799",
+        "end": "$NOW-86399"
+      },
+      "paginates": false,
+      "notes": "Variables are {start: previousTo + 1, end: previousFrom + 1}.",
+      "operationName": "VerifiedNetworkCounterDays",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; captureNetworkOnly() session => always JSON POST (preferGetMethod:false, cache no-store, credentials omit, accept application/json)",
+      "conditional": "Same condition, evaluated independently for the comparison period.",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "burn",
+      "name": "burn.IndexerCapabilities.urql",
+      "source": "src/indexer/queries/capabilities.ts:21-24 (gql(CAPABILITIES_QUERY_TEXT) at src/indexer/queries/capabilities.ts:25); requireEntitlements src/indexer/queries/capabilities.ts:86-99; src/features/misc/pages/BurnPage.vue:377-396,606-623",
+      "query": "query IndexerCapabilities {\n  indexerCapabilities {\n    schemaVersion\n    mode\n    genesisHash\n    policyHash\n    statsReady\n    historyReady\n    currentViewsReady\n    entitlementsReady\n    indexedBlock\n    indexedBlockHash\n    reason\n  }\n}",
+      "variables": {},
+      "paginates": false,
+      "notes": "BurnPage.fetchStatistics(): on mount and every 60 s. Same selection as the raw-fetch capability request but re-printed by urql and sent with operationName. When entitlements are admitted it is sent again before/after the XorBurnsQuery read (several times per refresh).",
+      "operationName": "IndexerCapabilities",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; captureNetworkOnly() session => always JSON POST (preferGetMethod:false, cache no-store, credentials omit, accept application/json)",
+      "conditional": null,
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "burn",
+      "name": "burn.XorBurnsQuery",
+      "source": "src/indexer/queries/burnXor.ts:260-289; fetchData src/indexer/queries/burnXor.ts:1162-1198; src/features/misc/pages/BurnPage.vue:399-407",
+      "query": "query XorBurnsQuery($after: Cursor = \n\"\", $first: Int = 100) {\n  data: xorBurns(first: $first, after: $after, orderBy: [ID_ASC]) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        id\n        address\n        amount\n        assetId\n        blockHeight\n        nexusRecipient\n        receiptId\n        blockHash\n        eventIndex\n        originalAddress\n        claimOwner\n        recoveryPolicyHash\n        claimStatus\n        campaign\n        extrinsicIndex\n        txHash\n      }\n    }\n  }\n}",
+      "variables": {
+        "after": ""
+      },
+      "paginates": true,
+      "notes": "fetchAllEntities(query, {}) => {after: \"\"}, $first defaults to 100, then after=<endCursor>. The block range (25043003..current block) is applied client-side. The historyElements-based XorBurnQuery in the same file is only reachable in capability mode \"legacy\", which parseEntitlementCapabilities rejects for the mainnet genesis, so it is not listed.",
+      "operationName": "XorBurnsQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; captureNetworkOnly() session => always JSON POST (preferGetMethod:false, cache no-store, credentials omit, accept application/json)",
+      "conditional": "Only when IndexerCapabilities passes parseEntitlementCapabilities (mode \"full-recovery\", approved policyHash, entitlementsReady, indexedBlock >= 28194043). With no wallet only the global read runs (the account read is skipped).",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "burn",
+      "name": "burn.PublicBurnActivity",
+      "source": "src/indexer/queries/publicBurnActivity.ts:14 (fields/capabilityFields src/indexer/queries/publicBurnActivity.ts:11-12); fetchPublicBurnActivity src/indexer/queries/publicBurnActivity.ts:74-101; src/features/misc/components/burn/PublicBurnActivity.vue:70-116; src/features/misc/pages/BurnPage.vue:7-10",
+      "query": "query PublicBurnActivity { publicBurnActivity { startBlock throughBlock throughTimestamp burnCount burnedXor tonswapCount tonswapXor } indexerCapabilities { genesisHash indexedBlock statsReady historyReady } }",
+      "variables": {},
+      "paginates": false,
+      "notes": "On mount and every 20 s while the tab is visible.",
+      "operationName": "PublicBurnActivity",
+      "operationType": "query",
+      "transport": "window.fetch JSON POST {query[, variables]} (no operationName; credentials omit, cache no-store); body is exactly {\"query\": <text>} with no variables key",
+      "conditional": "NETWORK_TYPE === \"Prod\" (the burn-activity section is not rendered otherwise).",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "burn",
+      "name": "burn.PublicTonswapCampaignActivity",
+      "source": "src/indexer/queries/publicBurnActivity.ts:15; same call path as burn.PublicBurnActivity with scope \"campaign\" (<public-burn-activity campaign-history />)",
+      "query": "query PublicTonswapCampaignActivity { publicTonswapCampaignActivity { startBlock throughBlock throughTimestamp burnCount burnedXor tonswapCount tonswapXor } indexerCapabilities { genesisHash indexedBlock statsReady historyReady } }",
+      "variables": {},
+      "paginates": false,
+      "notes": "On mount and every 20 s while the tab is visible.",
+      "operationName": "PublicTonswapCampaignActivity",
+      "operationType": "query",
+      "transport": "window.fetch JSON POST {query[, variables]} (no operationName; credentials omit, cache no-store); body is exactly {\"query\": <text>} with no variables key",
+      "conditional": "NETWORK_TYPE === \"Prod\".",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "burn",
+      "name": "burn.IndexerCapabilities.rawFetch",
+      "source": "src/indexer/queries/capabilities.ts:21-24; src/indexer/queries/capabilities.ts:101-118; src/indexer/queries/tonswapBurn.ts:147-160,201; src/features/misc/components/burn/TonswapBurnCampaign.vue:729-734,1095-1101,1239-1249",
+      "query": "query IndexerCapabilities {\n  indexerCapabilities { schemaVersion mode genesisHash policyHash statsReady historyReady currentViewsReady\n    entitlementsReady indexedBlock indexedBlockHash reason }\n}",
+      "variables": {},
+      "paginates": false,
+      "notes": "TonswapBurnCampaign.refreshSnapshot(): on mount, every 5 s, on each new chain block, and on focus/visibility. Identical to global.IndexerCapabilities.rawFetch (the sidebar poll keeps running too).",
+      "operationName": "IndexerCapabilities",
+      "operationType": "query",
+      "transport": "window.fetch JSON POST {query[, variables]} (no operationName; credentials omit, cache no-store); body is exactly {\"query\": <text>} with no variables key",
+      "conditional": "NETWORK_TYPE === \"Prod\".",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "burn",
+      "name": "burn.TonswapBurnSnapshot",
+      "source": "src/indexer/queries/tonswapBurn.ts:15-22; src/indexer/queries/tonswapBurn.ts:161-226; src/features/misc/components/burn/TonswapBurnCampaign.vue:729-734",
+      "query": "query TonswapBurnSnapshot($after: Cursor, $atBlock: Int, $allowStale: Boolean) {\n  tonswapBurnSnapshot(first: 100, after: $after, atBlock: $atBlock, allowStale: $allowStale) {\n    genesisHash startBlock indexedThroughBlock checkpointBlock checkpointTimestamp fresh\n    recoveryPolicyHash postForkAnchorBlock postForkAnchorHash\n    nodes { address amount assetId blockHeight campaign extrinsicIndex txHash receiptId blockHash eventIndex originalAddress claimOwner recoveryPolicyHash claimStatus }\n    pageInfo { hasNextPage endCursor }\n  }\n}",
+      "variables": {
+        "after": null,
+        "allowStale": true
+      },
+      "paginates": true,
+      "notes": "fetchTonswapBurnSnapshot() without requireFresh => allowStale: true. First page {after: null, allowStale: true}; next pages add after=<endCursor> and atBlock=<indexedThroughBlock>. Identical to global.TonswapBurnSnapshot.",
+      "operationName": "TonswapBurnSnapshot",
+      "operationType": "query",
+      "transport": "window.fetch JSON POST {query[, variables]} (no operationName; credentials omit, cache no-store)",
+      "conditional": "Only when the preceding raw IndexerCapabilities answer passes parseEntitlementCapabilities (mode \"full-recovery\", approved policyHash, entitlementsReady, indexedBlock >= 28194043).",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "swap",
+      "name": "swap.PolkaswapAssetPriceQuery.XOR.history",
+      "source": "src/indexer/queries/asset/price.ts:102-119; fetchAssetPriceData src/indexer/queries/asset/price.ts:82-91,123-152; src/components/shared/Widget/PriceChart.vue:148-166,266,590-651; src/features/swap/pages/SwapPage.vue:32-55; src/features/swap/constants/layout.ts:35-42; src/features/swap/stores/useSwapStore.ts:55-56",
+      "query": "query PolkaswapAssetPriceQuery($after: Cursor = \n\"\", $filter: AssetSnapshotFilter, $first: Int = null) {\n  data: assetSnapshots(\n    after: $after\n    first: $first\n    filter: $filter\n    orderBy: [TIMESTAMP_DESC]\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        priceUSD\n        closeEvidence\n        timestamp\n        volume\n      }\n    }\n  }\n}",
+      "variables": {
+        "filter": {
+          "assetId": {
+            "equalTo": "0x0200000000000000000000000000000000000000000000000000000000000000"
+          },
+          "type": {
+            "equalTo": "DEFAULT"
+          }
+        },
+        "first": 48
+      },
+      "paginates": false,
+      "notes": "Swap price chart. Default pair is XOR -> (no second token) (useSwapStore initial state tokenFromAddress = XOR, tokenToAddress = \"\"), so the chart requests the single entity XOR. Default chart filter is LINE_CHART_FILTERS[0] = \"5M\" {type: DEFAULT, count: 48}. \"after\" is undefined on the first request and therefore omitted (the document default $after = \"\" applies). Not a fetch-all loop: only if fewer than 48 usable candles come back (rows failing client validation are dropped) and hasNextPage is true does it continue with first=<remaining, max 100>, after=<endCursor>. Repeated once after 300 ms if no edges are returned.",
+      "operationName": "PolkaswapAssetPriceQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 801 => GET",
+      "conditional": "This closeEvidence variant is selected only when the configured endpoint string is exactly https://pi.soramitsu.io/graphql or https://mof.sora.org/graphql (supportsCloseEvidence, src/indexer/queries/asset/price.ts:92-99). Desktop layout only: at viewport widths <= the Desktop breakpoint the chart sits in a collapsed <details> and nothing is fetched until it is opened.",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "swap",
+      "name": "swap.PolkaswapAssetPriceQuery.XOR.latest",
+      "source": "src/indexer/queries/asset/price.ts:102-119; fetchDataLastUpdates src/components/shared/Widget/PriceChart.vue:653-668; poll src/components/shared/Widget/PriceChart.vue:180-187",
+      "query": "query PolkaswapAssetPriceQuery($after: Cursor = \n\"\", $filter: AssetSnapshotFilter, $first: Int = null) {\n  data: assetSnapshots(\n    after: $after\n    first: $first\n    filter: $filter\n    orderBy: [TIMESTAMP_DESC]\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        priceUSD\n        closeEvidence\n        timestamp\n        volume\n      }\n    }\n  }\n}",
+      "variables": {
+        "filter": {
+          "assetId": {
+            "equalTo": "0x0200000000000000000000000000000000000000000000000000000000000000"
+          },
+          "type": {
+            "equalTo": "DEFAULT"
+          }
+        },
+        "first": 1
+      },
+      "paginates": false,
+      "notes": "Periodic refresh of the newest candle: every 30 s (SYNC_INTERVAL * 5) after the initial history load.",
+      "operationName": "PolkaswapAssetPriceQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 800 => GET",
+      "conditional": "Same endpoint/viewport conditions as swap.PolkaswapAssetPriceQuery.XOR.history.",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "swap",
+      "name": "swap.PolkaswapAssetPriceQuery.XOR.history.noCloseEvidence",
+      "source": "src/indexer/queries/asset/price.ts:102-119; fetchAssetPriceData src/indexer/queries/asset/price.ts:82-91,123-152; src/components/shared/Widget/PriceChart.vue:148-166,266,590-651; src/features/swap/pages/SwapPage.vue:32-55; src/features/swap/constants/layout.ts:35-42; src/features/swap/stores/useSwapStore.ts:55-56",
+      "query": "query PolkaswapAssetPriceQuery($after: Cursor = \n\"\", $filter: AssetSnapshotFilter, $first: Int = null) {\n  data: assetSnapshots(\n    after: $after\n    first: $first\n    filter: $filter\n    orderBy: [TIMESTAMP_DESC]\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        priceUSD\n        timestamp\n        volume\n      }\n    }\n  }\n}",
+      "variables": {
+        "filter": {
+          "assetId": {
+            "equalTo": "0x0200000000000000000000000000000000000000000000000000000000000000"
+          },
+          "type": {
+            "equalTo": "DEFAULT"
+          }
+        },
+        "first": 48
+      },
+      "paginates": false,
+      "notes": "Swap price chart. Default pair is XOR -> (no second token) (useSwapStore initial state tokenFromAddress = XOR, tokenToAddress = \"\"), so the chart requests the single entity XOR. Default chart filter is LINE_CHART_FILTERS[0] = \"5M\" {type: DEFAULT, count: 48}. Identical except that the closeEvidence field is not selected.",
+      "operationName": "PolkaswapAssetPriceQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 777 => GET",
+      "conditional": "Variant sent instead of the closeEvidence one when the browser is configured with any other endpoint URL (e.g. a local http://127.0.0.1 copy).",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "swap",
+      "name": "swap.PolkaswapAssetPriceQuery.XOR.latest.noCloseEvidence",
+      "source": "src/indexer/queries/asset/price.ts:102-119; src/components/shared/Widget/PriceChart.vue:653-668,180-187",
+      "query": "query PolkaswapAssetPriceQuery($after: Cursor = \n\"\", $filter: AssetSnapshotFilter, $first: Int = null) {\n  data: assetSnapshots(\n    after: $after\n    first: $first\n    filter: $filter\n    orderBy: [TIMESTAMP_DESC]\n  ) {\n    pageInfo {\n      hasNextPage\n      endCursor\n    }\n    edges {\n      node {\n        priceUSD\n        timestamp\n        volume\n      }\n    }\n  }\n}",
+      "variables": {
+        "filter": {
+          "assetId": {
+            "equalTo": "0x0200000000000000000000000000000000000000000000000000000000000000"
+          },
+          "type": {
+            "equalTo": "DEFAULT"
+          }
+        },
+        "first": 1
+      },
+      "paginates": false,
+      "notes": "30 s refresh of the newest candle.",
+      "operationName": "PolkaswapAssetPriceQuery",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 776 => GET",
+      "conditional": "Non-production endpoint URL variant of swap.PolkaswapAssetPriceQuery.XOR.latest.",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    }
+  ],
+  "subscriptions": [
+    {
+      "route": "global",
+      "name": "global.PolkaswapPriceStreamSubscription",
+      "source": "src/lib/soraneo-wallet/src/services/indexer/polkaswap/subscriptions/stream.ts:7-15; src/lib/soraneo-wallet/src/services/indexer/polkaswap/explorer/modules/price.ts:66-77; src/stores/wallet/index.ts:845-865; src/lib/soraneo-wallet/src/services/indexer/polkaswap/client.ts:11-16",
+      "query": "subscription PolkaswapPriceStreamSubscription {\n  payload: updatesStreams(id: \n\"price\", mutation: [UPDATE, INSERT]) {\n    id\n    mutation_type\n    _entity\n  }\n}",
+      "variables": {},
+      "notes": "graphql-ws subscription over wss://<endpoint>. NOT opened when the endpoint host is pi.soramitsu.io (or mof.sora.org/graphql): shouldDisableSubscriptionWs() removes the subscription exchange for the production endpoint. Listed only because a browser pointed at another host (e.g. a local copy) would open it.",
+      "operationName": "PolkaswapPriceStreamSubscription",
+      "operationType": "subscription",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    },
+    {
+      "route": "global",
+      "name": "global.PolkaswapAssetRegistrationStreamSubscription",
+      "source": "src/lib/soraneo-wallet/src/services/indexer/polkaswap/subscriptions/stream.ts:17-25; src/lib/soraneo-wallet/src/services/indexer/polkaswap/explorer/modules/asset.ts:9-22; src/stores/wallet/index.ts:412-430",
+      "query": "subscription PolkaswapAssetRegistrationStreamSubscription {\n  payload: updatesStreams(id: \n\"assetRegistration\", mutation: [UPDATE, INSERT]) {\n    id\n    mutation_type\n    _entity\n  }\n}",
+      "variables": {},
+      "notes": "graphql-ws subscription; same production-host exclusion as the price stream subscription.",
+      "operationName": "PolkaswapAssetRegistrationStreamSubscription",
+      "operationType": "subscription",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    }
+  ],
+  "nonDefaultOptional": [
+    {
+      "route": "swap",
+      "name": "swap.optional.PolkaswapHistoryElements.swapTransactionsWidget",
+      "source": "src/lib/soraneo-wallet/src/services/indexer/polkaswap/queries/historyElements.ts:10-60 (+ src/lib/soraneo-wallet/src/services/indexer/fragments/pageInfo.ts:5-12); historyElementsFilter src/lib/soraneo-wallet/src/services/indexer/polkaswap/queries/historyElements.ts:608-696; src/features/swap/components/widgets/Transactions.vue:205,222-232,266-277; src/features/swap/constants/layout.ts:39",
+      "query": "query PolkaswapHistoryElements($first: Int = null, $last: Int = null, $offset: Int = null, $after: Cursor = \n\"\", $before: Cursor = \n\"\", $orderBy: [HistoryElementsOrderBy!] = [TIMESTAMP_DESC, ID_DESC], $filter: HistoryElementFilter) {\n  data: historyElements(\n    first: $first\n    last: $last\n    offset: $offset\n    before: $before\n    after: $after\n    orderBy: $orderBy\n    filter: $filter\n  ) {\n    edges {\n      node {\n        id\n        type\n        timestamp\n        blockHash\n        blockHeight\n        module\n        method\n        address\n        networkFee\n        execution\n        data\n        dataFrom\n        dataTo\n        calls {\n          nodes {\n            module\n            method\n            data\n          }\n        }\n      }\n    }\n    pageInfo {\n      ...PageInfoFragment\n    }\n    totalCount\n  }\n}\nfragment PageInfoFragment on PageInfo {\n  hasNextPage\n  hasPreviousPage\n  startCursor\n  endCursor\n}",
+      "variables": {
+        "filter": {
+          "and": [
+            {
+              "or": [
+                {
+                  "module": {
+                    "equalTo": "liquidityProxy"
+                  },
+                  "method": {
+                    "equalTo": "swap"
+                  }
+                }
+              ]
+            },
+            {
+              "dataAssets": {
+                "contains": "0x0200000000000000000000000000000000000000000000000000000000000000"
+              }
+            },
+            {
+              "timestamp": {
+                "greaterThan": "$NOW_DAY-604800"
+              }
+            }
+          ]
+        },
+        "first": 100,
+        "offset": 0
+      },
+      "paginates": false,
+      "notes": "timestamp = dayjs().subtract(1, \"week\").startOf(\"day\").unix() in the BROWSER-LOCAL time zone (shown as $NOW_DAY-604800 for a UTC browser). Default token XOR. Offset pagination (first 100, offset 100*(page-1)) driven by the UI, not a cursor loop. The other hidden swap widgets (token price chart, supply chart) reuse swap.PolkaswapAssetPriceQuery.* and stats.AssetSupplyQuery.XOR unchanged.",
+      "operationName": "PolkaswapHistoryElements",
+      "operationType": "query",
+      "transport": "urql client.query (fetchExchange only, requestPolicy network-only, no __typename injection); body/URL carries operationName; preferGetMethod default \"within-url-limit\" => HTTP GET ?query=&operationName=&variables= when the URL is <= 2047 chars, else JSON POST. Computed with https://pi.soramitsu.io/graphql and $NOW=1795644120: URL length 1654 => GET",
+      "conditional": "NOT sent by default: the \"Transactions\" swap widget is hidden in buildDefaultSwapWidgetsVisibility(); only after the user enables it in Customise.",
+      "schemaValidation": {
+        "parse": "ok",
+        "validate": "ok",
+        "variables": "ok"
+      }
+    }
+  ]
+}

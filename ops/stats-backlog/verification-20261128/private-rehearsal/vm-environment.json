@@ -1,0 +1,19 @@
+{
+ "configDiff": [
+  "--- lima.yaml before",
+  "+++ lima.yaml after",
+  "@@ -11,2 +11,2 @@",
+  "-- location: <earlier session scratch>/private",
+  "-  mountPoint: <earlier session scratch>/private",
+  "+- location: <scratch>/ctl28/vm",
+  "+  mountPoint: <scratch>/ctl28/vm"
+ ],
+ "configurationChange": "the one mount repointed to this session scratch (limactl edit --mount-only <scratch>/ctl28/vm:w), as the 26 November run recorded; the earlier mount directory no longer existed",
+ "cpus": 4,
+ "disk": 21474836480,
+ "downloads": "none (no Node runtime; the comparator is the recorded stand-in)",
+ "memory": 12884901888,
+ "otherUsers": "none: limactl list showed it Stopped and no process referenced it",
+ "statusBefore": "Stopped",
+ "vm": "pi-backlog-rehearsal"
+}

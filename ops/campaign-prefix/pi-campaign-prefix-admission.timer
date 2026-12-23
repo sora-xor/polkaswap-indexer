@@ -1,0 +1,11 @@
+[Unit]
+Description=Look for an independently sealed historical TONSWAP checkpoint
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=15min
+AccuracySec=1min
+Unit=pi-campaign-prefix-admission.service
+
+[Install]
+WantedBy=timers.target

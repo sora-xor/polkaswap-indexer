@@ -1,0 +1,66 @@
+{
+ "app": "/srv/services/pi-stats-recovery-20261107/stats-backlog-20261125",
+ "exactPins": 628,
+ "oldControllerWithZz116": "{'refused': 'Pi unit config differs'}",
+ "processEnvironment": {
+  "backlog": "accepted",
+  "backlogSelectionWithBridgeProcess": "refused: incorrect active process data selection: CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS",
+  "bridge": "accepted"
+ },
+ "selected": "zz-116-stats-backlog.conf",
+ "sha256sumPreStarts": {
+  "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/bridge-history-20261120/ops/bridge.sha256": 0,
+  "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/runtime-142-20261120/ops/witness.sha256": 0,
+  "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/ops/backlog.sha256": 0
+ },
+ "standInPins": 165,
+ "stubbedInheritedChecks": [
+  "verify_account_launch",
+  "verify_appended_witness",
+  "verify_archived_inputs",
+  "verify_complete_evidence",
+  "verify_counter_extension",
+  "verify_creation_inputs",
+  "verify_upgrade_inputs",
+  "verify_witness_launch"
+ ],
+ "systemdAnalyze": {
+  "exit": 0,
+  "output": ""
+ },
+ "unit": {
+  "dropIns": [
+   "90-calendar.conf",
+   "95-kasumi.conf",
+   "96-public-burn.conf",
+   "97-data-integrity.conf",
+   "98-history-staking.conf",
+   "99-activity-coverage.conf",
+   "zz-100-wire-suffix.conf",
+   "zz-101-closed-vaults.conf",
+   "zz-102-current-quotes.conf",
+   "zz-103-backed-books.conf",
+   "zz-104-historical-tonswap.conf",
+   "zz-106-verified-incoming.conf",
+   "zz-107-extended-incoming.conf",
+   "zz-108-earlier-accounts.conf",
+   "zz-108a-current-participation.conf",
+   "zz-109-complete-evidence-scopes.conf",
+   "zz-110-archived-network-days.conf",
+   "zz-111-verified-network-day-extension.conf",
+   "zz-112-account-creations.conf",
+   "zz-113-runtime-141.conf",
+   "zz-114-runtime-142.conf",
+   "zz-115-bridge-history.conf",
+   "zz-116-stats-backlog.conf"
+  ],
+  "execStart": [
+   "/usr/bin/env --chdir=/srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/release PORT=4039 WORKER_METRICS_PORT=9469 STORAGE_ENGINE=kasumi KASUMI_PATH=/srv/services/pi-stats-recovery-20261107/kasumi-20261109/data/live KASUMI_NATIVE_MODULE=/srv/services/pi-stats-recovery-20261107/kasumi-20261109/tools/kasumi-live.node KASUMI_TRANSFER_RECEIPT=/srv/services/pi-stats-recovery-20261107/kasumi-20261109/rollout/transfer.json KASUMI_TRANSFER_SHA256=4fa9919623b24b8431b913580a592ea85e09e5981aea328129944c77027794f7 STATS_EARLIER_ACCOUNT_FILE=/srv/services/pi-stats-recovery-20261107/archived-network-counter-days-20261110/inputs/ad1318fe0a3c0a2e8cfd9eb96c63f6ef1ad5429e8b33050c59fbc8053b83e3b1/manifest.json STATS_EARLIER_ACCOUNT_SHA256=ad1318fe0a3c0a2e8cfd9eb96c63f6ef1ad5429e8b33050c59fbc8053b83e3b1 STATS_INCOMING_BRIDGE_FILE=/srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/inputs/b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3/manifest.json STATS_INCOMING_BRIDGE_SHA256=b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3 PUBLIC_BURN_HISTORY_PATH=/srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/inputs/e289ce86b8cfb90906867faaef18769e659acc983244f1aa9eda15a6c65317ac/manifest.json PUBLIC_BURN_HISTORY_SHA256=e289ce86b8cfb90906867faaef18769e659acc983244f1aa9eda15a6c65317ac STATS_ARCHIVED_COUNTER_FILE=/srv/services/pi-stats-recovery-20261107/verified-network-day-extension-20261110/inputs/c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22/counters.json STATS_ARCHIVED_COUNTER_SHA256=c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22 STATS_ACCOUNT_CREATION_FILE=/srv/services/pi-stats-recovery-20261107/account-creations-20261111/inputs/4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c/manifest.json STATS_ACCOUNT_CREATION_SHA256=4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c SORA_RECOVERY_RUNTIME_UPGRADES_FILE=/srv/services/pi-stats-recovery-20261107/runtime-142-20261120/inputs/8ab0cd70e28668e1a5e027ca7b416a93de0d730c7ddb6bb19ca65cf220e6f836/runtime-upgrades.json SORA_RECOVERY_RUNTIME_UPGRADES_SHA256=8ab0cd70e28668e1a5e027ca7b416a93de0d730c7ddb6bb19ca65cf220e6f836 ETH_BRIDGE_HISTORY_REPAIR_FILE=/srv/services/pi-stats-recovery-20261107/bridge-history-20261120/inputs/d23a3edcfe37b2190f8b25ada26e52fcbea91fdc5108064140401080c3a56a0a/bridge-history.json ETH_BRIDGE_HISTORY_REPAIR_SHA256=d23a3edcfe37b2190f8b25ada26e52fcbea91fdc5108064140401080c3a56a0a CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS=64 /opt/node-v24.22.2-linux-x64/bin/node --max-old-space-size=6144 /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/release/dist/src/combined.js"
+  ],
+  "execStartPre": [
+   "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/runtime-142-20261120/ops/witness.sha256",
+   "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/bridge-history-20261120/ops/bridge.sha256",
+   "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/ops/backlog.sha256"
+  ]
+ }
+}

@@ -1,0 +1,99 @@
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/worker-v3-cache2/live-preflight.py 646fce00c2965b1bd2848e12e10f1318fb936bd3fc7a59dd561fb22eefbcb202
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/ops/calendar-release/overlay.py check 21c748b34579a478358e910837fb9996af284bb6f8bf0e72ac7a54b778f64cbd
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/kasumi-20261109/rollout/release-check.py 2884d918fd072a2947c701e01ccb31b11070c05f0f3f10c81c836f783c5c770b 4fa9919623b24b8431b913580a592ea85e09e5981aea328129944c77027794f7
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py 6ed306342563791cf1cc089af47d41fd7679bb6ab67c6b698ddaefbd1f1ad58d production
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py ba8706909c05a96b2b6d6aa1c28943ca858d5c023e4be59f022b33a8e0bf4e3c production
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py dddf33fda3ae022938271d679687b660dbbc466b8c9ef4d474fe0d0b7fb75060 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py 31bb9cada5d1d53d87cccca46022340e7d3670bee1cf591e06ca12a14ccdcfd1 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py 421435c473ff13a181e94c6f996e5394466826dcc1ed2d3f233ce99eccedc2cf production
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py c289cc3f88a089a85a24ef2e7f3e3d7a297851896c5bf4300ca8998648def075 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py 2d793ad3a2a00355b2372d085bd51f26bb20e4dc6c84825858101adda886050d production
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py a26eeb398f63e1d035f6cfa3cf823b28b7be7c34e976bee205267f4e43af4bf2 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py 541fab92d870e4619825a3dc6f886ed14df2928fcba0432a1e8df603b2451678 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/env
+   argv[]=/usr/bin/env --chdir=/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release /usr/bin/sha256sum --strict --status -c ARTIFACTS.sha256
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py preflight 19142694c3084918f435dba65aeb0279854b0e68347c79a7a947f92e74d2a569 4375de969929d5bd055ba9b8be66f3b23951abc86428f52d0012aa4141a0b9a6 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/verified-incoming-bridge-20261109/ops/preflight.py eb03f44004657e06a154564e8fbc2adacb929d551d32cc42578788c8a97f93d4 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/sha256sum
+   argv[]=/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/incoming-bridge-extension-20261110/ops/preflight.sha256
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/incoming-bridge-extension-20261110/ops/preflight.py 2dd89907868b73f36a77d22db4b60fb96b70b8675c4dc80de7a5ab15059f2c8b production
+   flags=
+ExecStartPreEx={ path=/usr/bin/sha256sum
+   argv[]=/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/earlier-account-participation-20261110/ops/preflight.sha256
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/earlier-account-participation-20261110/ops/preflight.py b413d7d2ff7e51e5733a2255fa34466796da137d52cf303bfc700e060175c3b6 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/sha256sum
+   argv[]=/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/current-signer-evidence-20261110/ops/preflight.sha256
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/current-signer-evidence-20261110/ops/preflight.py 6460428d318d7cdf8c97ae2859f8091826426364ded72068414a57adcd80c139 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/sha256sum
+   argv[]=/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/ops/preflight.sha256
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/ops/preflight.py b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/sha256sum
+   argv[]=/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/archived-network-counter-days-20261110/ops/preflight.sha256
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/archived-network-counter-days-20261110/ops/preflight.py aa62309e14525d3f4196aa2e916daef2b2bdc3704160028dd989ffd101162fdd production
+   flags=
+ExecStartPreEx={ path=/usr/bin/sha256sum
+   argv[]=/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/verified-network-day-extension-20261110/ops/preflight.sha256
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/verified-network-day-extension-20261110/ops/preflight.py c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/sha256sum
+   argv[]=/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/account-creations-20261111/ops/preflight.sha256
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/account-creations-20261111/ops/preflight.py 4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c production
+   flags=
+ExecStartPreEx={ path=/usr/bin/sha256sum
+   argv[]=/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/runtime-141-20261115/ops/preflight.sha256
+   flags=
+ExecStartPreEx={ path=/usr/bin/python3
+   argv[]=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/runtime-141-20261115/ops/preflight.py 11d2c6ef68cf3332d65da969eaa26f24b874bd897b26e4054fc672eaf25e63d7 production
+   flags=
+ExecStartPreEx={ path=/usr/bin/sha256sum
+   argv[]=/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/runtime-142-20261120/ops/witness.sha256
+   flags=
+ExecStartPreEx={ path=/usr/bin/sha256sum
+   argv[]=/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/bridge-history-20261120/ops/bridge.sha256
+   flags=

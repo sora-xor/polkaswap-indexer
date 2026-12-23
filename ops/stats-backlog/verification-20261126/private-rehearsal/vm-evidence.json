@@ -1,0 +1,155 @@
+{
+ "allAssertionsHold": true,
+ "assertions": {
+  "afterCleanupClean": true,
+  "allPrivatePreflightsExitedZero": true,
+  "caughtUp": true,
+  "cleanupIdempotent": true,
+  "cleanupRemovedEverything": true,
+  "controllerPreflightsSelectedTheBacklogLayer": true,
+  "currentIdentical": true,
+  "liveWriterUntouched": true,
+  "loopbackListeners": true,
+  "nothingElseChanged": true,
+  "oneCompleteSession": true,
+  "pauseBound": true,
+  "privateMountIsTheClone": true,
+  "refusals": true,
+  "requiredIdentical": true,
+  "resumedBeyondThreshold": true,
+  "sessionSamplesRecordedAsDifferences": true,
+  "swapAndBridgeHistoryCompared": true,
+  "unitSeesTheStagedLayer": true
+ },
+ "compare": {
+  "checkpoint": {
+   "block": 28600269,
+   "hash": "0x0000000000000000000000000000000000000000000000000000000001b467cd"
+  },
+  "currentIdentical": true,
+  "notCompared": "Row by row: nested swaps and swap-transfer variants, bridgeProxy.mint and other incoming-bridge forms, outgoing bridge, transfers, liquidity and every other operation. The public policy has no read of them by block without an account. They are compared only through the per-block BLOCK counters, which two different histories could share. Row-by-row equality of all history needs an isolated read of both databases.",
+  "requiredIdentical": true
+ },
+ "controllerPreflightSelections": [
+  "zz-116-stats-backlog.conf",
+  "zz-116-stats-backlog.conf",
+  "zz-116-stats-backlog.conf",
+  "zz-116-stats-backlog.conf"
+ ],
+ "environment": {
+  "hostname": "lima-pi-backlog-rehearsal",
+  "kernel": "6.8.0-142-generic",
+  "os": "Ubuntu 24.04.5 LTS",
+  "python": "3.12.3",
+  "systemd": "systemd 255 (255.4-1ubuntu8.17)"
+ },
+ "notShown": "The writer on real blocks, the real Kasumi store, host-only preflight scripts and base-unit directives, nginx, and Pi resource contention. Those are what the Pi rehearsal (report section 8.10.2) measures.",
+ "observedAt": "2026-11-27",
+ "pause": {
+  "bound": 28600166,
+  "finalizedAfterFreeze": 28600166,
+  "privateIndexed": 28600166
+ },
+ "privatePreflights": [
+  {
+   "argv": "/usr/bin/env --chdir=/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release /usr/bin/sha256sum --strict --status -c ARTIFACTS.sha256",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py preflight 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b 92a44b810be9286f8c6fa8c37f991f8afef18669a4ea9ad4c2bd721b9990d751 private",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py incoming-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b eb03f44004657e06a154564e8fbc2adacb929d551d32cc42578788c8a97f93d4",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py incoming-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b 1b037eb5e8b9cf219c03fac8e2585068d3b96a228de57e2e509b09ec05327f77",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py incoming-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b 89a8f123582371f1c233b80f172ff79dd39b8e878373f244af9b6ac55e8585a7",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/current-signer-evidence-20261110/ops/preflight.py 6460428d318d7cdf8c97ae2859f8091826426364ded72068414a57adcd80c139 campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110/ops/preflight.py b85d665387dfad00492cc71308cb284c04a1f3bdc11728d1ca5fb14fe8da21c3 campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/archived-network-counter-days-20261110/ops/preflight.py aa62309e14525d3f4196aa2e916daef2b2bdc3704160028dd989ffd101162fdd campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/verified-network-day-extension-20261110/ops/preflight.py c8dc36feb36a3058105cc6a86389bc484045776c29fd5ce900990a59d9389f22 campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/account-creations-20261111/ops/preflight.py 4ac3db4a95f428dd02340e920ef076f86094774d099c39558d2318e296090f8c campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/runtime-141-20261115/ops/preflight.py 11d2c6ef68cf3332d65da969eaa26f24b874bd897b26e4054fc672eaf25e63d7 campaign-private 9b0a98d771140e59ba25a819a0ef2266c14275257cf24cbf08f87ed438aeb68b",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/runtime-142-20261120/ops/witness.sha256",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/bridge-history-20261120/ops/bridge.sha256",
+   "code": "exited",
+   "status": "0"
+  },
+  {
+   "argv": "/usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/ops/backlog.sha256",
+   "code": "exited",
+   "status": "0"
+  }
+ ],
+ "productionOrRemoteHostContacted": false,
+ "resumeGapByHeight": 75,
+ "schema": "pi-stats-backlog-private-rehearsal-vm-evidence-v1",
+ "session": [
+  {
+   "backlog": 75,
+   "bounded": false,
+   "first": 28600167,
+   "last": 28600244,
+   "threshold": 64
+  }
+ ],
+ "sources": {
+  "driver": "c61656238ecce8ac018df2b9ab32180b6aed23979ca142f314bf7f88d01e58a6",
+  "replicaManifest": "0516e0992480d52c198582c4514fc0e4366601d0d2a8284f1a0e1ebd37ce62e9",
+  "shim": "1139a0216fb3545fe05524736a87ceec2a471726d03483e4af79995e05a88c34",
+  "tool": "db0958ae2b6b07306018db61d872eb9980931c49fb0424bca56caa4fa5504c30"
+ },
+ "standIns": "Host-only files are stand-ins recorded in the replica manifest: the earlier drop-ins (structured, with their production preflights), the host-only preflight programs (mount contract only), a stand-in final campaign stage, a KSLIVE03 database generation, the native module, the hold unit and the writer process (standin_node.py, not the indexer, on a simulated chain of one block per 2 s). vm_shim.py applies the stand-in rule of rehearse.py to controller processes.",
+ "unchanged": {
+  "backlogStage": true,
+  "campaignStage": true,
+  "controller": true,
+  "liveActive": true,
+  "liveDatabase": true,
+  "liveDropIns": true,
+  "livePid": true,
+  "units": true
+ },
+ "what": "private-rehearsal.py run end to end in the disposable lima VM replica pi-backlog-rehearsal, after rehearse.py baseline, stage and controller upgrade (the state of report section 7 step 3)"
+}

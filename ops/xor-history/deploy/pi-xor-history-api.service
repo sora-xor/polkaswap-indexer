@@ -1,0 +1,23 @@
+[Unit]
+Description=Pi read-only SORA XOR account history
+After=pi-xor-history-replay.service
+
+[Service]
+User=pi-indexer
+Group=www-data
+SupplementaryGroups=pi-indexer
+WorkingDirectory=/opt/pi-xor-history/current
+ExecStart=/opt/node-v24.22.2-linux-x64/bin/node ops/xor-history/serve.mjs /var/lib/pi-xor-history/history-v2.sqlite /run/pi-xor-history/api.sock
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=pi-xor-history
+RuntimeDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+MemoryMax=256M
+[Install]
+WantedBy=multi-user.target

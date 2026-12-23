@@ -1,0 +1,15 @@
+[Unit]
+Description=Restore interrupted historical TONSWAP routing before starting Pi services
+After=local-fs.target
+Before=nginx.service pi-canonical-stats-live.service
+ConditionPathExists=/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/pending.json
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release
+ExecStartPre=/usr/bin/sha256sum --strict --status -c ARTIFACTS.sha256
+ExecStart=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/campaign-admission-v1/release/controller.py boot
+TimeoutStartSec=2min
+
+[Install]
+WantedBy=multi-user.target

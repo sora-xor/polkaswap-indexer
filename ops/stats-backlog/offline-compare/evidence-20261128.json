@@ -1,0 +1,1247 @@
+{
+ "schema": "polkaswap-stats-backlog-offline-compare-evidence-v1",
+ "date": "2026-11-28",
+ "tool": {
+  "commit": "d1ad53dcca7c3839d795c1c74a9769d40e4058f1",
+  "files": {
+   "compare.mjs": "edac6d040a352679332530baf71d5fbd00159d01008c59b918814ce8e311d1aa",
+   "lib/allowlist.mjs": "08220a9d6c0640601c925654075b8b6da2c008aab72b233e47d1fcbf3984741d",
+   "lib/canonical.mjs": "a5ca03b3110a5e8195d54af12a71c463de323a1909003dd8746422cb576c7c9a",
+   "lib/engine.mjs": "e5113882149d870e43d9778aeca4a1717b6916344b513b86c8f4ff5b69b2a109",
+   "lib/evidence.mjs": "b0a948e6105813614f9fee7d1a13630309d03a92907860844a155770e1e00a9a",
+   "lib/kasumi.mjs": "22e80b99cfbf60c41b1ba9e744597d9e58321fc237cdb2a6d165895cf413d78b",
+   "lib/release.mjs": "3379bea12a72b6fe3b8c9fcbc429ef09796e0dd3f647704faf9a645800e7d3aa"
+  }
+ },
+ "host": "macOS workstation (darwin arm64), 16 cores, shared with about 20 other sessions; load averages are recorded per run",
+ "release": {
+  "description": "clean build of dd90c45 in a detached worktree (Node 24.22.3, Yarn 4.10.3); every one of the 52 ALLOWLIST_BASIS files and the PINNED_PACKAGES trees match it (test/units.spec.ts \"loads the reviewed release\")",
+  "chainJsSha256": "40fbf3dc53d05f12d9110aaae83d6de0a7653672f84d057ec08fe45f8f742391",
+  "node": "24.22.3"
+ },
+ "bindings": {
+  "fake": "test/fake-kasumi.cjs, admitted through test/compare-test-readers.mjs",
+  "kasumiReadOnly": {
+   "commit": "163b75b2c858c4e48530b92f62f1a98440acd240",
+   "platform": "darwin-arm64",
+   "sha256": "f3c43332cf27d8b68ea8b7d3b118774e00f7da85786a6f964604a5a469663e00",
+   "path": "kasumi-readonly-node/target/read-only-addons-163b75b2/darwin-arm64/kasumi_live_node.node"
+  }
+ },
+ "commands": {
+  "fake": "OFFLINE_COMPARE_TEST_TIMEOUT_MS=1800000 OFFLINE_COMPARE_EVIDENCE_DIR=<dir> run-tests.sh <release> --testTimeout 600000 --hookTimeout 5400000",
+  "realAddon": "OFFLINE_COMPARE_ADDON=<darwin-arm64 addon> OFFLINE_COMPARE_TEST_TIMEOUT_MS=1800000 OFFLINE_COMPARE_EVIDENCE_DIR=<dir> run-tests.sh <release> --testTimeout 600000 --hookTimeout 5400000",
+  "perSuite": "the same, with --reporter=json --outputFile=<report> (a second complete run of each input)"
+ },
+ "testRuns": {
+  "fake": {
+   "testFiles": "3 passed | 1 skipped (4)",
+   "tests": "77 passed | 1 skipped (78)",
+   "duration": "1501.88s (transform 4.80s, setup 0ms, import 16.77s, tests 1484.26s, environment 0ms)",
+   "exit": 0,
+   "wallSeconds": 1505,
+   "failed": [],
+   "timeouts": [],
+   "loadAverage": [
+    "4:09  up 7 hrs, 3 users, load averages: 998.73 955.26 903.55",
+    "4:34  up  7:25, 3 users, load averages: 826.40 791.38 807.45"
+   ]
+  },
+  "realAddon": {
+   "testFiles": "3 passed | 1 skipped (4)",
+   "tests": "77 passed | 1 skipped (78)",
+   "duration": "1098.56s (transform 6.90s, setup 0ms, import 25.34s, tests 1071.79s, environment 0ms)",
+   "exit": 0,
+   "wallSeconds": 1100,
+   "failed": [],
+   "timeouts": [],
+   "loadAverage": [
+    "4:09  up 7 hrs, 3 users, load averages: 998.73 955.26 903.55",
+    "4:27  up  7:19, 3 users, load averages: 729.89 760.35 815.60"
+   ]
+  },
+  "fakePerSuite": {
+   "numTotalTests": 78,
+   "numPassedTests": 77,
+   "numFailedTests": 0,
+   "numPendingTests": 1,
+   "success": true,
+   "suites": {
+    "test/session.spec.ts": {
+     "tests": 4,
+     "byStatus": {
+      "passed": 4
+     },
+     "durationSeconds": 0.0,
+     "slowest": [
+      {
+       "title": "finds every per-block row identical and only catch-up samples different at P",
+       "seconds": 0.0
+      },
+      {
+       "title": "finds every per-block row identical and only catch-up samples different at e",
+       "seconds": 0.0
+      },
+      {
+       "title": "measures exactly the chart BLOCK samples each catch-up window lacks",
+       "seconds": 0.0
+      }
+     ],
+     "failed": []
+    },
+    "test/synthetic.spec.ts": {
+     "tests": 46,
+     "byStatus": {
+      "passed": 46
+     },
+     "durationSeconds": 771.8,
+     "slowest": [
+      {
+       "title": "fails missing closing samples, missing hourly closes and closes that contradict their boundary",
+       "seconds": 63.6
+      },
+      {
+       "title": "fails impossible quantities and stocks, a book price no sample explains, late history and stray count keys",
+       "seconds": 48.1
+      },
+      {
+       "title": "checks the inventory at P, the hourly closes, the BLOCK height index and shared payloads",
+       "seconds": 45.3
+      }
+     ],
+     "failed": []
+    },
+    "test/throughput.spec.ts": {
+     "tests": 1,
+     "byStatus": {
+      "skipped": 1
+     },
+     "durationSeconds": 0.0,
+     "slowest": [
+      {
+       "title": "compares 0 extra history documents",
+       "seconds": 0.0
+      }
+     ],
+     "failed": []
+    },
+    "test/units.spec.ts": {
+     "tests": 27,
+     "byStatus": {
+      "passed": 27
+     },
+     "durationSeconds": 30.9,
+     "slowest": [
+      {
+       "title": "binds the public Burn seed to a later cursor and to its end block's hash and time",
+       "seconds": 11.5
+      },
+      {
+       "title": "refuses a release whose root copy of a decoder the comparator imports differs, even when every importer resolves the reviewed one",
+       "seconds": 5.7
+      },
+      {
+       "title": "refuses a release in which an importing module would resolve another copy of a pinned package",
+       "seconds": 4.6
+      }
+     ],
+     "failed": []
+    }
+   },
+   "exit": 0
+  },
+  "realAddonPerSuite": {
+   "numTotalTests": 78,
+   "numPassedTests": 77,
+   "numFailedTests": 0,
+   "numPendingTests": 1,
+   "success": true,
+   "suites": {
+    "test/session.spec.ts": {
+     "tests": 4,
+     "byStatus": {
+      "passed": 4
+     },
+     "durationSeconds": 0.0,
+     "slowest": [
+      {
+       "title": "finds every per-block row identical and only catch-up samples different at P",
+       "seconds": 0.0
+      },
+      {
+       "title": "finds every per-block row identical and only catch-up samples different at e",
+       "seconds": 0.0
+      },
+      {
+       "title": "measures exactly the chart BLOCK samples each catch-up window lacks",
+       "seconds": 0.0
+      }
+     ],
+     "failed": []
+    },
+    "test/synthetic.spec.ts": {
+     "tests": 46,
+     "byStatus": {
+      "passed": 46
+     },
+     "durationSeconds": 535.8,
+     "slowest": [
+      {
+       "title": "fails missing closing samples, missing hourly closes and closes that contradict their boundary",
+       "seconds": 55.2
+      },
+      {
+       "title": "fails an incoherent core, history wire aliases a row does not give, and late or re-encoded history",
+       "seconds": 50.7
+      },
+      {
+       "title": "decides inheritance by the block that wrote a row, and each seal and rewrite by the history that explains it",
+       "seconds": 41.9
+      }
+     ],
+     "failed": []
+    },
+    "test/throughput.spec.ts": {
+     "tests": 1,
+     "byStatus": {
+      "skipped": 1
+     },
+     "durationSeconds": 0.0,
+     "slowest": [
+      {
+       "title": "compares 0 extra history documents",
+       "seconds": 0.0
+      }
+     ],
+     "failed": []
+    },
+    "test/units.spec.ts": {
+     "tests": 27,
+     "byStatus": {
+      "passed": 27
+     },
+     "durationSeconds": 5.1,
+     "slowest": [
+      {
+       "title": "loads the reviewed release and records what it imported",
+       "seconds": 1.1
+      },
+      {
+       "title": "refuses a release in which an importing module would resolve another copy of a pinned package",
+       "seconds": 1.0
+      },
+      {
+       "title": "refuses a release whose writer helper differs, although the tool never loads it",
+       "seconds": 1.0
+      }
+     ],
+     "failed": []
+    }
+   },
+   "exit": 0
+  },
+  "earlierRealAddonAt_a76726c": {
+   "testFiles": "1 failed | 2 passed | 1 skipped (4)",
+   "tests": "2 failed | 75 passed | 1 skipped (78)",
+   "duration": "1787.22s (transform 9.30s, setup 0ms, import 38.27s, tests 1747.22s, environment 1ms)",
+   "exit": 1,
+   "wallSeconds": 1791,
+   "failed": [
+    "finds every per-block row identical and only catch-up samples different at P",
+    "finds every per-block row identical and only catch-up samples different at e"
+   ],
+   "timeouts": [],
+   "note": "the genuine session failed at P and e on the BLOCK account-count rule (seeded checkpoint row); fixed in the tested commit"
+  }
+ },
+ "genuineSession": {
+  "fake": {
+   "P": {
+    "checkpoint": 28191907,
+    "verdicts": {
+     "historyIdentical": true,
+     "requiredIdentical": true
+    },
+    "unexplained": 0,
+    "encodingOnly": 0,
+    "allowlistedByFamily": {
+     "updatesStreams:chainState": 1,
+     "assetSnapshots:BLOCK": 15,
+     "assetSnapshots:DAY": 5,
+     "assetSnapshots:DEFAULT": 8,
+     "assetSnapshots:HOUR": 4,
+     "assetSnapshots:MONTH": 2,
+     "assets:assetDayOpen": 2,
+     "assets:assetWeekOpen": 2,
+     "networkSnapshots:DAY": 1,
+     "networkSnapshots:DEFAULT": 3,
+     "networkSnapshots:HOUR": 2,
+     "orderBookSnapshots:BLOCK": 5,
+     "orderBookSnapshots:DAY": 2,
+     "orderBookSnapshots:DEFAULT": 3,
+     "orderBookSnapshots:HOUR": 2,
+     "orderBookSnapshots:MONTH": 1,
+     "orderBooks:orderBookDayOpen": 1,
+     "poolSnapshots:BLOCK": 10,
+     "poolSnapshots:DAY": 3,
+     "poolSnapshots:DEFAULT": 5,
+     "poolSnapshots:HOUR": 3,
+     "poolSnapshots:MONTH": 1,
+     "updatesStreams:reconciliation": 1
+    },
+    "windows": [
+     {
+      "name": "session",
+      "exact": true,
+      "firstBlock": 28191838,
+      "lastBlock": 28191897,
+      "closingBlock": 28191897
+     },
+     {
+      "name": "startup",
+      "exact": false,
+      "firstBlock": 28191818,
+      "lastBlock": 28191829,
+      "closingBlock": 28191829
+     }
+    ],
+    "restartHistories": {
+     "admitted": 8,
+     "evaluated": 8,
+     "surviving": 4
+    },
+    "hourlyCloses": {
+     "rowsChecked": 17,
+     "closedOnBoth": 14,
+     "closeFieldsIdentical": 14,
+     "mandatory": {
+      "boundaries": 2,
+      "rowsChecked": 14
+     }
+    },
+    "inventoryAtP": {
+     "checked": 0
+    },
+    "coreCoherence": {
+     "checked": 10
+    },
+    "refreshes": {
+     "private": 3,
+     "reference": 4
+    },
+    "notes": {},
+    "historyGroups": {
+     "historyElements": {
+      "private": 112,
+      "reference": 112,
+      "identicalBytes": 112,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "historyCalls": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountTransactions": {
+      "private": 160,
+      "reference": 160,
+      "identicalBytes": 160,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountTrades": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "vaultEvents": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "xorBurns": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "orderBookOrders": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountMeta": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountPointSystems": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "referrerRewards": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accounts": {
+      "private": 20,
+      "reference": 20,
+      "identicalBytes": 20,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "networkBlockRows": {
+      "private": 95,
+      "reference": 95,
+      "identicalBytes": 95,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "historyWireAliases": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "statsCursor": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 1,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "tonswapCoverage": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "chainState": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 1,
+      "unexplained": 0
+     },
+     "hourlyHistoryTargets": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 1,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     }
+    },
+    "keysScanned": 1944,
+    "timing": {
+     "elapsedMs": 220,
+     "scanMs": 78,
+     "keysScanned": 1944,
+     "bytesRead": {
+      "private": 466711,
+      "reference": 474138
+     },
+     "pagesRead": {
+      "private": 3,
+      "reference": 1
+     },
+     "keysPerSecond": 24923,
+     "megabytesPerSecond": 11.5
+    },
+    "addon": {
+     "path": "ops/stats-backlog/offline-compare/test/fake-kasumi.cjs",
+     "sha256": "d28231222e982e1bc148a38ab8d72432adfe031fd9d0eaf0b6a84d76972f1c67",
+     "native": false,
+     "binding": null
+    },
+    "toolCombinedSha256": "232dcb661f29b44386534bea00c2f16d59b7994473e5673d77af9ac3f86e2e5a"
+   },
+   "e": {
+    "checkpoint": 28191897,
+    "verdicts": {
+     "historyIdentical": true,
+     "requiredIdentical": true
+    },
+    "unexplained": 0,
+    "encodingOnly": 0,
+    "allowlistedByFamily": {
+     "updatesStreams:chainState": 1,
+     "assetSnapshots:BLOCK": 15,
+     "assetSnapshots:DAY": 6,
+     "assetSnapshots:DEFAULT": 9,
+     "assetSnapshots:HOUR": 5,
+     "assetSnapshots:MONTH": 3,
+     "assets:assetWeekOpen": 2,
+     "networkSnapshots:DAY": 2,
+     "networkSnapshots:DEFAULT": 4,
+     "networkSnapshots:HOUR": 3,
+     "networkSnapshots:MONTH": 1,
+     "orderBookSnapshots:BLOCK": 5,
+     "orderBookSnapshots:DAY": 2,
+     "orderBookSnapshots:DEFAULT": 3,
+     "orderBookSnapshots:HOUR": 2,
+     "orderBookSnapshots:MONTH": 1,
+     "orderBooks:orderBookDayOpen": 1,
+     "poolSnapshots:BLOCK": 10,
+     "poolSnapshots:DAY": 4,
+     "poolSnapshots:DEFAULT": 6,
+     "poolSnapshots:HOUR": 4,
+     "poolSnapshots:MONTH": 2,
+     "updatesStreams:reconciliation": 1
+    },
+    "windows": [
+     {
+      "name": "session",
+      "exact": true,
+      "firstBlock": 28191838,
+      "lastBlock": 28191897,
+      "closingBlock": 28191897
+     },
+     {
+      "name": "startup",
+      "exact": false,
+      "firstBlock": 28191818,
+      "lastBlock": 28191829,
+      "closingBlock": 28191829
+     }
+    ],
+    "restartHistories": {
+     "admitted": 8,
+     "evaluated": 8,
+     "surviving": 4
+    },
+    "hourlyCloses": {
+     "rowsChecked": 14,
+     "closedOnBoth": 14,
+     "closeFieldsIdentical": 14,
+     "mandatory": {
+      "boundaries": 2,
+      "rowsChecked": 14
+     }
+    },
+    "inventoryAtP": {
+     "checked": 6
+    },
+    "coreCoherence": {
+     "checked": 10
+    },
+    "refreshes": {
+     "private": 2,
+     "reference": 3
+    },
+    "notes": {},
+    "historyGroups": {
+     "historyElements": {
+      "private": 99,
+      "reference": 99,
+      "identicalBytes": 99,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "historyCalls": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountTransactions": {
+      "private": 141,
+      "reference": 141,
+      "identicalBytes": 141,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountTrades": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "vaultEvents": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "xorBurns": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "orderBookOrders": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountMeta": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountPointSystems": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "referrerRewards": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accounts": {
+      "private": 20,
+      "reference": 20,
+      "identicalBytes": 20,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "networkBlockRows": {
+      "private": 85,
+      "reference": 85,
+      "identicalBytes": 85,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "historyWireAliases": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "statsCursor": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 1,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "tonswapCoverage": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "chainState": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 1,
+      "unexplained": 0
+     },
+     "hourlyHistoryTargets": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 1,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     }
+    },
+    "keysScanned": 1797,
+    "timing": {
+     "elapsedMs": 192,
+     "scanMs": 69,
+     "keysScanned": 1797,
+     "bytesRead": {
+      "private": 420755,
+      "reference": 405282
+     },
+     "pagesRead": {
+      "private": 3,
+      "reference": 1
+     },
+     "keysPerSecond": 26043,
+     "megabytesPerSecond": 11.4
+    },
+    "addon": {
+     "path": "ops/stats-backlog/offline-compare/test/fake-kasumi.cjs",
+     "sha256": "d28231222e982e1bc148a38ab8d72432adfe031fd9d0eaf0b6a84d76972f1c67",
+     "native": false,
+     "binding": null
+    },
+    "toolCombinedSha256": "232dcb661f29b44386534bea00c2f16d59b7994473e5673d77af9ac3f86e2e5a"
+   }
+  },
+  "realAddon": {
+   "P": {
+    "checkpoint": 28191907,
+    "verdicts": {
+     "historyIdentical": true,
+     "requiredIdentical": true
+    },
+    "unexplained": 0,
+    "encodingOnly": 0,
+    "allowlistedByFamily": {
+     "updatesStreams:chainState": 1,
+     "assetSnapshots:BLOCK": 15,
+     "assetSnapshots:DAY": 5,
+     "assetSnapshots:DEFAULT": 8,
+     "assetSnapshots:HOUR": 4,
+     "assetSnapshots:MONTH": 2,
+     "assets:assetDayOpen": 2,
+     "assets:assetWeekOpen": 2,
+     "networkSnapshots:DAY": 1,
+     "networkSnapshots:DEFAULT": 3,
+     "networkSnapshots:HOUR": 2,
+     "orderBookSnapshots:BLOCK": 5,
+     "orderBookSnapshots:DAY": 2,
+     "orderBookSnapshots:DEFAULT": 3,
+     "orderBookSnapshots:HOUR": 2,
+     "orderBookSnapshots:MONTH": 1,
+     "orderBooks:orderBookDayOpen": 1,
+     "poolSnapshots:BLOCK": 10,
+     "poolSnapshots:DAY": 3,
+     "poolSnapshots:DEFAULT": 5,
+     "poolSnapshots:HOUR": 3,
+     "poolSnapshots:MONTH": 1,
+     "updatesStreams:reconciliation": 1
+    },
+    "windows": [
+     {
+      "name": "session",
+      "exact": true,
+      "firstBlock": 28191838,
+      "lastBlock": 28191897,
+      "closingBlock": 28191897
+     },
+     {
+      "name": "startup",
+      "exact": false,
+      "firstBlock": 28191818,
+      "lastBlock": 28191829,
+      "closingBlock": 28191829
+     }
+    ],
+    "restartHistories": {
+     "admitted": 8,
+     "evaluated": 8,
+     "surviving": 4
+    },
+    "hourlyCloses": {
+     "rowsChecked": 17,
+     "closedOnBoth": 14,
+     "closeFieldsIdentical": 14,
+     "mandatory": {
+      "boundaries": 2,
+      "rowsChecked": 14
+     }
+    },
+    "inventoryAtP": {
+     "checked": 0
+    },
+    "coreCoherence": {
+     "checked": 10
+    },
+    "refreshes": {
+     "private": 3,
+     "reference": 4
+    },
+    "notes": {},
+    "historyGroups": {
+     "historyElements": {
+      "private": 112,
+      "reference": 112,
+      "identicalBytes": 112,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "historyCalls": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountTransactions": {
+      "private": 160,
+      "reference": 160,
+      "identicalBytes": 160,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountTrades": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "vaultEvents": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "xorBurns": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "orderBookOrders": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountMeta": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountPointSystems": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "referrerRewards": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accounts": {
+      "private": 20,
+      "reference": 20,
+      "identicalBytes": 20,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "networkBlockRows": {
+      "private": 95,
+      "reference": 95,
+      "identicalBytes": 95,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "historyWireAliases": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "statsCursor": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 1,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "tonswapCoverage": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "chainState": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 1,
+      "unexplained": 0
+     },
+     "hourlyHistoryTargets": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 1,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     }
+    },
+    "keysScanned": 1944,
+    "timing": {
+     "elapsedMs": 436,
+     "scanMs": 330,
+     "keysScanned": 1944,
+     "bytesRead": {
+      "private": 466711,
+      "reference": 474138
+     },
+     "pagesRead": {
+      "private": 3,
+      "reference": 1
+     },
+     "keysPerSecond": 5891,
+     "megabytesPerSecond": 2.7
+    },
+    "addon": {
+     "path": "kasumi-readonly-node/target/read-only-addons-163b75b2/darwin-arm64/kasumi_live_node.node",
+     "sha256": "f3c43332cf27d8b68ea8b7d3b118774e00f7da85786a6f964604a5a469663e00",
+     "native": true,
+     "binding": {
+      "commit": "163b75b2c858c4e48530b92f62f1a98440acd240",
+      "platform": "darwin-arm64"
+     }
+    },
+    "toolCombinedSha256": "232dcb661f29b44386534bea00c2f16d59b7994473e5673d77af9ac3f86e2e5a"
+   },
+   "e": {
+    "checkpoint": 28191897,
+    "verdicts": {
+     "historyIdentical": true,
+     "requiredIdentical": true
+    },
+    "unexplained": 0,
+    "encodingOnly": 0,
+    "allowlistedByFamily": {
+     "updatesStreams:chainState": 1,
+     "assetSnapshots:BLOCK": 15,
+     "assetSnapshots:DAY": 6,
+     "assetSnapshots:DEFAULT": 9,
+     "assetSnapshots:HOUR": 5,
+     "assetSnapshots:MONTH": 3,
+     "assets:assetWeekOpen": 2,
+     "networkSnapshots:DAY": 2,
+     "networkSnapshots:DEFAULT": 4,
+     "networkSnapshots:HOUR": 3,
+     "networkSnapshots:MONTH": 1,
+     "orderBookSnapshots:BLOCK": 5,
+     "orderBookSnapshots:DAY": 2,
+     "orderBookSnapshots:DEFAULT": 3,
+     "orderBookSnapshots:HOUR": 2,
+     "orderBookSnapshots:MONTH": 1,
+     "orderBooks:orderBookDayOpen": 1,
+     "poolSnapshots:BLOCK": 10,
+     "poolSnapshots:DAY": 4,
+     "poolSnapshots:DEFAULT": 6,
+     "poolSnapshots:HOUR": 4,
+     "poolSnapshots:MONTH": 2,
+     "updatesStreams:reconciliation": 1
+    },
+    "windows": [
+     {
+      "name": "session",
+      "exact": true,
+      "firstBlock": 28191838,
+      "lastBlock": 28191897,
+      "closingBlock": 28191897
+     },
+     {
+      "name": "startup",
+      "exact": false,
+      "firstBlock": 28191818,
+      "lastBlock": 28191829,
+      "closingBlock": 28191829
+     }
+    ],
+    "restartHistories": {
+     "admitted": 8,
+     "evaluated": 8,
+     "surviving": 4
+    },
+    "hourlyCloses": {
+     "rowsChecked": 14,
+     "closedOnBoth": 14,
+     "closeFieldsIdentical": 14,
+     "mandatory": {
+      "boundaries": 2,
+      "rowsChecked": 14
+     }
+    },
+    "inventoryAtP": {
+     "checked": 6
+    },
+    "coreCoherence": {
+     "checked": 10
+    },
+    "refreshes": {
+     "private": 2,
+     "reference": 3
+    },
+    "notes": {},
+    "historyGroups": {
+     "historyElements": {
+      "private": 99,
+      "reference": 99,
+      "identicalBytes": 99,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "historyCalls": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountTransactions": {
+      "private": 141,
+      "reference": 141,
+      "identicalBytes": 141,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountTrades": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "vaultEvents": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "xorBurns": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "orderBookOrders": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountMeta": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accountPointSystems": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "referrerRewards": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "accounts": {
+      "private": 20,
+      "reference": 20,
+      "identicalBytes": 20,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "networkBlockRows": {
+      "private": 85,
+      "reference": 85,
+      "identicalBytes": 85,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "historyWireAliases": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "statsCursor": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 1,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "tonswapCoverage": {
+      "private": 0,
+      "reference": 0,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     },
+     "chainState": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 0,
+      "encodingOnly": 0,
+      "allowlisted": 1,
+      "unexplained": 0
+     },
+     "hourlyHistoryTargets": {
+      "private": 1,
+      "reference": 1,
+      "identicalBytes": 1,
+      "encodingOnly": 0,
+      "allowlisted": 0,
+      "unexplained": 0
+     }
+    },
+    "keysScanned": 1797,
+    "timing": {
+     "elapsedMs": 291,
+     "scanMs": 129,
+     "keysScanned": 1797,
+     "bytesRead": {
+      "private": 420755,
+      "reference": 405282
+     },
+     "pagesRead": {
+      "private": 3,
+      "reference": 1
+     },
+     "keysPerSecond": 13930,
+     "megabytesPerSecond": 6.1
+    },
+    "addon": {
+     "path": "kasumi-readonly-node/target/read-only-addons-163b75b2/darwin-arm64/kasumi_live_node.node",
+     "sha256": "f3c43332cf27d8b68ea8b7d3b118774e00f7da85786a6f964604a5a469663e00",
+     "native": true,
+     "binding": {
+      "commit": "163b75b2c858c4e48530b92f62f1a98440acd240",
+      "platform": "darwin-arm64"
+     }
+    },
+    "toolCombinedSha256": "232dcb661f29b44386534bea00c2f16d59b7994473e5673d77af9ac3f86e2e5a"
+   }
+  }
+ },
+ "reviews": [
+  {
+   "review": "reviews/codex-6-082d759.md",
+   "commit": "082d759",
+   "blockers": 11,
+   "important": 6,
+   "minor": 1,
+   "disposition": "answered in f4f4fd8; open: an empty restart at P (documented limit), production-size memory (not measured)"
+  },
+  {
+   "review": "reviews/codex-7-f4f4fd8.md",
+   "commit": "f4f4fd8",
+   "blockers": 12,
+   "important": 7,
+   "minor": 2,
+   "disposition": "answered in 374c99f; open: an empty restart at P, entities that leave storage between samples, a failed core refresh's displaced sample, production-size memory"
+  },
+  {
+   "review": "reviews/codex-8-374c99f.md",
+   "commit": "374c99f",
+   "blockers": 10,
+   "important": 5,
+   "minor": 2,
+   "disposition": "partly answered in a76726c (worker status, unseeded Burn start, pinned prefix end marker, BLOCK account counts, chart-row and catalogue re-encoding, u128 range, 8-place stocks, book price spelling, retained charge, surviving count); the rest is listed in README 'Open findings of the last review'. The first attempt of this review was stopped by the provider's content filter and was rerun once unchanged."
+  }
+ ],
+ "notes": [
+  "Every vitest timeout was set explicitly for the loaded host: OFFLINE_COMPARE_TEST_TIMEOUT_MS=1800000 (per pair a test builds), --testTimeout 600000 for tests without their own, --hookTimeout 5400000. A test that exceeds its timeout is reported as failed (none did unless listed under timeouts).",
+  "The genuine session's receipts (at P and at e) are summarized under genuineSession per input.",
+  "Throughput (test/throughput.spec.ts, opt-in) was not run for this version; evidence-20261127.json keeps the earlier measurements, taken with earlier versions of the tool and the binding.",
+  "No production database was compared, no Linux addon was exercised, and no run was measured under the 7 GiB MemoryMax.",
+  "The JSON reporter times each file from its first test: the genuine session builds both databases in its beforeAll, so its file span reads 0 s; by difference from the whole run it took about 43 s (fake) and 33 s (real addon) in the per-suite runs.",
+  "The release root was the existing clean dd90c45 build in this session's scratch area (a detached worktree created by the previous run); it was used read-only and not removed by this run."
+ ]
+}

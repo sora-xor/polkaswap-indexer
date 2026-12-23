@@ -1,0 +1,133 @@
+{
+  "recipient": {
+    "navigation": "normal",
+    "cards": [
+      "10.4912001 TON\nfor\n10.4912001 TON\nNov 20, 2026 9:51:59 PM",
+      "8,757.5465214 VAL\nfor\n8,757.5465214 VAL\nNov 20, 2026 9:07:23 PM",
+      "1,000.0 VAL\nfor\n1,000.0 VAL\nNov 19, 2026 8:22:35 AM"
+    ],
+    "nPublicFiles": 409,
+    "staticErrors": [],
+    "certificate": {
+      "issuer": "YE2",
+      "protocol": "TLS 1.3",
+      "subjectName": "polkaswap.io",
+      "validFrom": 1795076898,
+      "validTo": 1802852897
+    },
+    "originHosts": {
+      "ws.mof.sora.org": 1,
+      "mof2.sora.org": 1,
+      "pi.soramitsu.io": 37,
+      "cdn.jsdelivr.net": 1,
+      "api.etherscan.io": 8
+    },
+    "pageErrors": [],
+    "failedRequests": 0,
+    "consoleErrors": [],
+    "renderers": 1,
+    "seccomp": true,
+    "at": "2026-11-21T17:46:12.948Z",
+    "matchedIncomingTxIds": [
+      "0x0f0935ea0ced0f3b626e083968eff7b238055dc4135e02ef74ec86e8fe6a69f0",
+      "0xbd63268d1d18c48cc927f62802cbec20386592b68ba383b932bb024f75af62c5"
+    ],
+    "signatures": 0,
+    "ownRows": 3,
+    "otherWalletRows": 0,
+    "matchedReceipts": [
+      {
+        "amount": "10.49120014",
+        "symbol": "TON",
+        "ethereumHash": "0x3562826b7781a45bb18778bb01452c92c19701a9d15273b23e4c500732f64c42",
+        "requestHash": "0xcb52252c0414d81162bc70e2b490fa438e943b917a1c00c59e980b2b98db3e0d",
+        "txId": "0xbd63268d1d18c48cc927f62802cbec20386592b68ba383b932bb024f75af62c5"
+      },
+      {
+        "amount": "8757.5465214021931014",
+        "symbol": "VAL",
+        "ethereumHash": "0x2cbf7ad2c85d2e4314a50ba3ed045fed9d041ae84316de67b78bdf2745754c3f",
+        "requestHash": "0x8af24ed4b766c852f2352d6a5ceb450275ea2400f1e2da2707e5626d32151d02",
+        "txId": "0x0f0935ea0ced0f3b626e083968eff7b238055dc4135e02ef74ec86e8fe6a69f0"
+      }
+    ],
+    "passed": true
+  },
+  "independent": {
+    "navigation": "normal",
+    "cards": [
+      "0.0708233 ETH\nfor\n0.0708233 ETH\nNov 19, 2026 6:18:18 AM"
+    ],
+    "nPublicFiles": 409,
+    "staticErrors": [],
+    "certificate": {
+      "issuer": "YE2",
+      "protocol": "TLS 1.3",
+      "subjectName": "polkaswap.io",
+      "validFrom": 1795076898,
+      "validTo": 1802852897
+    },
+    "originHosts": {
+      "ws.mof.sora.org": 1,
+      "mof2.sora.org": 1,
+      "pi.soramitsu.io": 42,
+      "cdn.jsdelivr.net": 1,
+      "api.etherscan.io": 3
+    },
+    "pageErrors": [],
+    "failedRequests": 0,
+    "consoleErrors": [],
+    "renderers": 1,
+    "seccomp": true,
+    "at": "2026-11-21T17:45:30.144Z",
+    "matchedIncomingTxIds": [],
+    "signatures": 0,
+    "ownRows": 1,
+    "otherWalletRows": 0,
+    "matchedReceipts": [],
+    "passed": true
+  },
+  "forward": {
+    "navigation": "normal",
+    "cards": [
+      "0.1 ETH\nfor\n0.1 ETH\nNov 20, 2026 10:53:12 PM",
+      "5.8587662 DAI\nfor\n5.8587662 DAI\nNov 11, 2026 3:20:47 AM"
+    ],
+    "nPublicFiles": 409,
+    "staticErrors": [],
+    "certificate": {
+      "issuer": "YE2",
+      "protocol": "TLS 1.3",
+      "subjectName": "polkaswap.io",
+      "validFrom": 1795076898,
+      "validTo": 1802852897
+    },
+    "originHosts": {
+      "ws.mof.sora.org": 1,
+      "mof2.sora.org": 1,
+      "pi.soramitsu.io": 37,
+      "cdn.jsdelivr.net": 1,
+      "api.etherscan.io": 8
+    },
+    "pageErrors": [],
+    "failedRequests": 0,
+    "consoleErrors": [],
+    "renderers": 1,
+    "seccomp": true,
+    "at": "2026-11-21T17:45:46.362Z",
+    "matchedIncomingTxIds": [],
+    "signatures": 0,
+    "ownRows": 2,
+    "otherWalletRows": 0,
+    "matchedReceipts": [
+      {
+        "amount": "0.1",
+        "symbol": "ETH",
+        "ethereumHash": "0xda2b6f4502ee61521122e79ac80f3ea25b6cc91dbc437c8d27231737eda429da",
+        "requestHash": "0xae82d19bf6db16788eec7090911a8f90b9bec981942eecd86a01a91bc548532f",
+        "txId": "0x31121f10206b1f6c59af87d2c69037765edafd2a510cd11b50080f9f09a31f76"
+      }
+    ],
+    "passed": true
+  }
+}

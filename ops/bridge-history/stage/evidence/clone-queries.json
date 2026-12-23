@@ -1,0 +1,80 @@
+[
+  {
+    "phase": "ready",
+    "openMillis": 13,
+    "prepareMillis": 52506,
+    "historyCount": 2418480,
+    "rss": 286064640
+  },
+  {
+    "phase": "first-page",
+    "total": 2814,
+    "count": 100,
+    "elapsedMillis": 141,
+    "first": {
+      "id": "0xf200c620bbcd6fbee034ffb7965aaf4ce15d8c4692c952bd3e976de04eacccc6",
+      "timestamp": 1792876392,
+      "blockHeight": 28181719
+    }
+  },
+  {
+    "phase": "verified-pages",
+    "total": 2814,
+    "count": 2814,
+    "pages": 29,
+    "first": {
+      "id": "0xf200c620bbcd6fbee034ffb7965aaf4ce15d8c4692c952bd3e976de04eacccc6",
+      "timestamp": 1792876392,
+      "blockHeight": 28181719
+    },
+    "last": {
+      "id": "0x4465ff9bf6d88e3dc0ad67b610666bd32b269cf9448e90542a402c9f04fff555",
+      "timestamp": 1778356140,
+      "blockHeight": 26059198
+    },
+    "raw": 2814,
+    "normalized": 763,
+    "idsSha256": "b672f8c31d7a076d4afaa23855a2957365d28c5e670e6f95561e6c56e89b69db",
+    "elapsedMillis": 2025
+  },
+  {
+    "phase": "first-page",
+    "total": 3,
+    "count": 3,
+    "elapsedMillis": 8,
+    "first": {
+      "id": "0xf200c620bbcd6fbee034ffb7965aaf4ce15d8c4692c952bd3e976de04eacccc6",
+      "timestamp": 1792876392,
+      "blockHeight": 28181719
+    }
+  },
+  {
+    "phase": "verified-pages",
+    "floor": 1792876391,
+    "total": 3,
+    "count": 3,
+    "pages": 1,
+    "first": {
+      "id": "0xf200c620bbcd6fbee034ffb7965aaf4ce15d8c4692c952bd3e976de04eacccc6",
+      "timestamp": 1792876392,
+      "blockHeight": 28181719
+    },
+    "last": {
+      "id": "0x71caa1ff48933128497f8dc2090e1b802a8e5c5f6901a851761c9dd523e5b73a",
+      "timestamp": 1792876392,
+      "blockHeight": 28181719
+    },
+    "raw": 3,
+    "normalized": 1,
+    "idsSha256": "acb6163e4768d1f981989a85bb9a4ab452ccfc588c8228b9f8aef49ce038450c",
+    "elapsedMillis": 8
+  },
+  {
+    "phase": "snapshot",
+    "tip": {
+      "id": "block-28430706",
+      "timestamp": 1795108404,
+      "transactions": 0
+    }
+  }
+]

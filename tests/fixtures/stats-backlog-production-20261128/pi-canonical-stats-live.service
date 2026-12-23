@@ -1,0 +1,54 @@
+[Unit]
+Description=Canonical Polkaswap statistics and history API
+Requires=pi-stats-canonical-gateway.service
+After=network-online.target pi-stats-canonical-gateway.service
+Wants=network-online.target
+StartLimitIntervalSec=1800
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=pi-indexer
+Group=pi-indexer
+WorkingDirectory=/srv/services/pi-stats-recovery-20261107/release-v3
+EnvironmentFile=/srv/services/pi-stats-recovery-20261107/worker-v3-cache2/live.env
+ExecStartPre=/usr/bin/python3 -I /srv/services/pi-stats-recovery-20261107/worker-v3-cache2/live-preflight.py 646fce00c2965b1bd2848e12e10f1318fb936bd3fc7a59dd561fb22eefbcb202
+ExecStart=/opt/node-v24.22.2-linux-x64/bin/node --max-old-space-size=6144 /srv/services/pi-stats-recovery-20261107/release-v3/dist/src/combined.js
+Restart=on-failure
+RestartSec=10
+KillMode=control-group
+KillSignal=SIGTERM
+SendSIGKILL=no
+TimeoutStopSec=infinity
+OOMPolicy=stop
+UMask=0027
+MemoryAccounting=yes
+MemoryHigh=9G
+MemoryMax=12G
+MemorySwapMax=0
+CPUQuota=400%
+TasksMax=256
+LimitNOFILE=65536
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+ReadOnlyPaths=/srv/services/pi/data/canonical
+ReadWritePaths=/srv/services/pi-stats-recovery-20261107/data/candidate
+StandardOutput=journal
+StandardError=journal
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=100
+
+[Install]
+WantedBy=multi-user.target

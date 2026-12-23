@@ -1,0 +1,110 @@
+{
+  "schema": "polkaswap-bridge-cold-account-regression-v1",
+  "checkedAt": "2026-11-21T17:57:02.961306+00:00",
+  "cases": [
+    {
+      "case": "actual-wire-gated-70",
+      "baseReportSha256": "8c3e99d7d4ff2eacea5e8273586a84a39da8e25feefd2976083c342580c37ec0",
+      "frontendCid": "bafybeihnslpkcg6t47hrjigpwgshzarduwslwpb5bxdvsbkowzgqgnwsjy",
+      "liveDataSources": [
+        "api.etherscan.io",
+        "cdn.jsdelivr.net",
+        "mof2.sora.org",
+        "pi.soramitsu.io",
+        "ws.mof.sora.org"
+      ],
+      "walletConnectTiming": {
+        "before": {
+          "api": false,
+          "ready": false,
+          "isReady": false
+        },
+        "after": {
+          "api": true,
+          "genesis": false,
+          "loading": true
+        },
+        "held": 978.4000000059605
+      },
+      "delayedActualRpcResponses": 5,
+      "walletBootstrapWarning": "[wallet] initWallet provider setup skipped Error: Api interfaces needs to be initialized before using, wait for 'isReady'",
+      "before": {
+        "activeSdkAccount": false,
+        "accountScopedStorage": false,
+        "sdkHistoryCount": 0,
+        "piniaHistoryCount": 0,
+        "domCardCount": 0,
+        "walletNamespaceReceipts": 5
+      },
+      "afterNormalHistoryRefresh": {
+        "activeSdkAccount": false,
+        "accountScopedStorage": false,
+        "sdkHistoryCount": 0,
+        "piniaHistoryCount": 0,
+        "domCardCount": 0,
+        "walletNamespaceReceipts": 5
+      },
+      "afterOrdinarySdkAccountRestoreAndHistoryRefresh": {
+        "activeSdkAccount": true,
+        "accountScopedStorage": true,
+        "sdkHistoryCount": 5,
+        "piniaHistoryCount": 5,
+        "domCardCount": 5,
+        "walletNamespaceReceipts": 5
+      },
+      "signaturePrompts": 0
+    },
+    {
+      "case": "actual-wire-cold-order",
+      "baseReportSha256": "e5753eb663d9d82276d8ae590704b677c2e9e11ffe522019dde656b83fc8f3cb",
+      "frontendCid": "bafybeihnslpkcg6t47hrjigpwgshzarduwslwpb5bxdvsbkowzgqgnwsjy",
+      "liveDataSources": [
+        "api.etherscan.io",
+        "cdn.jsdelivr.net",
+        "mof2.sora.org",
+        "pi.soramitsu.io",
+        "ws.mof.sora.org"
+      ],
+      "walletConnectTiming": {
+        "before": {
+          "api": false,
+          "ready": false,
+          "isReady": false
+        },
+        "after": {
+          "api": true,
+          "genesis": false,
+          "loading": true
+        },
+        "held": 4500.4000000059605
+      },
+      "delayedActualRpcResponses": 5,
+      "walletBootstrapWarning": "[wallet] initWallet provider setup skipped Error: Api interfaces needs to be initialized before using, wait for 'isReady'",
+      "before": {
+        "activeSdkAccount": false,
+        "accountScopedStorage": false,
+        "sdkHistoryCount": 0,
+        "piniaHistoryCount": 0,
+        "domCardCount": 0,
+        "walletNamespaceReceipts": 5
+      },
+      "afterNormalHistoryRefresh": {
+        "activeSdkAccount": false,
+        "accountScopedStorage": false,
+        "sdkHistoryCount": 0,
+        "piniaHistoryCount": 0,
+        "domCardCount": 0,
+        "walletNamespaceReceipts": 5
+      },
+      "afterOrdinarySdkAccountRestoreAndHistoryRefresh": {
+        "activeSdkAccount": true,
+        "accountScopedStorage": true,
+        "sdkHistoryCount": 5,
+        "piniaHistoryCount": 5,
+        "domCardCount": 5,
+        "walletNamespaceReceipts": 5
+      },
+      "signaturePrompts": 0
+    }
+  ]
+}

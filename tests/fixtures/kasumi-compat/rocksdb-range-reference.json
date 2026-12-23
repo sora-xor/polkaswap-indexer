@@ -1,0 +1,491 @@
+{
+ "source": "@harperfast/rocksdb-js 2.4.0 (bundled RocksDB 11.1.2), recorded from the pre-removal build 3ed713b",
+ "flags": [
+  {
+   "reverse": false,
+   "exclusiveStart": null,
+   "inclusiveEnd": null,
+   "keys": [
+    2,
+    3
+   ]
+  },
+  {
+   "reverse": false,
+   "exclusiveStart": null,
+   "inclusiveEnd": false,
+   "keys": [
+    2,
+    3
+   ]
+  },
+  {
+   "reverse": false,
+   "exclusiveStart": null,
+   "inclusiveEnd": true,
+   "keys": [
+    2,
+    3,
+    4
+   ]
+  },
+  {
+   "reverse": false,
+   "exclusiveStart": false,
+   "inclusiveEnd": null,
+   "keys": [
+    2,
+    3
+   ]
+  },
+  {
+   "reverse": false,
+   "exclusiveStart": false,
+   "inclusiveEnd": false,
+   "keys": [
+    2,
+    3
+   ]
+  },
+  {
+   "reverse": false,
+   "exclusiveStart": false,
+   "inclusiveEnd": true,
+   "keys": [
+    2,
+    3,
+    4
+   ]
+  },
+  {
+   "reverse": false,
+   "exclusiveStart": true,
+   "inclusiveEnd": null,
+   "keys": [
+    3
+   ]
+  },
+  {
+   "reverse": false,
+   "exclusiveStart": true,
+   "inclusiveEnd": false,
+   "keys": [
+    3
+   ]
+  },
+  {
+   "reverse": false,
+   "exclusiveStart": true,
+   "inclusiveEnd": true,
+   "keys": [
+    3,
+    4
+   ]
+  },
+  {
+   "reverse": true,
+   "exclusiveStart": null,
+   "inclusiveEnd": null,
+   "keys": [
+    4,
+    3
+   ]
+  },
+  {
+   "reverse": true,
+   "exclusiveStart": null,
+   "inclusiveEnd": false,
+   "keys": [
+    3
+   ]
+  },
+  {
+   "reverse": true,
+   "exclusiveStart": null,
+   "inclusiveEnd": true,
+   "keys": [
+    4,
+    3
+   ]
+  },
+  {
+   "reverse": true,
+   "exclusiveStart": false,
+   "inclusiveEnd": null,
+   "keys": [
+    4,
+    3,
+    2
+   ]
+  },
+  {
+   "reverse": true,
+   "exclusiveStart": false,
+   "inclusiveEnd": false,
+   "keys": [
+    3,
+    2
+   ]
+  },
+  {
+   "reverse": true,
+   "exclusiveStart": false,
+   "inclusiveEnd": true,
+   "keys": [
+    4,
+    3,
+    2
+   ]
+  },
+  {
+   "reverse": true,
+   "exclusiveStart": true,
+   "inclusiveEnd": null,
+   "keys": [
+    4,
+    3
+   ]
+  },
+  {
+   "reverse": true,
+   "exclusiveStart": true,
+   "inclusiveEnd": false,
+   "keys": [
+    3
+   ]
+  },
+  {
+   "reverse": true,
+   "exclusiveStart": true,
+   "inclusiveEnd": true,
+   "keys": [
+    4,
+    3
+   ]
+  }
+ ],
+ "exact": [
+  {
+   "selected": "key",
+   "reverse": false,
+   "exclusiveStart": null,
+   "inclusiveEnd": null,
+   "keys": [
+    [
+     "d",
+     "historyElements",
+     "middle"
+    ]
+   ]
+  },
+  {
+   "selected": "key",
+   "reverse": false,
+   "exclusiveStart": null,
+   "inclusiveEnd": false,
+   "keys": [
+    [
+     "d",
+     "historyElements",
+     "middle"
+    ]
+   ]
+  },
+  {
+   "selected": "key",
+   "reverse": false,
+   "exclusiveStart": null,
+   "inclusiveEnd": true,
+   "keys": [
+    [
+     "d",
+     "historyElements",
+     "middle"
+    ]
+   ]
+  },
+  {
+   "selected": "key",
+   "reverse": false,
+   "exclusiveStart": false,
+   "inclusiveEnd": null,
+   "keys": [
+    [
+     "d",
+     "historyElements",
+     "middle"
+    ]
+   ]
+  },
+  {
+   "selected": "key",
+   "reverse": false,
+   "exclusiveStart": false,
+   "inclusiveEnd": false,
+   "keys": [
+    [
+     "d",
+     "historyElements",
+     "middle"
+    ]
+   ]
+  },
+  {
+   "selected": "key",
+   "reverse": false,
+   "exclusiveStart": false,
+   "inclusiveEnd": true,
+   "keys": [
+    [
+     "d",
+     "historyElements",
+     "middle"
+    ]
+   ]
+  },
+  {
+   "selected": "key",
+   "reverse": false,
+   "exclusiveStart": true,
+   "inclusiveEnd": null,
+   "keys": []
+  },
+  {
+   "selected": "key",
+   "reverse": false,
+   "exclusiveStart": true,
+   "inclusiveEnd": false,
+   "keys": []
+  },
+  {
+   "selected": "key",
+   "reverse": false,
+   "exclusiveStart": true,
+   "inclusiveEnd": true,
+   "keys": []
+  },
+  {
+   "selected": "key",
+   "reverse": true,
+   "exclusiveStart": null,
+   "inclusiveEnd": null,
+   "keys": []
+  },
+  {
+   "selected": "key",
+   "reverse": true,
+   "exclusiveStart": null,
+   "inclusiveEnd": false,
+   "keys": []
+  },
+  {
+   "selected": "key",
+   "reverse": true,
+   "exclusiveStart": null,
+   "inclusiveEnd": true,
+   "keys": []
+  },
+  {
+   "selected": "key",
+   "reverse": true,
+   "exclusiveStart": false,
+   "inclusiveEnd": null,
+   "keys": [
+    [
+     "d",
+     "historyElements",
+     "middle"
+    ]
+   ]
+  },
+  {
+   "selected": "key",
+   "reverse": true,
+   "exclusiveStart": false,
+   "inclusiveEnd": false,
+   "keys": []
+  },
+  {
+   "selected": "key",
+   "reverse": true,
+   "exclusiveStart": false,
+   "inclusiveEnd": true,
+   "keys": [
+    [
+     "d",
+     "historyElements",
+     "middle"
+    ]
+   ]
+  },
+  {
+   "selected": "key",
+   "reverse": true,
+   "exclusiveStart": true,
+   "inclusiveEnd": null,
+   "keys": []
+  },
+  {
+   "selected": "key",
+   "reverse": true,
+   "exclusiveStart": true,
+   "inclusiveEnd": false,
+   "keys": []
+  },
+  {
+   "selected": "key",
+   "reverse": true,
+   "exclusiveStart": true,
+   "inclusiveEnd": true,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": false,
+   "exclusiveStart": null,
+   "inclusiveEnd": null,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": false,
+   "exclusiveStart": null,
+   "inclusiveEnd": false,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": false,
+   "exclusiveStart": null,
+   "inclusiveEnd": true,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": false,
+   "exclusiveStart": false,
+   "inclusiveEnd": null,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": false,
+   "exclusiveStart": false,
+   "inclusiveEnd": false,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": false,
+   "exclusiveStart": false,
+   "inclusiveEnd": true,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": false,
+   "exclusiveStart": true,
+   "inclusiveEnd": null,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": false,
+   "exclusiveStart": true,
+   "inclusiveEnd": false,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": false,
+   "exclusiveStart": true,
+   "inclusiveEnd": true,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": true,
+   "exclusiveStart": null,
+   "inclusiveEnd": null,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": true,
+   "exclusiveStart": null,
+   "inclusiveEnd": false,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": true,
+   "exclusiveStart": null,
+   "inclusiveEnd": true,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": true,
+   "exclusiveStart": false,
+   "inclusiveEnd": null,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": true,
+   "exclusiveStart": false,
+   "inclusiveEnd": false,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": true,
+   "exclusiveStart": false,
+   "inclusiveEnd": true,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": true,
+   "exclusiveStart": true,
+   "inclusiveEnd": null,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": true,
+   "exclusiveStart": true,
+   "inclusiveEnd": false,
+   "keys": []
+  },
+  {
+   "selected": "missing",
+   "reverse": true,
+   "exclusiveStart": true,
+   "inclusiveEnd": true,
+   "keys": []
+  }
+ ],
+ "messagePack": [
+  [
+   "6100100000000000000000",
+   "d4724093a163a3617272a36b65790192c21ea573686f7274"
+  ],
+  [
+   "610013ff00000000000000",
+   "d4724093a163a3617272a36b65790292c31fa66c6f6e676572"
+  ],
+  [
+   "6100140000000000000000",
+   "95020c0304d4724091a166a178"
+  ],
+  [
+   "6100140080000000000000",
+   "c40203de"
+  ],
+  [
+   "6100140100000000000000",
+   "cd01c8"
+  ]
+ ]
+}

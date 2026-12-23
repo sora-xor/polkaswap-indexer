@@ -1,0 +1,586 @@
+{
+ "schema": "polkaswap-stats-backlog-offline-compare-evidence-v1",
+ "date": "2026-11-28",
+ "tool": {
+  "commit": "d05706c94d0bc0d03e30a704d9f6cdfc0c2bb7b5",
+  "files": {
+   "compare.mjs": "edac6d040a352679332530baf71d5fbd00159d01008c59b918814ce8e311d1aa",
+   "lib/allowlist.mjs": "0795a57b27d1253c9b44bc86b60d7f3a4d8955de48f7d50eb0722a74ce35923d",
+   "lib/canonical.mjs": "a5ca03b3110a5e8195d54af12a71c463de323a1909003dd8746422cb576c7c9a",
+   "lib/engine.mjs": "a5dcaa6f6169aa003ed2b7336f5a42a8be89f53be339d99e0e1234fe5f8fb560",
+   "lib/evidence.mjs": "b0a948e6105813614f9fee7d1a13630309d03a92907860844a155770e1e00a9a",
+   "lib/kasumi.mjs": "22e80b99cfbf60c41b1ba9e744597d9e58321fc237cdb2a6d165895cf413d78b",
+   "lib/release.mjs": "3379bea12a72b6fe3b8c9fcbc429ef09796e0dd3f647704faf9a645800e7d3aa"
+  }
+ },
+ "host": "macOS workstation (darwin arm64), 16 cores, shared with other sessions; load averages are recorded per run",
+ "release": {
+  "description": "clean build of dd90c45 (Node 24.22.3); the 52 ALLOWLIST_BASIS files and the PINNED_PACKAGES trees match it (test/units.spec.ts \"loads the reviewed release\")",
+  "node": "24.22.3"
+ },
+ "bindings": {
+  "fake": "test/fake-kasumi.cjs, admitted through test/compare-test-readers.mjs",
+  "kasumiReadOnly": {
+   "commit": "163b75b2c858c4e48530b92f62f1a98440acd240",
+   "platform": "darwin-arm64",
+   "sha256": "f3c43332cf27d8b68ea8b7d3b118774e00f7da85786a6f964604a5a469663e00",
+   "path": "kasumi/output/indexer-readonly-reconcile-20261127/compat-e450e47e-163b75b2/addons/163b75b2-darwin-arm64.node (the build formerly at kasumi-readonly-node/target/read-only-addons-163b75b2/darwin-arm64/, which no longer exists; same bytes)"
+  }
+ },
+ "commands": {
+  "fake": "OFFLINE_COMPARE_TEST_TIMEOUT_MS=1800000 OFFLINE_COMPARE_EVIDENCE_DIR=<dir> run-tests.sh <release> --testTimeout 600000 --hookTimeout 5400000 --reporter=verbose --reporter=json --outputFile=<report>",
+  "realAddon": "the same with OFFLINE_COMPARE_ADDON=<darwin-arm64 addon>",
+  "denseHorizon": "OFFLINE_COMPARE_DENSE_HORIZON=1 [OFFLINE_COMPARE_ADDON=<addon>] run of test/horizon.spec.ts alone",
+  "beforeFix": "test/provenance.spec.ts as committed, with lib/engine.mjs and lib/allowlist.mjs of 33a702e (fake binding)"
+ },
+ "testRuns": {
+  "fake": {
+   "testFiles": "4 passed | 2 skipped (6)",
+   "tests": "85 passed | 2 skipped (87)",
+   "duration": "854.95s (transform 12.16s, setup 0ms, import 15.15s, tests 838.77s, environment 0ms)",
+   "success": true,
+   "wall": "14:40.84",
+   "failed": [],
+   "timeouts": [],
+   "loadAverage": [
+    "14:25  up 17:16, 4 users, load averages: 19.45 55.23 153.40",
+    "14:39  up 17:31, 4 users, load averages: 18.23 20.63 68.51"
+   ],
+   "suites": {
+    "test/horizon.spec.ts": {
+     "tests": 1,
+     "byStatus": {
+      "skipped": 1
+     },
+     "durationSeconds": 0.0,
+     "slowest": [
+      {
+       "title": "passes the pair, walks the whole horizon the session rebuilt from, and misses no lost block of it",
+       "seconds": 0.0
+      }
+     ],
+     "failed": []
+    },
+    "test/provenance.spec.ts": {
+     "tests": 8,
+     "byStatus": {
+      "passed": 8
+     },
+     "durationSeconds": 119.2,
+     "slowest": [
+      {
+       "title": "ties every re-encoded row and count to a write, and every count to the documents its side inserted",
+       "seconds": 33.1
+      },
+      {
+       "title": "holds the rolling flows and the mint of a row to the sample that wrote it, however long before the windows",
+       "seconds": 21.9
+      },
+      {
+       "title": "requires the rolling horizon a catch-up rebuilds from, and the seals a refresh with its calendar cache owed",
+       "seconds": 21.8
+      }
+     ],
+     "failed": []
+    },
+    "test/session.spec.ts": {
+     "tests": 4,
+     "byStatus": {
+      "passed": 4
+     },
+     "durationSeconds": 0.0,
+     "slowest": [
+      {
+       "title": "finds every per-block row identical and only catch-up samples different at P",
+       "seconds": 0.0
+      },
+      {
+       "title": "measures exactly the chart BLOCK samples each catch-up window lacks",
+       "seconds": 0.0
+      },
+      {
+       "title": "finds every per-block row identical and only catch-up samples different at e",
+       "seconds": 0.0
+      }
+     ],
+     "failed": []
+    },
+    "test/synthetic.spec.ts": {
+     "tests": 46,
+     "byStatus": {
+      "passed": 46
+     },
+     "durationSeconds": 653.9,
+     "slowest": [
+      {
+       "title": "fails impostor prices, nested flows, index-prefix counts, aliases, closes, anchors and heartbeats",
+       "seconds": 82.6
+      },
+      {
+       "title": "decides inheritance by the block that wrote a row, and each seal and rewrite by the history that explains it",
+       "seconds": 66.9
+      },
+      {
+       "title": "fails missing closing samples, missing hourly closes and closes that contradict their boundary",
+       "seconds": 43.1
+      }
+     ],
+     "failed": []
+    },
+    "test/throughput.spec.ts": {
+     "tests": 1,
+     "byStatus": {
+      "skipped": 1
+     },
+     "durationSeconds": 0.0,
+     "slowest": [
+      {
+       "title": "compares 0 extra history documents",
+       "seconds": 0.0
+      }
+     ],
+     "failed": []
+    },
+    "test/units.spec.ts": {
+     "tests": 27,
+     "byStatus": {
+      "passed": 27
+     },
+     "durationSeconds": 46.3,
+     "slowest": [
+      {
+       "title": "refuses a release whose writer helper differs, although the tool never loads it",
+       "seconds": 15.4
+      },
+      {
+       "title": "refuses a release whose root copy of a decoder the comparator imports differs, even when every importer resolves the reviewed one",
+       "seconds": 14.8
+      },
+      {
+       "title": "refuses a release in which an importing module would resolve another copy of a pinned package",
+       "seconds": 12.6
+      }
+     ],
+     "failed": []
+    }
+   }
+  },
+  "realAddon": {
+   "testFiles": "4 passed | 2 skipped (6)",
+   "tests": "85 passed | 2 skipped (87)",
+   "duration": "873.96s (transform 16.83s, setup 0ms, import 17.40s, tests 855.72s, environment 0ms)",
+   "success": true,
+   "wall": "15:00.71",
+   "failed": [],
+   "timeouts": [],
+   "loadAverage": [
+    "14:25  up 17:16, 4 users, load averages: 19.02 53.95 151.80",
+    "14:40  up 17:31, 4 users, load averages: 21.18 20.95 66.96"
+   ],
+   "suites": {
+    "test/horizon.spec.ts": {
+     "tests": 1,
+     "byStatus": {
+      "skipped": 1
+     },
+     "durationSeconds": 0.0,
+     "slowest": [
+      {
+       "title": "passes the pair, walks the whole horizon the session rebuilt from, and misses no lost block of it",
+       "seconds": 0.0
+      }
+     ],
+     "failed": []
+    },
+    "test/provenance.spec.ts": {
+     "tests": 8,
+     "byStatus": {
+      "passed": 8
+     },
+     "durationSeconds": 152.7,
+     "slowest": [
+      {
+       "title": "decides what a refresh owed per restart history, so a wider restart interval never rejects a pair",
+       "seconds": 46.4
+      },
+      {
+       "title": "requires the rolling horizon a catch-up rebuilds from, and the seals a refresh with its calendar cache owed",
+       "seconds": 43.2
+      },
+      {
+       "title": "ties every re-encoded row and count to a write, and every count to the documents its side inserted",
+       "seconds": 30.6
+      }
+     ],
+     "failed": []
+    },
+    "test/session.spec.ts": {
+     "tests": 4,
+     "byStatus": {
+      "passed": 4
+     },
+     "durationSeconds": 0.0,
+     "slowest": [
+      {
+       "title": "finds every per-block row identical and only catch-up samples different at P",
+       "seconds": 0.0
+      },
+      {
+       "title": "measures exactly the chart BLOCK samples each catch-up window lacks",
+       "seconds": 0.0
+      },
+      {
+       "title": "finds every per-block row identical and only catch-up samples different at e",
+       "seconds": 0.0
+      }
+     ],
+     "failed": []
+    },
+    "test/synthetic.spec.ts": {
+     "tests": 46,
+     "byStatus": {
+      "passed": 46
+     },
+     "durationSeconds": 612.8,
+     "slowest": [
+      {
+       "title": "decides inheritance by the block that wrote a row, and each seal and rewrite by the history that explains it",
+       "seconds": 138.4
+      },
+      {
+       "title": "allowlists a closing sample at another price: open, high and low from each side's own samples, and the day opens it moved",
+       "seconds": 43.7
+      },
+      {
+       "title": "accepts an empty restart at a shared tip in any interval naming it, and requires a restart's seals to be complete",
+       "seconds": 39.5
+      }
+     ],
+     "failed": []
+    },
+    "test/throughput.spec.ts": {
+     "tests": 1,
+     "byStatus": {
+      "skipped": 1
+     },
+     "durationSeconds": 0.0,
+     "slowest": [
+      {
+       "title": "compares 0 extra history documents",
+       "seconds": 0.0
+      }
+     ],
+     "failed": []
+    },
+    "test/units.spec.ts": {
+     "tests": 27,
+     "byStatus": {
+      "passed": 27
+     },
+     "durationSeconds": 47.3,
+     "slowest": [
+      {
+       "title": "refuses a release whose root copy of a decoder the comparator imports differs, even when every importer resolves the reviewed one",
+       "seconds": 15.5
+      },
+      {
+       "title": "refuses a release in which an importing module would resolve another copy of a pinned package",
+       "seconds": 14.3
+      },
+      {
+       "title": "refuses a release whose writer helper differs, although the tool never loads it",
+       "seconds": 13.4
+      }
+     ],
+     "failed": []
+    }
+   }
+  }
+ },
+ "denseHorizon": {
+  "fake": {
+   "blockRows": 464521,
+   "keysScanned": 1899311,
+   "bytesRead": {
+    "private": 333514260,
+    "reference": 333509993
+   },
+   "timing": {
+    "generateCommonMs": 365,
+    "writeCommonMs": 55523,
+    "cloneMs": 1738,
+    "writeSidesMs": 13246,
+    "compareMs": 21381,
+    "compareWithGapMs": 18992
+   },
+   "compare": {
+    "elapsedMs": 20229,
+    "scanMs": 8957
+   },
+   "P": 28192000,
+   "testSeconds": 112.6,
+   "loadAverage": [
+    "14:40  up 17:31, 4 users, load averages: 24.31 21.68 66.41",
+    "14:42  up 17:34, 4 users, load averages: 19.37 21.29 59.73"
+   ],
+   "earlierRunUnderLoad": "the same spec before the last engine change took 383.0 s at load averages near 300 (write 198.7 s and 124.4 s, compare 28.4 s and 24.7 s)"
+  },
+  "realAddon": {
+   "blockRows": 464521,
+   "keysScanned": 1899311,
+   "bytesRead": {
+    "private": 333514260,
+    "reference": 333509993
+   },
+   "timing": {
+    "generateCommonMs": 715,
+    "writeCommonMs": 351926,
+    "cloneMs": 329,
+    "writeSidesMs": 243599,
+    "compareMs": 10265,
+    "compareWithGapMs": 11007
+   },
+   "compare": {
+    "elapsedMs": 8366,
+    "scanMs": 8325
+   },
+   "P": 28192000,
+   "testSeconds": 618.2,
+   "loadAverage": "between 15 and 31 (14:28 to 14:39, beside both full suites)"
+  },
+  "note": "blockRows counts every BLOCK row of the pair (464,420 before the first synthetic height); bytesRead is logical; each run builds the pair, compares it, removes one block of the horizon from both copies and compares again"
+ },
+ "genuineSession": {
+  "fake": {
+   "P": {
+    "checkpoint": 28191907,
+    "verdicts": {
+     "historyIdentical": true,
+     "requiredIdentical": true
+    },
+    "unexplained": 0,
+    "allowlisted": 80,
+    "encodingOnly": 0,
+    "keysScanned": 1944,
+    "restartHistories": {
+     "admitted": 8,
+     "evaluated": 8,
+     "surviving": 4
+    },
+    "rollingHorizon": {
+     "contiguousFrom": 28191814,
+     "timestamp": 1790347555,
+     "through": 28191837
+    },
+    "calendarSeals": {
+     "private": {
+      "refreshesWithCache": 2,
+      "refreshesStreamed": 0,
+      "sealsOwed": 1
+     },
+     "reference": {
+      "refreshesWithCache": 1,
+      "refreshesStreamed": 0,
+      "sealsOwed": 1
+     }
+    },
+    "suffixDocuments": {
+     "documents": 420,
+     "historyRowsBound": 272,
+     "indexKeysChecked": 2000,
+     "indexMismatches": 0
+    },
+    "addon": {
+     "native": false,
+     "sha256": "26dc33c65120cb3bf61a8e1ce5f5133d97d4d4fca4fc488dc6ed99d0259dd717",
+     "binding": null
+    }
+   },
+   "e": {
+    "checkpoint": 28191897,
+    "verdicts": {
+     "historyIdentical": true,
+     "requiredIdentical": true
+    },
+    "unexplained": 0,
+    "allowlisted": 92,
+    "encodingOnly": 0,
+    "keysScanned": 1797,
+    "restartHistories": {
+     "admitted": 8,
+     "evaluated": 8,
+     "surviving": 4
+    },
+    "rollingHorizon": {
+     "contiguousFrom": 28191814,
+     "timestamp": 1790347555,
+     "through": 28191837
+    },
+    "calendarSeals": {
+     "private": {
+      "refreshesWithCache": 2,
+      "refreshesStreamed": 0,
+      "sealsOwed": 1
+     },
+     "reference": {
+      "refreshesWithCache": 1,
+      "refreshesStreamed": 0,
+      "sealsOwed": 1
+     }
+    },
+    "suffixDocuments": {
+     "documents": 360,
+     "historyRowsBound": 240,
+     "indexKeysChecked": 1686,
+     "indexMismatches": 0
+    },
+    "addon": {
+     "native": false,
+     "sha256": "26dc33c65120cb3bf61a8e1ce5f5133d97d4d4fca4fc488dc6ed99d0259dd717",
+     "binding": null
+    }
+   }
+  },
+  "realAddon": {
+   "P": {
+    "checkpoint": 28191907,
+    "verdicts": {
+     "historyIdentical": true,
+     "requiredIdentical": true
+    },
+    "unexplained": 0,
+    "allowlisted": 80,
+    "encodingOnly": 0,
+    "keysScanned": 1944,
+    "restartHistories": {
+     "admitted": 8,
+     "evaluated": 8,
+     "surviving": 4
+    },
+    "rollingHorizon": {
+     "contiguousFrom": 28191814,
+     "timestamp": 1790347555,
+     "through": 28191837
+    },
+    "calendarSeals": {
+     "private": {
+      "refreshesWithCache": 2,
+      "refreshesStreamed": 0,
+      "sealsOwed": 1
+     },
+     "reference": {
+      "refreshesWithCache": 1,
+      "refreshesStreamed": 0,
+      "sealsOwed": 1
+     }
+    },
+    "suffixDocuments": {
+     "documents": 420,
+     "historyRowsBound": 272,
+     "indexKeysChecked": 2000,
+     "indexMismatches": 0
+    },
+    "addon": {
+     "native": true,
+     "sha256": "f3c43332cf27d8b68ea8b7d3b118774e00f7da85786a6f964604a5a469663e00",
+     "binding": {
+      "commit": "163b75b2c858c4e48530b92f62f1a98440acd240",
+      "platform": "darwin-arm64"
+     }
+    }
+   },
+   "e": {
+    "checkpoint": 28191897,
+    "verdicts": {
+     "historyIdentical": true,
+     "requiredIdentical": true
+    },
+    "unexplained": 0,
+    "allowlisted": 92,
+    "encodingOnly": 0,
+    "keysScanned": 1797,
+    "restartHistories": {
+     "admitted": 8,
+     "evaluated": 8,
+     "surviving": 4
+    },
+    "rollingHorizon": {
+     "contiguousFrom": 28191814,
+     "timestamp": 1790347555,
+     "through": 28191837
+    },
+    "calendarSeals": {
+     "private": {
+      "refreshesWithCache": 2,
+      "refreshesStreamed": 0,
+      "sealsOwed": 1
+     },
+     "reference": {
+      "refreshesWithCache": 1,
+      "refreshesStreamed": 0,
+      "sealsOwed": 1
+     }
+    },
+    "suffixDocuments": {
+     "documents": 360,
+     "historyRowsBound": 240,
+     "indexKeysChecked": 1686,
+     "indexMismatches": 0
+    },
+    "addon": {
+     "native": true,
+     "sha256": "f3c43332cf27d8b68ea8b7d3b118774e00f7da85786a6f964604a5a469663e00",
+     "binding": {
+      "commit": "163b75b2c858c4e48530b92f62f1a98440acd240",
+      "platform": "darwin-arm64"
+     }
+    }
+   }
+  }
+ },
+ "beforeFix": {
+  "comparator": "33a702e (lib/engine.mjs, lib/allowlist.mjs)",
+  "spec": "test/provenance.spec.ts as first complete in the working tree (7 behaviour tests, the source pins)",
+  "binding": "fake",
+  "tests": "7 failed | 1 passed (8)",
+  "firstFailureOfEachTest": {
+   "passes the writer-consistent pair and records what it inspected": "the receipt carries no rollingHorizon",
+   "holds the rolling flows and the mint of a row to the sample that wrote it, however long before the windows": "day-volume: exit 0, nothing unexplained",
+   "decodes, binds and looks up history written after the windows even when both databases hold the same bytes": "history-undecodable: exit 0, nothing unexplained",
+   "requires the rolling horizon a catch-up rebuilds from, and the seals a refresh with its calendar cache owed": "horizon-gap: no finding that the session cannot have run",
+   "ties every re-encoded row and count to a write, and every count to the documents its side inserted": "network-reencoded: exit 0, nothing unexplained",
+   "decides what a refresh owed per restart history, so a wider restart interval never rejects a pair": "startup-wide: exit 1, solely \"the reference writer refreshed serially at 28191925, but the reference database holds no chart sample there\"",
+   "reports no surviving history once any network row is unexplained": "restartHistories.surviving is 1"
+  },
+  "fixtureAsItWas": "The base pair of the fixture at 33a702e, compared with the comparator of this commit: exit 1 with \"the session cannot have run: a catch-up from 28191950 ... the retained BLOCK rows are contiguous only from 28177480\" and \"the reference refresh at 28191950 held the calendar cache ... but the row is unsealed\" for network-all-DEFAULT-1792972200 and network-all-HOUR-1792965600."
+ },
+ "review": {
+  "review": "reviews/codex-8-374c99f.md",
+  "closedHere": [
+   "blocker 3",
+   "blocker 4",
+   "blocker 5",
+   "blocker 7",
+   "blocker 8",
+   "important 1",
+   "important 2",
+   "minor 1"
+  ],
+  "leftToOtherWork": [
+   "blocker 1",
+   "blocker 2",
+   "blocker 6",
+   "blocker 10",
+   "important 3",
+   "important 5"
+  ],
+  "stillOpen": "README, \"Known limits\" and \"Open findings of the last review\""
+ },
+ "notes": [
+  "Each full suite ran once, concurrently with the other, on the committed tree d05706c; no test failed or timed out.",
+  "test/horizon.spec.ts is opt-in and was run alone, once per binding: denseHorizon records what building and comparing the 464,521-row horizon cost.",
+  "The dense-horizon runs used test/horizon.spec.ts as committed with this record (it differs from d05706c only in the write buffer it creates the database with: the binding accepts at most 16 MiB); lib/ and compare.mjs are those of d05706c.",
+  "The addon path named in evidence-20261128.json (kasumi-readonly-node/target/read-only-addons-163b75b2/) was removed from the host during this work; the copy used here has the pinned SHA-256.",
+  "During development the shared host ran out of disk space twice (other sessions): the affected runs were repeated, and none of the runs recorded here was affected."
+ ]
+}

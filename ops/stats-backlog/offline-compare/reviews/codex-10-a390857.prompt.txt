@@ -1,0 +1,44 @@
+Adversarial review, one round (round 10). Repository: this directory is a disposable detached worktree of branch
+claude/stats-backlog-writer-fix-20261125 at commit a390857; you may modify it, build scratch databases and run the tests
+or the tool to reproduce findings (write scratch data under <scratch>/review10-tmp). Do not commit, push or touch any other
+directory. Tests: export PATH=/opt/homebrew/opt/node@24/bin:$PATH; release root (clean dd90c45 build, read-only)
+<scratch>/release-dd90c45; fake binding: OFFLINE_COMPARE_TMP=<scratch>/review10-tmp OFFLINE_COMPARE_TEST_TIMEOUT_MS=1800000
+ops/stats-backlog/offline-compare/run-tests.sh <release> --testTimeout 600000 --hookTimeout 5400000 [-t name | spec];
+the real read-only addon (163b75b2 darwin-arm64, sha256 f3c43332...63e00) is
+/Users/<user>/dev/kasumi/output/indexer-readonly-reconcile-20261127/compat-e450e47e-163b75b2/addons/163b75b2-darwin-arm64.node
+(OFFLINE_COMPARE_ADDON=...). The host is shared, loaded and short of disk: keep reproductions small and delete them.
+
+What it is. ops/stats-backlog/offline-compare/ (compare.mjs, lib/*.mjs, tests in test/) compares two stopped Kasumi
+databases key by key: a private Stats writer that ran a real backlog session over [s, e] on a clone of the live
+database, and a post-session reference copy of the live database. It must prove COMPLETE history equality at the
+private checkpoint P, allowing only differences the writer source (src/ at writer commit dd90c45: src/worker/chain.ts,
+src/worker/hourly-history.ts, src/worker/denomination.ts, src/repository/rocksdb.ts, src/stats-recovery.ts) explains.
+Its verdict is an activation gate for production (the owner decided activation needs complete offline history equality;
+a false pass is the worst outcome, a genuine pair rejected is the second worst). README.md in that directory is the
+contract: How it works, Known limits, the allowlist table, the receipt.
+
+The ninth review (ops/stats-backlog/offline-compare/reviews/codex-9-f3cee5d.md) found 14 blockers and 8 important findings at
+f3cee5d. Since then: 965160e fixed its I6 test fallout; two implementers answered the rest (r9a, 13f0abc: B1-B4,
+B10-B14, I1, I2, I7, I8; r9b, 8028220: B5-B9, I3, I4, I6), and a390857 merged them (dispositions and the merge record:
+reviews/codex-9-f3cee5d-r9a-disposition.md, -r9b-disposition.md, -merge.md). I5 (production-size memory and event
+loop) is being answered separately and is not in this commit: note what you find there but focus on correctness.
+The owner's scope decision (28 November): the gate certifies equality between the databases AND the validity of rows
+both hold identically. New tool files: lib/asset-economics.mjs, lib/history-projections.mjs, lib/market-snapshots.mjs,
+lib/rolling-horizon.mjs.
+
+Review:
+1. For each finding of review 9, does the code at a390857 really close it? Re-run its reproductions where you can.
+2. New false passes the changes introduced, especially at the merge points (e513fb4) and in the new rules (per-history
+   obligations, cache-proof seals, suffix-document inspection, sourced prices, close replay, book containment, the
+   undecided exits). Build concrete counterexamples against the writer source.
+3. Genuine writer behaviour the new rules would reject (false rejections), traced to the writer source.
+4. Memory and event-loop behaviour at production size (tens of millions of keys, ~28 million blocks of history, a
+   30-day dense BLOCK horizon of ~432,000 rows, long order histories, sessions of hundreds of thousands of blocks) under
+   the unit's 7 GiB MemoryMax, the 3 GiB heap cap and the 1.5 GiB retained-state budget: what is unbounded, what is
+   charged wrongly, which synchronous loops can stall.
+5. Whether README.md (How it works, Known limits, the open-findings list, the receipt) states exactly what the code does.
+
+Give each finding a severity (BLOCKER: a false pass or an unrecoverable gate failure; IMPORTANT: a genuine pair rejected,
+a production-size failure, or a contract that misstates the code; MINOR), file:line, a concrete reproduction and a fix.
+Say explicitly when an area has none. Start with a one-paragraph verdict; finish with a numbered list of the BLOCKER and
+IMPORTANT findings only.

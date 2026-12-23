@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest';
 
 import { POSTGRES_SECONDARY_INDEX_DEFINITIONS } from '../src/db/migrate.js';
 import { validatePublicConnectionQuery } from '../src/graphql/query-policy.js';
-import { RocksRepository } from '../src/repository/rocksdb.js';
+import { KasumiRepository } from '../src/repository/kasumi.js';
 import { createPinnedWalletHistoryFilter } from './pinned-wallet-history-fixture.js';
+import { kasumiConfig } from './support/kasumi.js';
 
 import type { AppConfig } from '../src/config.js';
 import type { RepositoryQueryArgs } from '../src/repository/types.js';
@@ -128,6 +129,42 @@ const OFFICIAL_CONNECTION_SHAPES: readonly OfficialConnectionShape[] = [
     collection: 'networkSnapshots',
     orderBy: ['TIMESTAMP_DESC'],
     filter: { and: [{ type: { equalTo: 'DAY' } }, boundedTimestampRange] },
+  },
+  {
+    source: 'src/indexer/queries/network/volume.ts NetworkBlockFeesQuery',
+    collection: 'networkSnapshots',
+    orderBy: ['TIMESTAMP_DESC'],
+    filter: {
+      and: [
+        { type: { equalTo: 'BLOCK' } },
+        boundedTimestampRange,
+        { fees: { greaterThan: '0' } },
+      ],
+    },
+  },
+  {
+    source: 'src/indexer/queries/network/volume.ts NetworkBlockVolumeQuery',
+    collection: 'networkSnapshots',
+    orderBy: ['TIMESTAMP_DESC'],
+    filter: {
+      and: [
+        { type: { equalTo: 'BLOCK' } },
+        boundedTimestampRange,
+        { volumeUSD: { greaterThan: '0' } },
+      ],
+    },
+  },
+  {
+    source: 'src/indexer/queries/network/volume.ts NetworkSwapVolumeQuery',
+    collection: 'historyElements',
+    orderBy: ['TIMESTAMP_DESC', 'ID_DESC'],
+    filter: {
+      and: [
+        { timestamp: { lessThanOrEqualTo: 1_800_000_000 } },
+        { timestamp: { greaterThan: 1_700_000_000 } },
+        { module: { equalTo: 'liquidityProxy' } },
+      ],
+    },
   },
   {
     source: 'src/indexer/queries/orderBook/orderBooks.ts (all)',
@@ -326,6 +363,9 @@ const OFFICIAL_PHYSICAL_PLANS: readonly OfficialPhysicalPlan[] = [
   { rocks: 'x:y-t', postgres: ['indexer_documents_network_snapshots_type_timestamp_idx'] },
   { rocks: 'x:y-t', postgres: ['indexer_documents_network_snapshots_type_timestamp_idx'] },
   { rocks: 'x:y-t', postgres: ['indexer_documents_network_snapshots_type_timestamp_idx'] },
+  { rocks: 'x:y-t', postgres: ['indexer_documents_network_snapshots_type_timestamp_idx'] },
+  { rocks: 'x:y-t', postgres: ['indexer_documents_network_snapshots_type_timestamp_idx'] },
+  { rocks: 'x:t', postgres: ['indexer_documents_history_timestamp_idx'] },
   { rocks: 'document', postgres: ['indexer_documents_pkey'] },
   { rocks: 'x:b-i', postgres: ['indexer_documents_order_books_base_id_idx'] },
   { rocks: 'x:a-t', postgres: ['indexer_documents_order_book_orders_account_timestamp_idx'] },
@@ -382,8 +422,8 @@ describe('pinned official UI public query plans', () => {
   });
 
   it('keeps the inventory explicit and complete', () => {
-    expect(OFFICIAL_CONNECTION_SHAPES).toHaveLength(34);
-    expect(new Set(OFFICIAL_CONNECTION_SHAPES.map(({ source }) => source)).size).toBe(34);
+    expect(OFFICIAL_CONNECTION_SHAPES).toHaveLength(37);
+    expect(new Set(OFFICIAL_CONNECTION_SHAPES.map(({ source }) => source)).size).toBe(37);
     expect(OFFICIAL_PHYSICAL_PLANS).toHaveLength(OFFICIAL_CONNECTION_SHAPES.length);
   });
 
@@ -397,15 +437,43 @@ describe('pinned official UI public query plans', () => {
     expect(postgresPhysicalIndexes).not.toContain('indexer_documents_history_data_gin_idx');
   });
 
-  it('binds every admitted shape to a compact RocksDB source and an audited Postgres index', async () => {
+  it('seeks both limits of the network swap-volume window and charges all in-range history rows', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'history-volume-window-'));
+    const repository = new KasumiRepository(kasumiConfig(join(tempDir, 'indexer.kasumi'), {
+      kasumiQueryMaxScannedRows: 3,
+    }) as AppConfig);
+    const put = (timestamp: number, module: string) => repository.upsert({
+      collection: 'historyElements', id: String(timestamp), timestamp, data: { timestamp, module },
+    });
+    const shape = {
+      first: PUBLIC_PAGE_SIZE,
+      orderBy: ['TIMESTAMP_DESC', 'ID_DESC'],
+      filter: { and: [
+        { timestamp: { greaterThan: 100 } }, { timestamp: { lessThanOrEqualTo: 200 } },
+        { module: { equalTo: 'liquidityProxy' } },
+      ] },
+      includeTotalCount: true,
+    };
+    try {
+      await repository.prepare();
+      for (const timestamp of [10, 20, 100, 150, 200, 201, 250]) await put(timestamp, 'liquidityProxy');
+      await put(160, 'assets');
+      const result = await repository.query('historyElements', shape);
+      expect(result.items.map((row) => row.id)).toEqual(['200', '150']);
+      expect(result.totalCount).toBe(2);
+      await put(170, 'assets');
+      await expect(repository.query('historyElements', shape)).rejects.toThrow('3 row scan limit');
+    } finally {
+      await repository.close();
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('binds every admitted shape to a compact Kasumi source and an audited Postgres index', async () => {
     const tempDir = await mkdtemp(join(tmpdir(), 'official-query-plan-'));
-    const repository = new RocksRepository({
-      rocksdbPath: join(tempDir, 'indexer.rocksdb'),
-      rocksdbBlockCacheMb: 1,
-      rocksdbWriteBufferManagerMb: 1,
-      rocksdbParallelism: 1,
-      rocksdbEnableStats: false,
-      rocksdbDocumentCacheMax: 10,
+    const repository = new KasumiRepository({
+      ...kasumiConfig(join(tempDir, 'indexer.kasumi')),
+      kasumiDocumentCacheMax: 10,
     } as AppConfig);
     const planner = repository as unknown as {
       selectQuerySource(

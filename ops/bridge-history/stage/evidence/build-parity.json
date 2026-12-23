@@ -1,0 +1,35 @@
+{
+  "source": "8e0f3d9a5f35751a9da4164196d201bd2aad4299",
+  "runtimeInventorySha256": "1d964953a507f75730f90b12d9ada348992a931c2cf3012b7c84b6ce69558d36",
+  "shippedModules": {
+    "dist/src/db/migrate.js": true,
+    "dist/src/ethereum-bridge-history.js": true,
+    "dist/src/graphql/query-policy.js": true,
+    "dist/src/graphql/resolvers.js": true,
+    "dist/src/repository/incoming-bridge-history.js": true,
+    "dist/src/repository/rocksdb.js": true,
+    "dist/src/worker/chain.js": true
+  },
+  "freshlyCompiledRuntimeModules": 134,
+  "differencesFromFreshCompilation": [
+    "dist/src/ethereum-bridge-history.js"
+  ],
+  "formattingDifference": {
+    "file": "src/ethereum-bridge-history.js",
+    "compiledSha256": "24f89c14c1f6cd10d68cb4a447057794ace495ff2eef4b1fe1feeb944a0e531f",
+    "shippedSha256": "491fd785cf0cacc429984c2ebd1c58d202c96a21cc7729770baef5ec8ba18ac0",
+    "method": "Parsed JavaScript tokens and tree including operator precedence, excluding whitespace and redundant ParenthesizedExpression wrappers.",
+    "commonNormalizedASTSha256": "8eb99bc4ec7f6dcfdc890d957439ffb15f188024af6cf6bbc34a442d270fabaf"
+  },
+  "retainedRuntimeByteMatches": 134,
+  "reproducedBuild": {
+    "formattingPatch": "indexer-release-source-format.patch",
+    "formattingPatchSha256": "774e131d794c1e6a9c106bfddda08a18e0690553092fd13430425ca53a354d77",
+    "runtimeByteMatches": 134,
+    "fileSetExact": true,
+    "mismatches": [],
+    "sourceFilesAdjusted": [
+      "src/ethereum-bridge-history.ts"
+    ]
+  }
+}

@@ -1,0 +1,871 @@
+{
+ "afterTrees": {
+  "units": "b796ff5744c4c7ef99dbcdba5b11e8450a82ce903beb7d6669c780a951f6e14e"
+ },
+ "allLaidAsRecorded": true,
+ "archivedBackups": [
+  [
+   "/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/retained-controller-6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f",
+   "/srv/services/pi-stats-recovery-20261107/campaign-admission-v1/vm-archive-1795872557701488512-retained-controller-6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f"
+  ]
+ ],
+ "before": {
+  "installedInventory": "6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f",
+  "journal": false,
+  "liveDropIns": [
+   "90-calendar.conf",
+   "95-kasumi.conf",
+   "96-public-burn.conf",
+   "97-data-integrity.conf",
+   "98-history-staking.conf",
+   "99-activity-coverage.conf",
+   "zz-100-wire-suffix.conf",
+   "zz-101-closed-vaults.conf",
+   "zz-102-current-quotes.conf",
+   "zz-103-backed-books.conf",
+   "zz-104-historical-tonswap.conf",
+   "zz-105-tonswap-campaign-data.conf",
+   "zz-106-verified-incoming.conf",
+   "zz-107-extended-incoming.conf",
+   "zz-108-earlier-accounts.conf",
+   "zz-108a-current-participation.conf",
+   "zz-109-complete-evidence-scopes.conf",
+   "zz-110-archived-network-days.conf",
+   "zz-111-verified-network-day-extension.conf",
+   "zz-112-account-creations.conf",
+   "zz-113-runtime-141.conf",
+   "zz-114-runtime-142.conf",
+   "zz-115-bridge-history.conf"
+  ],
+  "pending": false,
+  "rehearsalUnits": [],
+  "retained": [
+   "retained-controller-6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f",
+   "retained-controller-865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+  ],
+  "stage": true
+ },
+ "beforeTrees": {
+  "bridgeDependencies": "../../runtime-141-20261115/release/node_modules",
+  "runtime141Dependencies": "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules",
+  "stage": "96d9067f3993bb1e4d6aee823ec11e44f2bdfe59e587f87a5de4b4e25ca0c17a",
+  "stageDependencies": "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules",
+  "units": "b796ff5744c4c7ef99dbcdba5b11e8450a82ce903beb7d6669c780a951f6e14e"
+ },
+ "binding": {
+  "prep": "d101780a659c2eef3735508f3d3106cabe214ec95bce5b23e78b0428355c434c",
+  "run": "cf819fcf-8064-49a4-bdbb-cdfec8c526f9"
+ },
+ "laid": {
+  "exact": [
+   "/etc/systemd/system/pi-canonical-stats-live.service.d/96-public-burn.conf",
+   "/etc/systemd/system/pi-canonical-stats-live.service.d/97-data-integrity.conf",
+   "/etc/systemd/system/pi-canonical-stats-live.service.d/98-history-staking.conf",
+   "/etc/systemd/system/pi-canonical-stats-live.service.d/99-activity-coverage.conf",
+   "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-100-wire-suffix.conf",
+   "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-101-closed-vaults.conf",
+   "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-102-current-quotes.conf",
+   "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-103-backed-books.conf",
+   "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-104-historical-tonswap.conf",
+   "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/history-wire.json",
+   "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/history-wire.json",
+   "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py"
+  ],
+  "generated": [
+   "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/activity.env",
+   "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/vaults.env",
+   "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/campaign.env"
+  ],
+  "stand-in": [
+   "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/release/dist/src/combined.js",
+   "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/release/package.json",
+   "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/release/yarn.lock",
+   "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/release/dist/src/combined.js",
+   "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/release/package.json",
+   "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/release/yarn.lock",
+   "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/prefix.env",
+   "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/prefix.json",
+   "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/release/dist/src/combined.js",
+   "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/release/package.json",
+   "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/release/yarn.lock",
+   "/srv/services/pi-stats-recovery-20261107/burn-history-20261109/ops/history.env",
+   "/srv/services/pi-stats-recovery-20261107/burn-history-20261109/ops/history.json",
+   "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/release/dist/src/combined.js",
+   "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/release/package.json",
+   "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/release/yarn.lock",
+   "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/release/dist/src/combined.js",
+   "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/release/package.json",
+   "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/release/yarn.lock",
+   "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/release/dist/src/combined.js",
+   "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/release/package.json",
+   "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/release/yarn.lock",
+   "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/release/dist/src/combined.js",
+   "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/release/package.json",
+   "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/release/yarn.lock",
+   "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/release/dist/src/combined.js",
+   "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/release/package.json",
+   "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/release/yarn.lock",
+   "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/release/dist/src/combined.js",
+   "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/release/package.json",
+   "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/release/yarn.lock"
+  ],
+  "substituted": [
+   "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/account-coverage.json",
+   "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/runtime.json",
+   "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/runtime.json",
+   "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/runtime.json",
+   "/srv/services/pi-stats-recovery-20261107/campaign-proof-27720478-27728669-20261109/campaign-prefix.json",
+   "/srv/services/pi-stats-recovery-20261107/campaign-proof-27720478-27728669-20261109/campaign-source-receipt.json",
+   "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/runtime.json",
+   "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/vaults.json",
+   "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/runtime.json",
+   "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/runtime.json",
+   "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/runtime.json",
+   "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/runtime.json",
+   "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/runtime.json"
+  ]
+ },
+ "laidFiles": {
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/96-public-burn.conf": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "b7d1583d2eaa0a20a1af175d75f0075e7bbd5922c86b1f1fb78ca9a71a1b75d0"
+  },
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/97-data-integrity.conf": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "24c51ae7d21754ded796b4b364df62330a09fdb16028764d32bdc64710914358"
+  },
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/98-history-staking.conf": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "9dca383f2c014f9a714420812183037f9cb939220ecebcc2e043bd265a367870"
+  },
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/99-activity-coverage.conf": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "4e2825cb7ce344ef0aa1e89e81f283bccdd275a07a4663ab879366da055df9d4"
+  },
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-100-wire-suffix.conf": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "c95f8e2211b16ec195375902d6a0deea7dbc0415822dc44495ba1c6f137da6e0"
+  },
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-101-closed-vaults.conf": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "cd2595f18686d6fc8f0d826a6d5fe5551c05bd241095050c4bc847c807ec84cc"
+  },
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-102-current-quotes.conf": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "d6cacc06a66332158bb5421f9996d701cbada51badc81fb2719d1afd257b4095"
+  },
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-103-backed-books.conf": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "4977947aa19c1938e9505c92a9d5e3867d92f05d4f3286bfe201288e49e5e79d"
+  },
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-104-historical-tonswap.conf": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "21e14d7ddfba2bba012635fbdb7157bb39fcc782dc9cf6c5a0b3fea046181cd9"
+  },
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/account-coverage.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "cfe21f96431c7aa27e55c886409f85e04eefd27e5a8cbbc4e3e69e44a899de15"
+  },
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/activity.env": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "550ac13478eefd0a98a41d6ba2b538b0763e887d815694c5017a88015845a90b"
+  },
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "3043e02f1881e418a05630c87953d3256750a04ee8a5809f76aa4e0fd0c40d90"
+  },
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/runtime.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "f80494d7a1156f20db71160f493ead5964f0d1dfe9212f01d92567bb5bc0a12e"
+  },
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/release/dist/src/combined.js": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "fc986b4d5d81ab26a773c57df723a10e3dcee0f14f91f42a107e848d6155625f"
+  },
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/release/package.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "c9e65a51104618a33a8b55a639c2eb1fe6bd8c7ce625d832a7c3d904fdab22f7"
+  },
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/release/yarn.lock": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "f11c0308d0a1a290606909d1cb82a9feeb6258d9c52d2b800e4dba6de831a1b7"
+  },
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "74a71fd4ce8cc734962ce457949bb9d06e2f7cbc1f005a6b3534d222ac0bec8d"
+  },
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/runtime.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "be07716e52fca394a3b23e6048bc4bcd8e3a316ff4394b70ba2ef80c91730f65"
+  },
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/release/dist/src/combined.js": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "07b57b3de3ca33621f8691f54799d351d68435a08e65c7708c99f6c30b67b8eb"
+  },
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/release/package.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "c7243ec33e7e502ee28ed4ba0e39c85e61f81013c61a55c9f2b8f92b876e87c5"
+  },
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/release/yarn.lock": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "7f6b42e1b9f210254494ef68df8605a8b12a733f6191dd68f3aabbc7da395d1f"
+  },
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/prefix.env": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "d78266aa60a4167f152d36fcb6663c895c73be3df10c8415f4eb478434463754"
+  },
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/prefix.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "8d2cc0568a793b43c9720d3212d7ad0150cacf027521b3b0fd5173b51c6cad4e"
+  },
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "06d92ecf14fe4f8b80021503111fc6a07a00cf6e9224daaf11c43698edcd5eaa"
+  },
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/runtime.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "eb638ee792666b47b32ce8907ad27ec1d0ed7765f763f5ba0dc985e19126dc2e"
+  },
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/release/dist/src/combined.js": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "32d73ed5256230e19a68519d5e7b590e17cfaa084f7587a998302d5cd971a9c1"
+  },
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/release/package.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "4aab670e960107548fabbb4b83dfee19b4b52a8dceb674057beb7ea6603bbeef"
+  },
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/release/yarn.lock": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "d1b147b1a49b784219deff2f85a43ec1d73a2452bb20a17d49b53d0673fd0e71"
+  },
+  "/srv/services/pi-stats-recovery-20261107/burn-history-20261109/ops/history.env": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "6b7888f177b8723388648cc31fb81c86e4f5f2ab03ebaf1b78d0b8b771ab809e"
+  },
+  "/srv/services/pi-stats-recovery-20261107/burn-history-20261109/ops/history.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "80964f9375c7ad3767a92e89d34dfd6f4e215dc9d2ced06807d6ffabff4e15aa"
+  },
+  "/srv/services/pi-stats-recovery-20261107/campaign-proof-27720478-27728669-20261109/campaign-prefix.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "46948edbf2792f3a4d5db7a6ca5d6e816148b30ee422150ad26805d866211b77"
+  },
+  "/srv/services/pi-stats-recovery-20261107/campaign-proof-27720478-27728669-20261109/campaign-source-receipt.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "20c5542e751f8ffc4bb33ecc6fbe877a7c586b3d5a2d9a4b5f8c4a28e874b802"
+  },
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "4befb1f803e01003cecf773d72d6ed9d71bd89f30d0063829b25dfa45d065c5f"
+  },
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/runtime.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "e5bf2bcbf8fa1dda5d1a18e966c7d94af00dd74c836a71caf8ea1ef90e9b7872"
+  },
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/vaults.env": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "d093df8a3ce84b02b9393b2f9926ede31aef097c13a7cb6acaedb5f81b25a2f9"
+  },
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/vaults.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "3815cbc718b28395551bfff7bb82b03d18996e4b2d3ceb0af565d8a9c0d3e2ad"
+  },
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/release/dist/src/combined.js": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "7ce04e38183b4fa298430a022177f6c8aa23a1de115623d3886eb8938301857a"
+  },
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/release/package.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "5b88b7672c23038191ce1fbbe810030654b4124d3cf1c0ebadae213b7bcf48ee"
+  },
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/release/yarn.lock": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "f4210394b80c8a5c585bf633815394ed69f9540997bcefb9171efbf34f3defb3"
+  },
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "dd1c7d3a0b82499ef4ef5ffaf6c1f7e223b5cf61d68f23e07f4d840a5e3baa13"
+  },
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/runtime.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "2796d5dcf179523c53d2f54a4a42c542dfb3aa7e921bea805221ee69498e8043"
+  },
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/release/dist/src/combined.js": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "995cf7ac082b7011ba4ca8c511e0d45233c52e0020a7cb57e521fbbd82eeb2f8"
+  },
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/release/package.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "7ceaa3704dde066f02252ec9134ea2f924f517fe6d8e306e01735b66e85c2e5a"
+  },
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/release/yarn.lock": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "243c6554e6abdcb8494df4faa22deaae2fc469290f3a129d3207198cabe1bb1f"
+  },
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "e8f31574d60afa1baa85356f95c901e5a4555ec6b436c77e31283a459a25f3ad"
+  },
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/runtime.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "fc10e0a4b33c6258729dc6ded841deda6f5049d025d6be127c69d28e1c16aed5"
+  },
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/release/dist/src/combined.js": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "c17634bf3e513ff6c47117110f2c4dae69418bf0660015f68a0539c75a371bf3"
+  },
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/release/package.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "4011ed5552796d6c61331086ffc1c457ce977e28309f208019e39c797066af42"
+  },
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/release/yarn.lock": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "3ef8fd71ad0570db17e25d560869c22378d16083150787af79c80e2e9de546c4"
+  },
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/campaign.env": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "1e65ba59038abcce293d1d7710d851c1d9f81b069a812520c47d981eefc63d45"
+  },
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "2369fc8c10c89c022c7ff96e77dc574f961c0fa67e892d8a640656361fde437b"
+  },
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/runtime.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "14eadfc2694ec16f5e7675a9ee948f7d731eb637776f79fd33a662df30ab71b5"
+  },
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/release/dist/src/combined.js": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "b961f199642d4d1be315ec8ccf97f814e3043955a64328d09c036f8487351c0b"
+  },
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/release/package.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "2b4c4538eaa99fb0b258f3bc9d503ea42e4240527f1ca3f199d02806be3f4cea"
+  },
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/release/yarn.lock": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "f3cb4e5f425bdfc0f22b7bc6e343e59c370fb6d6c649d4fce26a6cc2531eed77"
+  },
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/history-wire.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "3b303eba99055e71dc23b428ecbaad2ce1756cec9fb2771e12e78c8c9dc78d6d"
+  },
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "e60666e2169cf0438627fed6a6302ee9ea970af5e84cf48f73c73be647f82c01"
+  },
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/runtime.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "be43bbdbc65135abb6c66f13d307b72c6aeb835e8158bd7dfdfc50f1070f73b3"
+  },
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/release/dist/src/combined.js": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "21dab87b32154c968f4fe595d7ed84678c2ef82697e58a661908c5bbf1182351"
+  },
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/release/package.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "332ff1eed06041843d6594c2ac376d0179ec7481d83593f92ba85e63d40bd34e"
+  },
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/release/yarn.lock": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "af7805a7801095c3c692dfac843a4db328f9a646b3f0e53971f8786dcc98cacf"
+  },
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/history-wire.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "141dc50c6d0eaea6392d8447928bc8a02e036f01854ea76f83524f2a63fa1c3a"
+  },
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "2084d47f3af158abc115a1ae40474882af29a9b4a39c27244d97f12a5395f996"
+  },
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/runtime.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "1c90360f7909e2004c37652ab6c112dcbfef239f3e03f881b8f07029dc1a2610"
+  },
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/release/dist/src/combined.js": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "893dd6edad1b5198722bc6fed91c2969a3055ae86b0ee1501958fbe7c5f25717"
+  },
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/release/package.json": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "74dc9f76e74df0f06d4d247545f727861a4b6486bdb2111a9f3186e54853c2dd"
+  },
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/release/yarn.lock": {
+   "mode": "0o644",
+   "owner": [
+    0,
+    0
+   ],
+   "sha256": "2441666bf379b2de7e2aab7b7c45d320f6ec6d2387c9cde614fbad785f7f035f"
+  }
+ },
+ "links": {
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/release/node_modules": "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules",
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/release/node_modules": "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules",
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/release/node_modules": "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules",
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/release/node_modules": "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules",
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/release/node_modules": "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules",
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/release/node_modules": "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules",
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/release/node_modules": "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules",
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/release/node_modules": "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules",
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/release/node_modules": "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules"
+ },
+ "modes": {
+  "/srv/services/pi-stats-recovery-20261107": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/account-creations-20261111": [
+   "0o755",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/archived-network-counter-days-20261110": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/bridge-history-20261120": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/burn-history-20261109": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/campaign-proof-27720478-27728669-20261109": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/complete-evidence-scopes-20261110": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/current-signer-evidence-20261110": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/earlier-account-participation-20261110": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/release-v3-calendar": [
+   "0o750",
+   988
+  ],
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109": [
+   "0o750",
+   988
+  ]
+ },
+ "removedStage": "/srv/services/pi-stats-recovery-20261107/stats-backlog-20261125",
+ "replacedFiles": {
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/96-public-burn.conf": "b7d1583d2eaa0a20a1af175d75f0075e7bbd5922c86b1f1fb78ca9a71a1b75d0",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/97-data-integrity.conf": "24c51ae7d21754ded796b4b364df62330a09fdb16028764d32bdc64710914358",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/98-history-staking.conf": "9dca383f2c014f9a714420812183037f9cb939220ecebcc2e043bd265a367870",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/99-activity-coverage.conf": "4e2825cb7ce344ef0aa1e89e81f283bccdd275a07a4663ab879366da055df9d4",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-100-wire-suffix.conf": "c95f8e2211b16ec195375902d6a0deea7dbc0415822dc44495ba1c6f137da6e0",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-101-closed-vaults.conf": "cd2595f18686d6fc8f0d826a6d5fe5551c05bd241095050c4bc847c807ec84cc",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-102-current-quotes.conf": "d6cacc06a66332158bb5421f9996d701cbada51badc81fb2719d1afd257b4095",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-103-backed-books.conf": "4977947aa19c1938e9505c92a9d5e3867d92f05d4f3286bfe201288e49e5e79d",
+  "/etc/systemd/system/pi-canonical-stats-live.service.d/zz-104-historical-tonswap.conf": "21e14d7ddfba2bba012635fbdb7157bb39fcc782dc9cf6c5a0b3fea046181cd9",
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/account-coverage.json": "cfe21f96431c7aa27e55c886409f85e04eefd27e5a8cbbc4e3e69e44a899de15",
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/activity.env": "550ac13478eefd0a98a41d6ba2b538b0763e887d815694c5017a88015845a90b",
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py": "3043e02f1881e418a05630c87953d3256750a04ee8a5809f76aa4e0fd0c40d90",
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/runtime.json": "f80494d7a1156f20db71160f493ead5964f0d1dfe9212f01d92567bb5bc0a12e",
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/release/dist/src/combined.js": "fc986b4d5d81ab26a773c57df723a10e3dcee0f14f91f42a107e848d6155625f",
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/release/package.json": "c9e65a51104618a33a8b55a639c2eb1fe6bd8c7ce625d832a7c3d904fdab22f7",
+  "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/release/yarn.lock": "f11c0308d0a1a290606909d1cb82a9feeb6258d9c52d2b800e4dba6de831a1b7",
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py": "74a71fd4ce8cc734962ce457949bb9d06e2f7cbc1f005a6b3534d222ac0bec8d",
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/runtime.json": "be07716e52fca394a3b23e6048bc4bcd8e3a316ff4394b70ba2ef80c91730f65",
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/release/dist/src/combined.js": "07b57b3de3ca33621f8691f54799d351d68435a08e65c7708c99f6c30b67b8eb",
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/release/package.json": "c7243ec33e7e502ee28ed4ba0e39c85e61f81013c61a55c9f2b8f92b876e87c5",
+  "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/release/yarn.lock": "7f6b42e1b9f210254494ef68df8605a8b12a733f6191dd68f3aabbc7da395d1f",
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/prefix.env": "d78266aa60a4167f152d36fcb6663c895c73be3df10c8415f4eb478434463754",
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/prefix.json": "8d2cc0568a793b43c9720d3212d7ad0150cacf027521b3b0fd5173b51c6cad4e",
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py": "06d92ecf14fe4f8b80021503111fc6a07a00cf6e9224daaf11c43698edcd5eaa",
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/runtime.json": "eb638ee792666b47b32ce8907ad27ec1d0ed7765f763f5ba0dc985e19126dc2e",
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/release/dist/src/combined.js": "32d73ed5256230e19a68519d5e7b590e17cfaa084f7587a998302d5cd971a9c1",
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/release/package.json": "4aab670e960107548fabbb4b83dfee19b4b52a8dceb674057beb7ea6603bbeef",
+  "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/release/yarn.lock": "d1b147b1a49b784219deff2f85a43ec1d73a2452bb20a17d49b53d0673fd0e71",
+  "/srv/services/pi-stats-recovery-20261107/burn-history-20261109/ops/history.env": "6b7888f177b8723388648cc31fb81c86e4f5f2ab03ebaf1b78d0b8b771ab809e",
+  "/srv/services/pi-stats-recovery-20261107/burn-history-20261109/ops/history.json": "80964f9375c7ad3767a92e89d34dfd6f4e215dc9d2ced06807d6ffabff4e15aa",
+  "/srv/services/pi-stats-recovery-20261107/campaign-proof-27720478-27728669-20261109/campaign-prefix.json": "46948edbf2792f3a4d5db7a6ca5d6e816148b30ee422150ad26805d866211b77",
+  "/srv/services/pi-stats-recovery-20261107/campaign-proof-27720478-27728669-20261109/campaign-source-receipt.json": "20c5542e751f8ffc4bb33ecc6fbe877a7c586b3d5a2d9a4b5f8c4a28e874b802",
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py": "4befb1f803e01003cecf773d72d6ed9d71bd89f30d0063829b25dfa45d065c5f",
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/runtime.json": "e5bf2bcbf8fa1dda5d1a18e966c7d94af00dd74c836a71caf8ea1ef90e9b7872",
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/vaults.env": "d093df8a3ce84b02b9393b2f9926ede31aef097c13a7cb6acaedb5f81b25a2f9",
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/vaults.json": "3815cbc718b28395551bfff7bb82b03d18996e4b2d3ceb0af565d8a9c0d3e2ad",
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/release/dist/src/combined.js": "7ce04e38183b4fa298430a022177f6c8aa23a1de115623d3886eb8938301857a",
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/release/package.json": "5b88b7672c23038191ce1fbbe810030654b4124d3cf1c0ebadae213b7bcf48ee",
+  "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/release/yarn.lock": "f4210394b80c8a5c585bf633815394ed69f9540997bcefb9171efbf34f3defb3",
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py": "dd1c7d3a0b82499ef4ef5ffaf6c1f7e223b5cf61d68f23e07f4d840a5e3baa13",
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/runtime.json": "2796d5dcf179523c53d2f54a4a42c542dfb3aa7e921bea805221ee69498e8043",
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/release/dist/src/combined.js": "995cf7ac082b7011ba4ca8c511e0d45233c52e0020a7cb57e521fbbd82eeb2f8",
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/release/package.json": "7ceaa3704dde066f02252ec9134ea2f924f517fe6d8e306e01735b66e85c2e5a",
+  "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/release/yarn.lock": "243c6554e6abdcb8494df4faa22deaae2fc469290f3a129d3207198cabe1bb1f",
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py": "e8f31574d60afa1baa85356f95c901e5a4555ec6b436c77e31283a459a25f3ad",
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/runtime.json": "fc10e0a4b33c6258729dc6ded841deda6f5049d025d6be127c69d28e1c16aed5",
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/release/dist/src/combined.js": "c17634bf3e513ff6c47117110f2c4dae69418bf0660015f68a0539c75a371bf3",
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/release/package.json": "4011ed5552796d6c61331086ffc1c457ce977e28309f208019e39c797066af42",
+  "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/release/yarn.lock": "3ef8fd71ad0570db17e25d560869c22378d16083150787af79c80e2e9de546c4",
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/campaign.env": "1e65ba59038abcce293d1d7710d851c1d9f81b069a812520c47d981eefc63d45",
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py": "2369fc8c10c89c022c7ff96e77dc574f961c0fa67e892d8a640656361fde437b",
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/runtime.json": "14eadfc2694ec16f5e7675a9ee948f7d731eb637776f79fd33a662df30ab71b5",
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/release/dist/src/combined.js": "b961f199642d4d1be315ec8ccf97f814e3043955a64328d09c036f8487351c0b",
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/release/package.json": "2b4c4538eaa99fb0b258f3bc9d503ea42e4240527f1ca3f199d02806be3f4cea",
+  "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/release/yarn.lock": "f3cb4e5f425bdfc0f22b7bc6e343e59c370fb6d6c649d4fce26a6cc2531eed77",
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/history-wire.json": "3b303eba99055e71dc23b428ecbaad2ce1756cec9fb2771e12e78c8c9dc78d6d",
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py": "e60666e2169cf0438627fed6a6302ee9ea970af5e84cf48f73c73be647f82c01",
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/runtime.json": "be43bbdbc65135abb6c66f13d307b72c6aeb835e8158bd7dfdfc50f1070f73b3",
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/release/dist/src/combined.js": "21dab87b32154c968f4fe595d7ed84678c2ef82697e58a661908c5bbf1182351",
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/release/package.json": "332ff1eed06041843d6594c2ac376d0179ec7481d83593f92ba85e63d40bd34e",
+  "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/release/yarn.lock": "af7805a7801095c3c692dfac843a4db328f9a646b3f0e53971f8786dcc98cacf",
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/history-wire.json": "141dc50c6d0eaea6392d8447928bc8a02e036f01854ea76f83524f2a63fa1c3a",
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py": "2084d47f3af158abc115a1ae40474882af29a9b4a39c27244d97f12a5395f996",
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/runtime.json": "1c90360f7909e2004c37652ab6c112dcbfef239f3e03f881b8f07029dc1a2610",
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/release/dist/src/combined.js": "893dd6edad1b5198722bc6fed91c2969a3055ae86b0ee1501958fbe7c5f25717",
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/release/package.json": "74dc9f76e74df0f06d4d247545f727861a4b6486bdb2111a9f3186e54853c2dd",
+  "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/release/yarn.lock": "2441666bf379b2de7e2aab7b7c45d320f6ec6d2387c9cde614fbad785f7f035f"
+ },
+ "rules": {
+  "exactDropIns": [
+   "96-public-burn.conf",
+   "97-data-integrity.conf",
+   "98-history-staking.conf",
+   "99-activity-coverage.conf",
+   "zz-100-wire-suffix.conf",
+   "zz-101-closed-vaults.conf",
+   "zz-102-current-quotes.conf",
+   "zz-103-backed-books.conf",
+   "zz-104-historical-tonswap.conf",
+   "zz-114-runtime-142.conf",
+   "zz-115-bridge-history.conf",
+   "zz-116-stats-backlog.conf"
+  ],
+  "programs": [
+   "/srv/services/pi-stats-recovery-20261107/activity-coverage-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/backed-books-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/burn-activity-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/closed-vaults-r2-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/current-quotes-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/data-integrity-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/historical-tonswap-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/history-staking-20261109/ops/preflight.py",
+   "/srv/services/pi-stats-recovery-20261107/wire-suffix-20261109/ops/preflight.py"
+  ]
+ },
+ "runtime141Link": [
+  "/srv/services/pi-stats-recovery-20261107/runtime-141-20261115/release/node_modules",
+  "/srv/services/pi-stats-recovery-20261107/release-v3-calendar/node_modules"
+ ],
+ "shim": "390c0f345456a26bd6fa7d7f888a434f0860373ee6e66dfe368b9c88c1b1f40c",
+ "stopped": {
+  "pi-campaign-prefix-admission.service": "inactive",
+  "pi-campaign-prefix-admission.timer": "inactive",
+  "pi-canonical-hold.service": "inactive",
+  "pi-canonical-stats-live.service": "inactive"
+ }
+}

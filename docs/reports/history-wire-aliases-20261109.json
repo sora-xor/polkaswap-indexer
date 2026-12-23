@@ -1,0 +1,21 @@
+{
+  "schema": "pi-history-wire-alias-scan-v1",
+  "first": 28281700,
+  "last": 28296140,
+  "nativeSha256": "4164d5c3a7ad9c6be82b29f650dea708636d9465428aa26a6f7b4824d11aeaa8",
+  "pageCount": 226,
+  "records": [
+    {
+      "height": 28293308,
+      "blockHash": "0xf82a93544c8dd60df9402b63b6da226abbea82de10a2d0374dce35ae9dadef1b",
+      "index": 1,
+      "wireHash": "0x4f4dea561eb222ac0716d5e26bb15149a8b21d75940ad09868260f5dde13f977",
+      "historyId": "0xd6f5052e8060c18ba61b644fb0773d817be4fbdcec579da3e585ba16d3112237"
+    }
+  ],
+  "blocksVerified": 14441,
+  "extrinsicsVerified": 14494,
+  "genesisHash": "0x7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5",
+  "verifiedPageManifestSha256": "5d32cbb61495c68d272408e54ec1e55eb5b930b6b0832825cea4edb432c49ae9",
+  "source": "retained finalized header/ordered extrinsics trie scan"
+}

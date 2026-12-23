@@ -1,0 +1,48 @@
+{
+ "modesAndOwners": [
+  "0o640 0:pi-indexer",
+  "0o750 0:pi-indexer"
+ ],
+ "readableByIndexer": true,
+ "stage": {
+  "checksumsSha256": "1435d1c0997230dbb25bf9ac71c2a367700463e765c0e835434221e0ae252fe9",
+  "controllerHostSha256": "725fd5f0804976a4034fd572d8918444561c8e7dd7d50146974290f01ddc514f",
+  "created": 313,
+  "dependencies": "/srv/services/pi-stats-recovery-20261107/runtime-141-20261115/release/node_modules",
+  "dropSha256": "207ba2c58f672c9c3c1dd4a63f6b34ae2adad5942fc0a0ac83512edfa5be3978",
+  "evidence": [
+   "backlog-measurement.json",
+   "build-parity.json",
+   "controller-rehearsal.json",
+   "unit-tests.json"
+  ],
+  "parent": "/srv/services/pi-stats-recovery-20261107/bridge-history-20261120",
+  "releaseFiles": 306,
+  "replaced": [
+   "dist/src/config.js",
+   "dist/src/worker/chain.js"
+  ],
+  "runtimeSha256": "794142192a6b3cef44bdb511da7e3b3e97ba0011dd632a9ed172b2a1f16eeccd",
+  "stage": "/srv/services/pi-stats-recovery-20261107/stats-backlog-20261125",
+  "systemdTouched": false,
+  "writerTouched": false
+ },
+ "toleratedTestModules": [
+  "bridge release file differs: dist/tests/chain-market-staking-boundaries.spec.js",
+  "bridge release file differs: dist/tests/chain-projection-boundaries.spec.js",
+  "bridge release file differs: dist/tests/chain-projection-refresh.spec.js",
+  "bridge release file differs: dist/tests/config.spec.js",
+  "bridge release file differs: dist/tests/deployment.spec.js",
+  "bridge release file differs: dist/tests/network-calendar-flow.spec.js",
+  "bridge release file differs: dist/tests/stats-graphql-errors.spec.js",
+  "bridge release file differs: dist/tests/stats-recovery.spec.js",
+  "staged release file differs: dist/tests/chain-market-staking-boundaries.spec.js",
+  "staged release file differs: dist/tests/chain-projection-boundaries.spec.js",
+  "staged release file differs: dist/tests/chain-projection-refresh.spec.js",
+  "staged release file differs: dist/tests/config.spec.js",
+  "staged release file differs: dist/tests/deployment.spec.js",
+  "staged release file differs: dist/tests/network-calendar-flow.spec.js",
+  "staged release file differs: dist/tests/stats-graphql-errors.spec.js",
+  "staged release file differs: dist/tests/stats-recovery.spec.js"
+ ]
+}

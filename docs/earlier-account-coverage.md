@@ -1,0 +1,7 @@
+# New-account evidence during canonical recovery
+
+The Network Statistics new-account field measures the first indexed participation of an eligible owner. A signed call or a supported transfer can identify a participant. The historical worker creates its primary account metadata on that first participation. The Stats writer keeps reward metadata isolated.
+
+The optional `STATS_EARLIER_ACCOUNT_FILE` and `STATS_EARLIER_ACCOUNT_SHA256` select a bounded immutable proof. Its finalized snapshot binds the Stats admission, the recovery checkpoint, a reconciled transaction participation index, independently authenticated earlier signers and the still-unclassified touch heights. The API reports zero when earlier evidence rules out a first participation anywhere in a returned canonical block or calendar bucket. Any unresolved first touch keeps the value unavailable for that bucket. A later block can have a verified zero even when it shares a timestamp with an unresolved block. UTC buckets use half-open boundaries and their own finalized height.
+
+Above the frozen snapshot the API examines the ordinary canonical account transaction index. Positive prior participation can be established from the sealed owner set, an earlier occurrence in the selected interval, or an earlier indexed row for the same account. This lookup uses the timestamp index and the account-and-timestamp index. Over-budget live queries keep their new-account field unavailable. The evidence contains no reward balances, and this read projection has no write path.

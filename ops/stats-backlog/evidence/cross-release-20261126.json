@@ -1,0 +1,359 @@
+{
+ "command": "STATS_BACKLOG_PHASE=<phase> STATS_BACKLOG_DIR=<fresh dir> vitest run tests/zz-cross-release.spec.ts --testTimeout=900000 (rehearsal tool, not part of the suite)",
+ "corrected": {
+  "outputs": {
+   "new-session": {
+    "answeredWithoutError": 27,
+    "burnThroughBlock": 28191847,
+    "checks": {
+     "_health": {
+      "latestIndexedBlock": 28191847,
+      "latestIndexedBlockHash": "0x0000000000000000000000000000000000000000000000000000000011ae2c67"
+     },
+     "indexerCapabilities": {
+      "coreViewsReady": true,
+      "entitlementsReady": false,
+      "historyReady": true,
+      "indexedBlock": 28191847,
+      "indexedBlockHash": "0x0000000000000000000000000000000000000000000000000000000011ae2c67",
+      "statsReady": true
+     }
+    },
+    "corePending": [],
+    "coreViewsReady": true,
+    "erroring": {
+     "burn.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "burn.XorBurnsQuery": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "global.PolkaswapLatestIndexedBlockQuery.fallback": [
+      "historyElements orderBy field blockHeight is not supported by the public query plan"
+     ],
+     "global.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ]
+    },
+    "head": 28191847,
+    "indexedBlock": 28191847,
+    "lag": 0,
+    "reads": 31,
+    "readsSha256": "c06d72161e497a7c5a71c9339efc7d42a66682705cfc6afa0daaf8254ce3573b",
+    "rows": 167,
+    "rowsSha256": "c39e2a181e2606b58e608bb32a12df7a73fc466771d99621ed3cdddfc09952ad",
+    "workerErrors": 0
+   },
+   "old-continue": {
+    "answeredWithoutError": 27,
+    "burnThroughBlock": 28191857,
+    "checks": {
+     "_health": {
+      "latestIndexedBlock": 28191857,
+      "latestIndexedBlockHash": "0x0000000000000000000000000000000000000000000000000000000011ae2c71"
+     },
+     "indexerCapabilities": {
+      "coreViewsReady": true,
+      "entitlementsReady": false,
+      "historyReady": true,
+      "indexedBlock": 28191857,
+      "indexedBlockHash": "0x0000000000000000000000000000000000000000000000000000000011ae2c71",
+      "statsReady": true
+     }
+    },
+    "corePending": [],
+    "coreViewsReady": true,
+    "erroring": {
+     "burn.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "burn.XorBurnsQuery": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "global.PolkaswapLatestIndexedBlockQuery.fallback": [
+      "historyElements orderBy field blockHeight is not supported by the public query plan"
+     ],
+     "global.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ]
+    },
+    "head": 28191857,
+    "indexedBlock": 28191857,
+    "lag": 0,
+    "reads": 31,
+    "readsSha256": "d792541c2c6a4fd23aeece8b7bc9bc8c4510506fab00f57cb9a130fdfdbdaae9",
+    "rows": 207,
+    "rowsSha256": "4b6c8e776fe22600fe872ac75c4e0f163e12e8dd87e27f2c1a87eed714715e3d",
+    "workerErrors": 0
+   },
+   "old-reference": {
+    "answeredWithoutError": 27,
+    "burnThroughBlock": 28191857,
+    "checks": {
+     "_health": {
+      "latestIndexedBlock": 28191857,
+      "latestIndexedBlockHash": "0x0000000000000000000000000000000000000000000000000000000011ae2c71"
+     },
+     "indexerCapabilities": {
+      "coreViewsReady": true,
+      "entitlementsReady": false,
+      "historyReady": true,
+      "indexedBlock": 28191857,
+      "indexedBlockHash": "0x0000000000000000000000000000000000000000000000000000000011ae2c71",
+      "statsReady": true
+     }
+    },
+    "corePending": [],
+    "coreViewsReady": true,
+    "erroring": {
+     "burn.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "burn.XorBurnsQuery": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "global.PolkaswapLatestIndexedBlockQuery.fallback": [
+      "historyElements orderBy field blockHeight is not supported by the public query plan"
+     ],
+     "global.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ]
+    },
+    "head": 28191857,
+    "indexedBlock": 28191857,
+    "lag": 0,
+    "reads": 31,
+    "readsSha256": "d792541c2c6a4fd23aeece8b7bc9bc8c4510506fab00f57cb9a130fdfdbdaae9",
+    "rows": 207,
+    "rowsSha256": "4b6c8e776fe22600fe872ac75c4e0f163e12e8dd87e27f2c1a87eed714715e3d",
+    "workerErrors": 0
+   }
+  },
+  "phases": {
+   "new-session": {
+    "end": {
+     "load1": 443.59,
+     "rc": 0,
+     "utc": "2026-11-27T00:08:55Z"
+    },
+    "start": {
+     "load1": 432.94,
+     "utc": "2026-11-27T00:08:10Z"
+    }
+   },
+   "old-continue": {
+    "end": {
+     "load1": 441.73,
+     "rc": 0,
+     "utc": "2026-11-27T00:09:33Z"
+    },
+    "start": {
+     "load1": 443.59,
+     "utc": "2026-11-27T00:08:55Z"
+    }
+   },
+   "old-reference": {
+    "end": {
+     "load1": 435.31,
+     "rc": 0,
+     "utc": "2026-11-27T00:10:19Z"
+    },
+    "start": {
+     "load1": 441.73,
+     "utc": "2026-11-27T00:09:33Z"
+    }
+   }
+  },
+  "rollbackEqualsReference": {
+   "reads": true,
+   "rows": true
+  },
+  "spec": "ops/stats-backlog/rehearsal/cross-release.spec.ts at this commit",
+  "specSha256": "95b20a8d591a3e5225b916332dfbf19c4ec4b2d3a390517ea165c0efa8c28999",
+  "staleDirectoryGuard": "a second new-session run into the used directory failed with \"new-session.json already exists\""
+ },
+ "expectedRefusals": [
+  "burn.TonswapBurnSnapshot",
+  "burn.XorBurnsQuery",
+  "global.PolkaswapLatestIndexedBlockQuery.fallback",
+  "global.TonswapBurnSnapshot"
+ ],
+ "observedAt": "2026-11-26/27 UTC",
+ "original": {
+  "outputs": {
+   "new-session": {
+    "answeredWithoutError": 23,
+    "burnThroughBlock": null,
+    "checks": null,
+    "corePending": [
+     "global.PolkaswapExactFiatPriceStreamQuery",
+     "global.PolkaswapFiatPriceQuery.fallback",
+     "global.PolkaswapFiatPriceStreamQuery.fallback"
+    ],
+    "coreViewsReady": true,
+    "erroring": {
+     "burn.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "burn.XorBurnsQuery": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "global.PolkaswapExactFiatPriceStreamQuery": [
+      "Canonical stats/history: core views are not ready at the current checkpoint"
+     ],
+     "global.PolkaswapFiatPriceQuery.fallback": [
+      "Canonical stats/history: core views are not ready at the current checkpoint"
+     ],
+     "global.PolkaswapFiatPriceStreamQuery.fallback": [
+      "Canonical stats/history: core views are not ready at the current checkpoint"
+     ],
+     "global.PolkaswapLatestIndexedBlockQuery.fallback": [
+      "historyElements orderBy field blockHeight is not supported by the public query plan"
+     ],
+     "global.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ]
+    },
+    "head": 28191847,
+    "indexedBlock": 28191847,
+    "lag": 0,
+    "reads": 30,
+    "readsSha256": "3921257871b699eb50c87bad711477930cbfde934252e2464730fa464e5187e0",
+    "rows": 167,
+    "rowsSha256": "16b9a46b071017feed522333fdad3b04fafef8626ea80fc89f0c9e42953efa24",
+    "workerErrors": 0
+   },
+   "old-continue": {
+    "answeredWithoutError": 23,
+    "burnThroughBlock": null,
+    "checks": null,
+    "corePending": [
+     "global.PolkaswapExactFiatPriceStreamQuery",
+     "global.PolkaswapFiatPriceQuery.fallback",
+     "global.PolkaswapFiatPriceStreamQuery.fallback"
+    ],
+    "coreViewsReady": true,
+    "erroring": {
+     "burn.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "burn.XorBurnsQuery": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "global.PolkaswapExactFiatPriceStreamQuery": [
+      "Canonical stats/history: core views are not ready at the current checkpoint"
+     ],
+     "global.PolkaswapFiatPriceQuery.fallback": [
+      "Canonical stats/history: core views are not ready at the current checkpoint"
+     ],
+     "global.PolkaswapFiatPriceStreamQuery.fallback": [
+      "Canonical stats/history: core views are not ready at the current checkpoint"
+     ],
+     "global.PolkaswapLatestIndexedBlockQuery.fallback": [
+      "historyElements orderBy field blockHeight is not supported by the public query plan"
+     ],
+     "global.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ]
+    },
+    "head": 28191857,
+    "indexedBlock": 28191857,
+    "lag": 0,
+    "reads": 30,
+    "readsSha256": "468fa3054a6deeabea0f0dc9f91c5f8d44245e67e087810d36da429743a210e0",
+    "rows": 207,
+    "rowsSha256": "01d2a7336b919e190593c9332ac80524d65834e23b32f5d3e0bcbc2c8bf18ad0",
+    "workerErrors": 0
+   },
+   "old-reference": {
+    "answeredWithoutError": 23,
+    "burnThroughBlock": null,
+    "checks": null,
+    "corePending": [
+     "global.PolkaswapExactFiatPriceStreamQuery",
+     "global.PolkaswapFiatPriceQuery.fallback",
+     "global.PolkaswapFiatPriceStreamQuery.fallback"
+    ],
+    "coreViewsReady": true,
+    "erroring": {
+     "burn.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "burn.XorBurnsQuery": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ],
+     "global.PolkaswapExactFiatPriceStreamQuery": [
+      "Canonical stats/history: core views are not ready at the current checkpoint"
+     ],
+     "global.PolkaswapFiatPriceQuery.fallback": [
+      "Canonical stats/history: core views are not ready at the current checkpoint"
+     ],
+     "global.PolkaswapFiatPriceStreamQuery.fallback": [
+      "Canonical stats/history: core views are not ready at the current checkpoint"
+     ],
+     "global.PolkaswapLatestIndexedBlockQuery.fallback": [
+      "historyElements orderBy field blockHeight is not supported by the public query plan"
+     ],
+     "global.TonswapBurnSnapshot": [
+      "Canonical stats/history: entitlements are unavailable in canonical stats/history mode"
+     ]
+    },
+    "head": 28191857,
+    "indexedBlock": 28191857,
+    "lag": 0,
+    "reads": 30,
+    "readsSha256": "468fa3054a6deeabea0f0dc9f91c5f8d44245e67e087810d36da429743a210e0",
+    "rows": 207,
+    "rowsSha256": "01d2a7336b919e190593c9332ac80524d65834e23b32f5d3e0bcbc2c8bf18ad0",
+    "workerErrors": 0
+   }
+  },
+  "phases": {
+   "new-session": {
+    "end": {
+     "load1": 507.29,
+     "rc": 0,
+     "utc": "2026-11-26T23:46:52Z"
+    },
+    "start": {
+     "load1": 451.67,
+     "utc": "2026-11-26T23:45:40Z"
+    }
+   },
+   "old-continue": {
+    "end": {
+     "load1": 600.53,
+     "rc": 0,
+     "utc": "2026-11-26T23:48:22Z"
+    },
+    "start": {
+     "load1": 507.29,
+     "utc": "2026-11-26T23:46:52Z"
+    }
+   },
+   "old-reference": {
+    "end": {
+     "load1": 499.89,
+     "rc": 0,
+     "utc": "2026-11-26T23:49:38Z"
+    },
+    "start": {
+     "load1": 600.53,
+     "utc": "2026-11-26T23:48:22Z"
+    }
+   }
+  },
+  "rollbackEqualsReference": {
+   "reads": true,
+   "rows": true
+  },
+  "spec": "ops/stats-backlog/rehearsal/cross-release.spec.ts at d1a1e6b"
+ },
+ "releases": {
+  "backlog": "clean checkout of dd90c45 with tests/chain-stats-backlog-fixture.ts of d1a1e6b (seedRows option), locked dependencies, Node v24.22.3",
+  "bridge": "clean checkout of deployed 8e0f3d9 plus the deployed formatting patch (its dist/src reproduces all 139 bridge inventory pins), with the fixture and frontend-queries.json copied in"
+ },
+ "schema": "pi-stats-backlog-cross-release-v2",
+ "testOnly": true,
+ "why": "Codex reviews (gpt-6.2-astra, ultra) on 26 November. The original indexed and read at 16 November while the checkpoint is late October, so health readiness withheld the three price-stream reads and public Burn read null in every phase; its old-continue phase did not check its starting copy or release. The corrected spec indexes and reads on each phase's own clock (head + 3 s), exercises the 30 default reads, the optional Transactions read and an HTTP capability read, requires exactly the 31 read names, exactly the four refusals by design, no core-pending read and Burn at the head, checks each phase's release (session drain present or absent), requires the rollback to start at the drained and published at(30) and commit exactly at(31)..at(40), and refuses an existing output for its own or a later phase."
+}

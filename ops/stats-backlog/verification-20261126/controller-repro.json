@@ -1,0 +1,639 @@
+{
+ "assembly": {
+  "allPinsMatch": true,
+  "checkAfterWrite": {
+   "checked": true,
+   "exit": 0,
+   "stale": []
+  },
+  "command": "python3 -B ops/stats-backlog/assemble.py --writer-dist <S>/w-final/dist --output <clean>/ops/stats-backlog/stage",
+  "exit": 0,
+  "expectedPins": {
+   "evidence/build-parity.json": "6039ef97b1fbfd6e5ef52062a5cbeebeba8c71d46ad67de89de37e7292c81b03",
+   "ops/backlog.sha256": "1435d1c0997230dbb25bf9ac71c2a367700463e765c0e835434221e0ae252fe9",
+   "ops/runtime.json": "794142192a6b3cef44bdb511da7e3b3e97ba0011dd632a9ed172b2a1f16eeccd",
+   "ops/zz-116-stats-backlog.conf": "207ba2c58f672c9c3c1dd4a63f6b34ae2adad5942fc0a0ac83512edfa5be3978",
+   "overlay/dist/src/config.js": "32ea7b419a69692949851ce727e6e99164468773b90f8916e2519128ae5a8a0a",
+   "overlay/dist/src/worker/chain.js": "40fbf3dc53d05f12d9110aaae83d6de0a7653672f84d057ec08fe45f8f742391"
+  },
+  "filesAdded": [
+   "ops/stats-backlog/stage/overlay/dist/src/config.js",
+   "ops/stats-backlog/stage/overlay/dist/src/worker/chain.js"
+  ],
+  "filesAddedAreGitIgnored": true,
+  "overlayEqualsOriginalWorkingTreeOverlay": true,
+  "sha256": {
+   "evidence/build-parity.json": "6039ef97b1fbfd6e5ef52062a5cbeebeba8c71d46ad67de89de37e7292c81b03",
+   "ops/backlog.sha256": "1435d1c0997230dbb25bf9ac71c2a367700463e765c0e835434221e0ae252fe9",
+   "ops/runtime.json": "794142192a6b3cef44bdb511da7e3b3e97ba0011dd632a9ed172b2a1f16eeccd",
+   "ops/zz-116-stats-backlog.conf": "207ba2c58f672c9c3c1dd4a63f6b34ae2adad5942fc0a0ac83512edfa5be3978",
+   "overlay/dist/src/config.js": "32ea7b419a69692949851ce727e6e99164468773b90f8916e2519128ae5a8a0a",
+   "overlay/dist/src/worker/chain.js": "40fbf3dc53d05f12d9110aaae83d6de0a7653672f84d057ec08fe45f8f742391"
+  },
+  "trackedFileDiffEmpty": true,
+  "trackedStageFilesUnchanged": true
+ },
+ "controller": {
+  "checkout": "<scratch>/repro/controller",
+  "commit": "2c1202a4cea7f37ee5a8d2643f6a0b0d704ed461",
+  "ignoredUntracked": [
+   "!! ops/stats-backlog/stage/overlay/"
+  ],
+  "method": "git worktree add --detach (registered in the shared repository beside the w-* worktrees)",
+  "trackedFilesModifiedAtEnd": false
+ },
+ "inventories": {
+  "candidate": {
+   "commit": "2c1202a",
+   "expected": "6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f",
+   "match": true,
+   "rows": [
+    "efe9e0cb25519656d71d2dde191bc9eed143d9264a6599c1ba0f4888d9eee81a  clone.py",
+    "9ddf7042d24c24b5692aba60ec99a6465558b23dafd32b33de807c9968a3d6f2  controller.py",
+    "725fd5f0804976a4034fd572d8918444561c8e7dd7d50146974290f01ddc514f  host.py",
+    "140974c7cf7e013263b84f95e17339213ff478cfffe437055a11480b36a8fd53  pi-campaign-prefix-admission.service",
+    "68de22f7d4c9f342f7f0936d0d1f5f0f5da299ec98431c01a0ea606d57f365d9  pi-campaign-prefix-admission.timer",
+    "8cb5fcfa67d343bb0297162bfc1287a07e36bf9bf615435751e13d93460a15c6  pi-campaign-prefix-boot-recovery.service",
+    "3c5d7b6af42fea4e70d2fd152f3c23cf01b104f6f9ce86c2fb61241e2b0a8caa  verify_package.py"
+   ],
+   "sha256": "6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f"
+  },
+  "filesDiffering": [
+   "controller.py",
+   "host.py"
+  ],
+  "installed": {
+   "commit": "7721d38",
+   "expected": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7",
+   "match": true,
+   "rows": [
+    "efe9e0cb25519656d71d2dde191bc9eed143d9264a6599c1ba0f4888d9eee81a  clone.py",
+    "19d0176f2fc4a274272acd7f72719fd01515fa617de01c355f0275fc0e833934  controller.py",
+    "03cf20cb61396212c39310cbdbcc0033ddd8e4b13e94a8f1bc17ae9e4f9a6ed6  host.py",
+    "140974c7cf7e013263b84f95e17339213ff478cfffe437055a11480b36a8fd53  pi-campaign-prefix-admission.service",
+    "68de22f7d4c9f342f7f0936d0d1f5f0f5da299ec98431c01a0ea606d57f365d9  pi-campaign-prefix-admission.timer",
+    "8cb5fcfa67d343bb0297162bfc1287a07e36bf9bf615435751e13d93460a15c6  pi-campaign-prefix-boot-recovery.service",
+    "3c5d7b6af42fea4e70d2fd152f3c23cf01b104f6f9ce86c2fb61241e2b0a8caa  verify_package.py"
+   ],
+   "sha256": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+  },
+  "method": "sha256 of \"<sha256>  <name>\\n\" rows for the seven install.NAMES files sorted by name (as prep_replica.py)",
+  "prepReplicaAgrees": true
+ },
+ "observedAt": "2026-11-26T23:38:27Z",
+ "productionOrRemoteHostContacted": false,
+ "rehearsal": {
+  "command": "limactl shell pi-backlog-rehearsal -- sudo bash <S>/repro/rehearsal/run_rehearsal.sh <S>/repro/rehearsal",
+  "comparedFields": 68,
+  "determinism": {
+   "log": "<scratch>/repro/rehearsal-run-2.log",
+   "secondRun": "identical per-step reports (cmp) and identical final VM tree listing"
+  },
+  "exit": 0,
+  "expectedToVary": {
+   "notCompared": [
+    "environment.kind and environment.productionHostTouched (constants written by the recording session)",
+    "replica.note and notRehearsed (prose)",
+    "raw-report fields with no committed counterpart: baseline.units (tree digest of /etc/systemd/system), standInPins (157 bridge / 165 backlog), app, stage.parent, stage.dependencies, stage.evidence, stage.controllerHostSha256, stage.checksumsSha256"
+   ],
+   "note": "No field of \"steps\", \"replica\" or \"controllerInventories\" holds a timestamp or temporary path; none was excluded from the comparison.",
+   "outsideSteps": [
+    "observedAt (committed 2026-11-25; this run 2026-11-26T23:38:27Z)"
+   ],
+   "withinSteps": []
+  },
+  "log": "<scratch>/repro/rehearsal-run.log",
+  "matches": 67,
+  "mismatchRootCause": {
+   "committed": 311,
+   "consequence": "Staging commit 2c1202a reports created 313 and installs four evidence files; the committed created 311 is stale by the two later evidence files. No pinned file, mode, owner, selection or unit result differs.",
+   "field": "steps.stage.created",
+   "fresh": 313,
+   "inferredFromTranscript": "The recording session ran its last rehearsal at 2026-11-26T01:06Z and wrote the committed summary at 01:08Z; backlog-measurement.json (01:20Z) and unit-tests.json (01:39Z) were added to stage/evidence afterwards. The controller-rehearsal.json staged in the recorded run (sha256 60045fc4\u2026) was the earlier version of the file, since the file is an output of the run.",
+   "mechanism": "stage-host.py counts every newly created file: release files + three ops files + every file in stage/evidence. 306 + 3 + 4 = 313 at commit 2c1202a; 306 + 3 + 2 = 311 when the summary was recorded.",
+   "observed": {
+    "controlledVariant": {
+     "change": "same inputs with backlog-measurement.json and unit-tests.json removed from ops-new/stats-backlog/stage/evidence",
+     "comparedFields": 68,
+     "matches": 68,
+     "mismatches": [],
+     "rawReports": "<scratch>/repro/rehearsal-report-variant-evidence-as-recorded",
+     "stageCreated": 311
+    },
+    "freshStageEvidence": [
+     "backlog-measurement.json",
+     "build-parity.json",
+     "controller-rehearsal.json",
+     "unit-tests.json"
+    ],
+    "recordedRunLeftoverCounts": {
+     "evidenceFiles": 2,
+     "opsFiles": 3,
+     "releaseFiles": 306
+    },
+    "recordedRunStageEvidenceLeftInVm": [
+     "build-parity.json",
+     "controller-rehearsal.json"
+    ],
+    "vmTreeRecordedVsFresh": {
+     "differences": [
+      "423a424",
+      "> /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/evidence/backlog-measurement.json\t0o640\troot:pi-indexer\t6289233a7488c29974688bd4ac2dcd7acf4cd33f4ba2f4469a5990a81773c226",
+      "425c426,427",
+      "< /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/evidence/controller-rehearsal.json\t0o640\troot:pi-indexer\t60045fc41284ee4bdd2effe83e8e84c08ff1035b6ec97460aa60f8c13e0dfcc9",
+      "---",
+      "> /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/evidence/controller-rehearsal.json\t0o640\troot:pi-indexer\tcecf81af306c5bb24001b7c4577b112c04bba46fbb0811849f86abf2a3deca5a",
+      "> /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/evidence/unit-tests.json\t0o640\troot:pi-indexer\tf585903e517e4a7255212eea38a569a2b6e43b61132ff92543385416bfe3e884"
+     ],
+     "note": "path, mode, owner and sha256 of every file under the replica base and the unit files; identical except the three stage/evidence entries",
+     "rowsFresh": 779,
+     "rowsRecorded": 777
+    }
+   }
+  },
+  "mismatches": [
+   {
+    "committed": 311,
+    "field": "steps.stage.created",
+    "fresh": 313,
+    "match": false
+   }
+  ],
+  "perSection": {
+   "controllerInventories": {
+    "fields": 2,
+    "matches": 2
+   },
+   "replica": {
+    "fields": 25,
+    "matches": 25
+   },
+   "steps.activation": {
+    "fields": 13,
+    "matches": 13
+   },
+   "steps.baseline": {
+    "fields": 5,
+    "matches": 5
+   },
+   "steps.controllerRollback": {
+    "fields": 7,
+    "matches": 7
+   },
+   "steps.controllerUpgrade": {
+    "fields": 2,
+    "matches": 2
+   },
+   "steps.layerRollback": {
+    "fields": 3,
+    "matches": 3
+   },
+   "steps.stage": {
+    "fields": 11,
+    "matches": 10
+   }
+  },
+  "rawReports": "<scratch>/repro/rehearsal-report",
+  "rows": [
+   {
+    "field": "controllerInventories.candidate",
+    "match": true,
+    "value": "6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f"
+   },
+   {
+    "field": "controllerInventories.installed",
+    "match": true,
+    "value": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+   },
+   {
+    "field": "replica.exactFiles",
+    "match": true,
+    "value": 364
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service",
+    "match": true,
+    "value": "host-only base unit (BASE_UNIT_PIN)"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/90-calendar.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/95-kasumi.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/96-public-burn.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/97-data-integrity.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/98-history-staking.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/99-activity-coverage.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-100-wire-suffix.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-101-closed-vaults.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-102-current-quotes.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-103-backed-books.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-104-historical-tonswap.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-106-verified-incoming.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-107-extended-incoming.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-108-earlier-accounts.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-108a-current-participation.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-109-complete-evidence-scopes.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-110-archived-network-days.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-111-verified-network-day-extension.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-112-account-creations.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./etc/systemd/system/pi-canonical-stats-live.service.d/zz-113-runtime-141.conf",
+    "match": true,
+    "value": "host-only earlier layer drop-in"
+   },
+   {
+    "field": "replica.standInFiles./srv/services/pi-stats-recovery-20261107/runtime-141-20261115/ops/runtime.json",
+    "match": true,
+    "value": "runtime-141 inventory reconstructed from the bridge inventory and the f9aa069 build"
+   },
+   {
+    "field": "replica.stubbedInheritedChecks",
+    "match": true,
+    "value": "<210 bytes, equal>"
+   },
+   {
+    "field": "replica.testModuleStandIns",
+    "match": true,
+    "value": "<337 bytes, equal>"
+   },
+   {
+    "field": "steps.activation.effectiveDropIns",
+    "match": true,
+    "value": [
+     "zz-114-runtime-142.conf",
+     "zz-115-bridge-history.conf",
+     "zz-116-stats-backlog.conf"
+    ]
+   },
+   {
+    "field": "steps.activation.exactPins",
+    "match": true,
+    "value": 628
+   },
+   {
+    "field": "steps.activation.execStart",
+    "match": true,
+    "value": "<2714 bytes, equal>"
+   },
+   {
+    "field": "steps.activation.execStartPreAsIndexer./usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/bridge-history-20261120/ops/bridge.sha256",
+    "match": true,
+    "value": 0
+   },
+   {
+    "field": "steps.activation.execStartPreAsIndexer./usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/runtime-142-20261120/ops/witness.sha256",
+    "match": true,
+    "value": 0
+   },
+   {
+    "field": "steps.activation.execStartPreAsIndexer./usr/bin/sha256sum --strict --status -c /srv/services/pi-stats-recovery-20261107/stats-backlog-20261125/ops/backlog.sha256",
+    "match": true,
+    "value": 0
+   },
+   {
+    "field": "steps.activation.previousControllerWithZz116",
+    "match": true,
+    "value": "{'refused': 'Pi unit config differs'}"
+   },
+   {
+    "field": "steps.activation.processEnvironment.backlog",
+    "match": true,
+    "value": "accepted"
+   },
+   {
+    "field": "steps.activation.processEnvironment.backlogSelectionWithBridgeProcess",
+    "match": true,
+    "value": "refused: incorrect active process data selection: CHAIN_STATS_BACKLOG_THRESHOLD_BLOCKS"
+   },
+   {
+    "field": "steps.activation.processEnvironment.bridge",
+    "match": true,
+    "value": "accepted"
+   },
+   {
+    "field": "steps.activation.selected",
+    "match": true,
+    "value": "zz-116-stats-backlog.conf"
+   },
+   {
+    "field": "steps.activation.systemdAnalyzeVerify.exit",
+    "match": true,
+    "value": 0
+   },
+   {
+    "field": "steps.activation.systemdAnalyzeVerify.output",
+    "match": true,
+    "value": ""
+   },
+   {
+    "field": "steps.baseline.controller",
+    "match": true,
+    "value": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+   },
+   {
+    "field": "steps.baseline.effectiveDropIns",
+    "match": true,
+    "value": [
+     "zz-113-runtime-141.conf",
+     "zz-114-runtime-142.conf",
+     "zz-115-bridge-history.conf"
+    ]
+   },
+   {
+    "field": "steps.baseline.exactPins",
+    "match": true,
+    "value": 326
+   },
+   {
+    "field": "steps.baseline.execStartPre",
+    "match": true,
+    "value": "<250 bytes, equal>"
+   },
+   {
+    "field": "steps.baseline.selected",
+    "match": true,
+    "value": "zz-115-bridge-history.conf"
+   },
+   {
+    "field": "steps.controllerRollback.controllerEqualsBaseline",
+    "match": true,
+    "value": true
+   },
+   {
+    "field": "steps.controllerRollback.installed",
+    "match": true,
+    "value": "865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+   },
+   {
+    "field": "steps.controllerRollback.retained",
+    "match": true,
+    "value": [
+     "retained-controller-6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f",
+     "retained-controller-865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+    ]
+   },
+   {
+    "field": "steps.controllerRollback.selected",
+    "match": true,
+    "value": "zz-115-bridge-history.conf"
+   },
+   {
+    "field": "steps.controllerRollback.stageRetained",
+    "match": true,
+    "value": true
+   },
+   {
+    "field": "steps.controllerRollback.unitEqualsBaseline",
+    "match": true,
+    "value": true
+   },
+   {
+    "field": "steps.controllerRollback.unitFilesEqualBaseline",
+    "match": true,
+    "value": true
+   },
+   {
+    "field": "steps.controllerUpgrade.installed",
+    "match": true,
+    "value": "6effeb2f6324aa5bae6fdc095225190d20fea212609d6fa8eb767ad19642ad8f"
+   },
+   {
+    "field": "steps.controllerUpgrade.retained",
+    "match": true,
+    "value": [
+     "retained-controller-865c612b5736b0a24bd96d3d6a9389dcfef468c2a8d4a8b6e8a699fbf4fae1b7"
+    ]
+   },
+   {
+    "field": "steps.layerRollback.selected",
+    "match": true,
+    "value": "zz-115-bridge-history.conf"
+   },
+   {
+    "field": "steps.layerRollback.unitEqualsBaseline",
+    "match": true,
+    "value": true
+   },
+   {
+    "field": "steps.layerRollback.unitFilesEqualBaseline",
+    "match": true,
+    "value": true
+   },
+   {
+    "field": "steps.stage.checksumReadableByIndexer",
+    "match": true,
+    "value": true
+   },
+   {
+    "committed": 311,
+    "field": "steps.stage.created",
+    "fresh": 313,
+    "match": false
+   },
+   {
+    "field": "steps.stage.dropSha256",
+    "match": true,
+    "value": "207ba2c58f672c9c3c1dd4a63f6b34ae2adad5942fc0a0ac83512edfa5be3978"
+   },
+   {
+    "field": "steps.stage.modesAndOwners",
+    "match": true,
+    "value": [
+     "0o640 0:pi-indexer",
+     "0o750 0:pi-indexer"
+    ]
+   },
+   {
+    "field": "steps.stage.releaseFiles",
+    "match": true,
+    "value": 306
+   },
+   {
+    "field": "steps.stage.replaced",
+    "match": true,
+    "value": [
+     "dist/src/config.js",
+     "dist/src/worker/chain.js"
+    ]
+   },
+   {
+    "field": "steps.stage.runtimeSha256",
+    "match": true,
+    "value": "794142192a6b3cef44bdb511da7e3b3e97ba0011dd632a9ed172b2a1f16eeccd"
+   },
+   {
+    "field": "steps.stage.stage",
+    "match": true,
+    "value": "/srv/services/pi-stats-recovery-20261107/stats-backlog-20261125"
+   },
+   {
+    "field": "steps.stage.systemdTouched",
+    "match": true,
+    "value": false
+   },
+   {
+    "field": "steps.stage.toleratedTestModuleChecks",
+    "match": true,
+    "value": 16
+   },
+   {
+    "field": "steps.stage.writerTouched",
+    "match": true,
+    "value": false
+   }
+  ],
+  "summaryMapping": "the recording session mapping (transcript line 2170) applied to the fresh per-step reports; see compare.py"
+ },
+ "replica": {
+  "command": "python3 -B <clean>/ops/stats-backlog/rehearsal/prep_replica.py <S>/repro <clean> <S>/w-base <S>/w-141",
+  "committed": {
+   "exactFiles": 364,
+   "standInFiles": 22,
+   "testModuleStandIns": 8
+  },
+  "exactFiles": 364,
+  "rehearsalScripts": {
+   "rehearse.py": "82232fb4be97ee8cff92474cc0ddeed46bbb38ec12ea38ee0297dfc23f8f9936",
+   "run_rehearsal.sh": "0aafb892bcc059731c2905cc14f1db12ad1c7fc8dcc68bf0dee2a4812cbd4898",
+   "source": "copied unmodified from the clean checkout"
+  },
+  "standInFiles": 22,
+  "standInFilesEqual": true,
+  "testStandIns": 8,
+  "testStandInsEqual": true
+ },
+ "schema": "pi-stats-backlog-controller-repro-v1",
+ "unitTests": {
+  "command": "python3 -B -m unittest discover -s tests -p 'test_*.py'",
+  "committedUnitTestsJson": {
+   "command": "python3 -B -m unittest discover -s tests -p test_*.py",
+   "result": "OK",
+   "tests": 111
+  },
+  "cwd": "<scratch>/repro/controller",
+  "exit": 0,
+  "hostPython": "Python 3.15.2",
+  "matchesCommitted": true,
+  "note": "run after assemble.py had written the ignored overlay; log in unittest.log",
+  "result": "OK",
+  "seconds": 345.69,
+  "tests": 111
+ },
+ "vm": {
+  "arch": "aarch64",
+  "configChange": "limactl edit --mount-only <S>/repro/rehearsal:w ; the recorded mount pointed at the recording session scratch, which no longer exists. Original lima.yaml kept as lima.yaml.orig; not restored.",
+  "hostname": "lima-pi-backlog-rehearsal",
+  "inputsVisibleVia": "lima virtiofs mount of <S>/repro/rehearsal at the same path, writable (as the recording session mounted its <scratch>/rehearsal)",
+  "instance": "pi-backlog-rehearsal",
+  "kernel": "6.8.0-142-generic",
+  "kind": "disposable local VM (lima vz, aarch64)",
+  "leftoverStateBeforeRun": "state left by the previous rehearsal run in this VM (guest-local mtimes Nov 25 14:06-14:07; that is 2026-11-26T01:06-01:07Z if the guest uses the host zone UTC-11, matching the recording session's last run - inference); run_rehearsal.sh removes it before laying the replica. Listing kept in vm-tree-before.tsv",
+  "limactl": "2.3.0",
+  "matchesCommittedEnvironment": {
+   "kernel": true,
+   "os": true,
+   "python": true,
+   "systemd": true
+  },
+  "os": "Ubuntu 24.04.5 LTS",
+  "python": "Python 3.12.3",
+  "stoppedAfterwards": true,
+  "systemd": "systemd 255 (255.4-1ubuntu8.17)"
+ },
+ "writerInputs": {
+  "w-141": {
+   "head": "f9aa069aa44e210cba08ada49fe6366e5cc9bd3d",
+   "path": "<scratch>/w-141",
+   "status": []
+  },
+  "w-base": {
+   "head": "8e0f3d9a5f35751a9da4164196d201bd2aad4299",
+   "path": "<scratch>/w-base",
+   "status": [
+    "M src/ethereum-bridge-history.ts",
+    "?? vitest.probe.config.mts"
+   ]
+  },
+  "w-final": {
+   "head": "dd90c456d22748e7296bfdce9c02b14d19fd4983",
+   "path": "<scratch>/w-final",
+   "status": [
+    "?? vitest.probe.config.mts"
+   ]
+  }
+ }
+}
