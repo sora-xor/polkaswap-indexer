@@ -73,6 +73,14 @@ indexer retains its Node 24+ requirement. No dependency installation or node
 upgrade was performed on MOF2. Gateway v3 archive SHA-256:
 `7b69de72f76b12dc0f668306a836d2f7eb5352ed9a0fe1699da134c8f335993c`.
 
+## Pi's private gateway
+
+Pi runs its own loopback copy on port 9949 as `pi-stats-canonical-gateway.service`.
+Since 23 December 2026 it waits for the archive to verify before it starts, so an
+archive outage no longer uses up the statistics writer's three allowed starts.
+See [the wait step](../ops/archive-gateway-wait/README.md) for its files, checks,
+operation and rollback.
+
 ## Validation and recovery
 
 Thirteen focused router/transport tests passed, including swapped upstreams,
