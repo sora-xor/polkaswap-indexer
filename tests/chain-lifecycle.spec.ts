@@ -420,14 +420,14 @@ describe('ChainIndexer lifecycle', () => {
         timestamp: number,
         includeSnapshots: boolean
       ) => void;
-      drainDerivedStateRefreshQueue: () => Promise<void>;
+      drainRefreshQueue: () => Promise<void>;
       finalizedHeadRetryTimer: ReturnType<typeof setTimeout> | null;
       stop: () => Promise<void>;
     };
     const drainFinalizedHeads = vi.fn(async () => undefined);
-    const drainDerivedStateRefreshQueue = vi.fn(async () => undefined);
+    const drainRefreshQueue = vi.fn(async () => undefined);
     indexer.drainFinalizedHeads = drainFinalizedHeads;
-    indexer.drainDerivedStateRefreshQueue = drainDerivedStateRefreshQueue;
+    indexer.drainRefreshQueue = drainRefreshQueue;
 
     indexer.scheduleFinalizedHeadRetry();
     expect(indexer.finalizedHeadRetryTimer).not.toBeNull();
@@ -437,7 +437,7 @@ describe('ChainIndexer lifecycle', () => {
     indexer.requestDerivedStateRefresh(100, 1_700_000_000, true);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(drainFinalizedHeads).not.toHaveBeenCalled();
-    expect(drainDerivedStateRefreshQueue).not.toHaveBeenCalled();
+    expect(drainRefreshQueue).not.toHaveBeenCalled();
   });
 
   it('cancels outstanding RPC deadlines when stop begins', async () => {
@@ -574,8 +574,7 @@ describe('ChainIndexer lifecycle', () => {
         includeSnapshots: boolean
       ) => void;
       refreshDerivedState: () => Promise<void>;
-      pendingDerivedStateRefresh: unknown;
-      derivedStateRefreshRetryTimer: ReturnType<typeof setTimeout> | null;
+      refreshQueues: { derivedState: { pending: unknown; retryTimer: ReturnType<typeof setTimeout> | null } };
       stop: () => Promise<void>;
     };
     let rejectRefresh: ((error: Error) => void) | undefined;
@@ -592,8 +591,8 @@ describe('ChainIndexer lifecycle', () => {
     rejectRefresh?.(new Error('connection closed'));
     await stopping;
 
-    expect(indexer.pendingDerivedStateRefresh).toBeNull();
-    expect(indexer.derivedStateRefreshRetryTimer).toBeNull();
+    expect(indexer.refreshQueues.derivedState.pending).toBeNull();
+    expect(indexer.refreshQueues.derivedState.retryTimer).toBeNull();
     expect(consoleError).not.toHaveBeenCalledWith(
       expect.stringContaining('Failed to refresh derived state'),
       expect.anything()

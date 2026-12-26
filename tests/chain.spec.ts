@@ -1074,14 +1074,14 @@ describe('ChainIndexer price derivation', () => {
 
   it('preserves full reconciliation while merging a newer derived-state request', () => {
     const indexer = new ChainIndexer(config, new MemoryRepository()) as unknown as {
-      mergeDerivedStateRefreshRequests: (
+      mergeRefreshRequests: (
         left: { blockHeight: number; timestamp: number; includeSnapshots: boolean; forceFullReconciliation?: boolean },
         right: { blockHeight: number; timestamp: number; includeSnapshots: boolean; forceFullReconciliation?: boolean }
       ) => { blockHeight: number; includeSnapshots: boolean; forceFullReconciliation?: boolean };
     };
 
     expect(
-      indexer.mergeDerivedStateRefreshRequests(
+      indexer.mergeRefreshRequests(
         { blockHeight: 250, timestamp: 1_000, includeSnapshots: false, forceFullReconciliation: true },
         { blockHeight: 251, timestamp: 1_006, includeSnapshots: true, forceFullReconciliation: false }
       )

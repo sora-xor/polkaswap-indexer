@@ -6,7 +6,7 @@ const make = (overrides: Partial<AppConfig> = {}): any => new ChainIndexer({ ...
 const entry = (id: number): any => [{ args: [id], toHex: () => `0x${id.toString(16).padStart(4, '0')}` }, { amount: id }];
 const page = () => Array.from({ length: 256 }, (_, i) => entry(i));
 const invoke = (indexer: any, kind: string, storage: any, consume = (entry: any) => entry[1]) => kind === 'retain'
-  ? indexer.fetchStorageEntriesPaged(storage, storage.entriesPaged, 'fixture.storage', ['account'])
+  ? indexer.fetchStorageEntries(storage, 'fixture.storage', 'account')
   : indexer.consumeStorageEntriesPaged(storage, 'fixture.storage', ['account'], consume);
 
 describe.each(['retain', 'stream'])('%s historical storage page admission', kind => {
@@ -38,6 +38,22 @@ describe.each(['retain', 'stream'])('%s historical storage page admission', kind
     ]);
     if (kind === 'retain') expect(result).toEqual([...first, ...second]);
     else expect(consume).toHaveBeenCalledTimes(1001);
+  });
+  it('reads a terminal empty page after an exact multiple of the page size', async () => {
+    const rows = [entry(0), entry(1), entry(2), entry(3)];
+    const storage = {
+      cursors: [] as Array<string | undefined>,
+      async entriesPaged({ startKey }: { startKey?: string }) {
+        this.cursors.push(startKey);
+        const offset = startKey ? Number(startKey) + 1 : 0;
+        return rows.slice(offset, offset + 2);
+      },
+    };
+    const consume = vi.fn((row: unknown[]) => row[1]);
+    const result = await invoke(make({ derivedStorageEntriesPageSize: 2 }), kind, storage, consume);
+    expect(storage.cursors).toEqual([undefined, '0x0001', '0x0003']);
+    if (kind === 'retain') expect(result).toEqual(rows);
+    else expect(consume.mock.calls.map(([row]) => row)).toEqual(rows);
   });
   it('keeps the original default for programmatic configurations without the new field', async () => {
     const storage = { entriesPaged: vi.fn(async () => []) };
@@ -99,6 +115,43 @@ describe('streaming storage conversion and defensive key fingerprints', () => {
     const indexer = make(); indexer.activeDerivedStorageLoadBudget = { maximumBytes: 2048, retainedBytes: 0, activeLoads: 0, idleWaiters: [] };
     await expect(invoke(indexer, 'stream', { entriesPaged: async () => [entry(1)] }, () => 'x'.repeat(10000))).rejects.toThrow(/while converting/);
     expect(indexer.activeDerivedStorageLoadBudget.retainedBytes).toBe(0);
+  });
+  it('waits for sibling reads before releasing the budget and rethrowing the first failure', async () => {
+    const indexer = make();
+    const failure = new Error('storage unavailable');
+    let finish!: () => void;
+    const pending = new Promise<[]>(resolve => { finish = () => resolve([]); });
+    const load = indexer.withDerivedStorageLoadBudget(() => Promise.all([
+      invoke(indexer, 'retain', { entriesPaged: async () => { throw failure; } }),
+      invoke(indexer, 'stream', { entriesPaged: () => pending }),
+    ])).catch((error: unknown) => error);
+    const budget = indexer.activeDerivedStorageLoadBudget;
+
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(indexer.activeDerivedStorageLoadBudget).toBe(budget);
+    expect(budget.activeLoads).toBe(1);
+    finish();
+    expect(await load).toBe(failure);
+    expect(indexer.activeDerivedStorageLoadBudget).toBeNull();
+  });
+  it('keeps only completed pages in the shared budget if a later conversion fails', async () => {
+    const indexer = make({ derivedStorageEntriesPageSize: 2 });
+    const budget = indexer.createDerivedStorageLoadBudget();
+    indexer.activeDerivedStorageLoadBudget = budget;
+    const storage = {
+      entriesPaged: vi.fn()
+        .mockResolvedValueOnce([entry(0), entry(1)])
+        .mockResolvedValueOnce([entry(2), entry(3)]),
+    };
+    let firstPageBytes = 0;
+    await expect(invoke(indexer, 'stream', storage, ([key]) => {
+      if (key.args[0] === 2) firstPageBytes = budget.retainedBytes;
+      if (key.args[0] === 3) throw new Error('conversion failed');
+      return 'compact';
+    })).rejects.toThrow('conversion failed');
+    expect(firstPageBytes).toBeGreaterThan(0);
+    expect(budget.retainedBytes).toBe(firstPageBytes);
+    expect(budget.activeLoads).toBe(0);
   });
   it('retains compact conversions after dropping the page', async () => {
     const indexer = make(); indexer.activeDerivedStorageLoadBudget = { maximumBytes: 10000, retainedBytes: 0, activeLoads: 0, idleWaiters: [] };

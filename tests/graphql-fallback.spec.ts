@@ -34,6 +34,25 @@ describe('GraphQL repository fallbacks', () => {
   });
 
   it.each([
+    ['assets', {}, true],
+    ['accountPositions', { where: { account_eq: 'alice' } }, false],
+  ] as const)('preserves %s page boundaries when a repository omits page flags', async (name, args, hasNextPage) => {
+    const items = ['a', 'b'].map((id) => ({ collection: name, id, data: { id, account: 'alice' } }));
+    const repository: IndexerRepository = {
+      ...listRepository(items),
+      query: async () => ({ items, totalCount: 4 }),
+    };
+    const field = createSchema().getQueryType()!.getFields()[name]!;
+    const page = await field.resolve!({}, { first: 2, ...args }, { repository }, {} as never) as Connection;
+
+    expect(page.edges.map(({ cursor }) => decodeRepositoryCursor(cursor)?.id)).toEqual(['a', 'b']);
+    expect(page.pageInfo).toEqual({
+      hasNextPage, hasPreviousPage: false,
+      startCursor: page.edges[0]!.cursor, endCursor: page.edges[1]!.cursor,
+    });
+  });
+
+  it.each([
     ['accountPositions', 'accountPositions', 'UPDATED_AT_DESC', 'account'],
     ['accountTrades', 'accountTransactions', 'TIMESTAMP_DESC', 'accountId'],
   ] as const)('paginates %s using original document positions and timestamps', async (fieldName, collection, orderBy, accountField) => {
