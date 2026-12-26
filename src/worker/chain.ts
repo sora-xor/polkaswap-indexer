@@ -12,7 +12,7 @@ import { decodeRecoveryHeader } from '../recovery-header.js';
 import { decodeRecoveryBlock, RecoveryBlockDecoder, recoveryMetadataWitness, RECOVERY_EVENTS_KEY, RECOVERY_TIMESTAMP_KEY } from '../recovery-metadata.js';
 import { recoveryDecodingPolicy } from '../recovery-runtime-upgrades.js';
 import { burnAtoms, RECOVERY_CHECKPOINT, resolveBurnOwner, validateBurnRecoveryPolicy, type BurnRecoveryPolicy } from '../burn-recovery.js';
-import { STATS_CURSOR_ID, statsEvidenceDigest, assertNotStatsRecovery, requireStatsRecoveryState, restrictStatsRecoveryWrites, statsBlockCursor, statsReconciliationPending, verifyStatsCoreReconciliation, validateStatsRecoveryAdmission } from '../stats-recovery.js';
+import { STATS_CURSOR_ID, statsEvidenceDigest, assertNotStatsRecovery, requireStatsRecoveryState, restrictStatsRecoveryWrites, statsBlockCursor, statsReconciliationPending, verifyStatsCoreReconciliation, validateStatsRecoveryAdmission, type StatsPolkamarktRows } from '../stats-recovery.js';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
@@ -54,6 +54,7 @@ import type { IndexerCollection, IndexerDocument, IndexerRepository, RepositoryQ
 import {
   assertValidDocumentId,
   MAX_REPOSITORY_WRITE_CALL_DOCUMENTS,
+  normalizeIndexerDocumentWriteCall,
   parseRuntimeUInt32,
 } from '../repository/validation.js';
 import {
@@ -421,6 +422,8 @@ type StorageEntryKey = {
 };
 
 type StorageEntries = Array<[StorageEntryKey, unknown]>;
+
+type StatsPolkamarktStorage = { markets: StorageEntries; collateral: StorageEntries; totals: StorageEntries; resolutions: StorageEntries };
 
 type DerivedStorageRetainedLoadBudget = {
   maximumBytes: number;
@@ -1726,6 +1729,19 @@ const findEvents = (events: EventRecord[], section: string, method: string): Arr
 
 const hasStorageEntries = (storage: unknown): boolean =>
   typeof (storage as { entriesPaged?: unknown } | undefined)?.entriesPaged === 'function';
+
+/** The ordinary projection tolerates malformed legacy balances. A certified view cannot turn them into zero. */
+const statsMarketBalance = (value: unknown): bigint => {
+  const amount = toJson(value);
+  if (isRecord(amount) && 'inner' in amount) return statsMarketBalance(amount.inner);
+  if ((typeof amount !== 'number' || !Number.isSafeInteger(amount)) &&
+      typeof amount !== 'bigint' && (typeof amount !== 'string' || !/^(?:[0-9]+|0x[0-9a-f]+)$/i.test(amount))) {
+    throw new Error('Invalid Polkamarkt balance');
+  }
+  const balance = codecToBigInt(amount);
+  if (balance < 0n || balance >= 1n << 128n) throw new Error('Polkamarkt balance outside u128');
+  return balance;
+};
 
 const createAmountData = (assetId: string, amount: unknown, prices: Map<string, bigint>, assets: Map<string, AssetInfo>) => {
   const info = assets.get(assetId);
@@ -9647,12 +9663,13 @@ export class ChainIndexer {
       }
       const state = await requireStatsRecoveryState(this.repository, this.config.statsRecoveryAdmission);
       if (state.lastIndexedBlock === blockHeight) {
-        const [nominators, closedVaultHistory] = await Promise.all([
+        const [nominators, closedVaultHistory, polkamarkt] = await Promise.all([
           this.readFinalizedNominatorCount(query, blockHeight),
           this.readClosedVaultHistoryPin(query, blockHeight, state.blockTimestamp),
+          this.refreshStatsPolkamarkt(query.polkamarkt, assets, blockHeight, timestamp, includeSnapshots),
         ]);
         await verifyStatsCoreReconciliation(this.repository, this.config.statsRecoveryAdmission, blockHeight,
-          state.blockHash, marketDocuments, nominators, closedVaultHistory);
+          state.blockHash, marketDocuments, nominators, closedVaultHistory, polkamarkt);
       }
       this.completeDerivedStorageReconciliation(blockHeight, true);
       return;
@@ -9775,6 +9792,132 @@ export class ChainIndexer {
 
     this.publishPrices(prices, blockHeight);
     await this.repository.upsert(this.createPriceStreamDocument(assets.keys(), prices, blockHeight, timestamp));
+  }
+
+  /** Read only the finalized projection query. Older runtimes and failed reads leave these views unavailable. */
+  private async refreshStatsPolkamarkt(
+    pallet: any, assets: Map<string, AssetInfo>, block: number, timestamp: number, includeSnapshots: boolean
+  ): Promise<StatsPolkamarktRows | null> {
+    if (typeof pallet?.nextMarketId !== 'function' || !hasStorageEntries(pallet.markets)) return null;
+    let documents: IndexerDocument[];
+    let inputs: StatsPolkamarktStorage;
+    try {
+      const [counter, conditions, details, markets, collateral, volumes, totals, resolutions, evidence, cancellations, fees] =
+        await Promise.all([
+          this.withRpcTimeout(() => pallet.nextMarketId(), 'polkamarkt.nextMarketId'),
+          this.fetchStorageEntries(pallet.conditions, 'polkamarkt.conditions'),
+          this.fetchStorageEntries(pallet.conditionDetails, 'polkamarkt.conditionDetails'),
+          this.fetchStorageEntries(pallet.markets, 'polkamarkt.markets'),
+          this.fetchStorageEntries(pallet.marketDpmCollateral, 'polkamarkt.marketDpmCollateral'),
+          this.fetchStorageEntries(pallet.marketVolume, 'polkamarkt.marketVolume'),
+          this.fetchStorageEntries(pallet.marketPositionTotals, 'polkamarkt.marketPositionTotals'),
+          this.fetchStorageEntries(pallet.marketResolution, 'polkamarkt.marketResolution'),
+          this.fetchStorageEntries(pallet.marketResolutionEvidence, 'polkamarkt.marketResolutionEvidence'),
+          this.fetchStorageEntries(pallet.marketCancellationEvidence, 'polkamarkt.marketCancellationEvidence'),
+          this.fetchStorageEntries(pallet.marketCreatorFees, 'polkamarkt.marketCreatorFees'),
+        ]);
+      // NextMarketId is the exclusive upper bound. Market IDs start at zero and are never reused or retired.
+      const issued = runtimeUInt32OrNull(counter);
+      if (issued === null || issued !== markets.length || issued > MAX_REPOSITORY_WRITE_CALL_DOCUMENTS) return null;
+      for (const rows of [conditions, details, markets, collateral, volumes, totals, resolutions, evidence, cancellations, fees]) {
+        const seen = new Set<number>();
+        for (const [key, value] of rows) {
+          const id = this.storageKeyNumber(key);
+          if (key.args.length !== 1 || id === null || seen.has(id) ||
+              (rows !== conditions && rows !== details && id >= issued)) return null;
+          seen.add(id);
+          if (rows === collateral || rows === volumes || rows === fees) statsMarketBalance(value);
+          if (rows === totals) {
+            const record = this.normalizedRecord(value);
+            statsMarketBalance(record.totalYesShares);
+            statsMarketBalance(record.totalNoShares);
+            statsMarketBalance(record.totalNetCollateralPaid);
+          }
+          if (rows === markets) {
+            const record = this.normalizedRecord(value);
+            const asset = assets.get(assetIdToString(record.collateralAsset));
+            if (!asset || !Number.isSafeInteger(asset.decimals) || asset.decimals < 0 || !record.creator ||
+                !['DynamicPariMutuel', 'MigratedLegacy', 'LegacyAmm', 'OrderBook'].includes(this.variantName(record.mechanism))) return null;
+          }
+        }
+      }
+      documents = normalizeIndexerDocumentWriteCall(this.createPolkamarktMarketDocuments(
+        conditions, details, markets, collateral, volumes, totals, resolutions, evidence, cancellations, fees,
+        assets, block, timestamp, includeSnapshots
+      ));
+      const current = documents.filter(row => row.collection === 'markets');
+      if (current.length !== issued || current.some(({ data }) =>
+        !['Open', 'Locked', 'Resolved', 'Cancelled'].includes(String(data.status)) ||
+        (data.status === 'Resolved' ? !['Yes', 'No'].includes(String(data.resolutionOutcome)) : data.resolutionOutcome !== null)
+      )) return null;
+      inputs = { markets, collateral, totals, resolutions };
+    } catch {
+      metrics.increment('indexer_worker_polkamarkt_unavailable_total', { view: 'markets' });
+      return null;
+    }
+
+    const markets = documents.filter(row => row.collection === 'markets');
+    const accountPositions = await this.readStatsMarketPositions(pallet, inputs, assets, block, timestamp);
+    // Only complete projections reach storage. Database failures must propagate through the ordinary retry path.
+    await this.repository.upsertMany(documents);
+    await this.reconcileAuthoritativeCollection('markets', markets.map(row => row.id), block);
+    if (!accountPositions) return { markets };
+    if (accountPositions.length) await this.repository.upsertMany(accountPositions);
+    await this.reconcileAuthoritativeCollection('accountPositions', accountPositions.map(row => row.id), block);
+    return { markets, accountPositions };
+  }
+
+  /** Aggregate the two account maps independently against the pallet's totals before allowing stale-row deletion. */
+  private async readStatsMarketPositions(
+    pallet: any, { markets, collateral, totals, resolutions }: StatsPolkamarktStorage,
+    assets: Map<string, AssetInfo>, block: number, timestamp: number
+  ): Promise<IndexerDocument[] | undefined> {
+    if (![pallet.marketPositions, pallet.dpmCostBasisByAccount, pallet.dpmCostBasisTotals].every(hasStorageEntries)) return;
+    try {
+      const [positions, costs, costTotals] = await Promise.all([
+        this.fetchStorageEntries(pallet.marketPositions, 'polkamarkt.marketPositions'),
+        this.fetchStorageEntries(pallet.dpmCostBasisByAccount, 'polkamarkt.dpmCostBasisByAccount'),
+        this.fetchStorageEntries(pallet.dpmCostBasisTotals, 'polkamarkt.dpmCostBasisTotals'),
+      ]);
+      const positionIds = new Set<string>();
+      const reconcile = (rows: StorageEntries, summary: StorageEntries, fields: string[], totalFields: string[]): boolean => {
+        const sums = new Map<number, bigint[]>();
+        const seen = new Set<string>();
+        for (const [key, value] of rows) {
+          const id = this.storageKeyNumber(key);
+          const account = normalizeValue(key.args[1]);
+          if (key.args.length !== 2 || id === null || id >= markets.length || typeof account !== 'string' || !account.trim()) return false;
+          const name = `${id}-${account}`;
+          if (seen.has(name) || (rows === costs && !positionIds.has(name))) return false;
+          seen.add(name);
+          const record = this.normalizedRecord(value);
+          const amounts = fields.map(field => statsMarketBalance(record[field]));
+          if (rows === positions && amounts.some(amount => amount > 0n)) positionIds.add(name);
+          const previous = sums.get(id);
+          sums.set(id, amounts.map((amount, index) => amount + (previous?.[index] ?? 0n)));
+        }
+        const seenTotals = new Set<number>();
+        for (const [key, value] of summary) {
+          const id = this.storageKeyNumber(key);
+          if (key.args.length !== 1 || id === null || id >= markets.length || seenTotals.has(id)) return false;
+          seenTotals.add(id);
+          const record = this.normalizedRecord(value);
+          const amounts = sums.get(id);
+          if (totalFields.some((field, index) => statsMarketBalance(record[field]) !== (amounts?.[index] ?? 0n))) return false;
+          sums.delete(id);
+        }
+        return [...sums.values()].every(amounts => amounts.every(amount => amount === 0n));
+      };
+      if (!reconcile(positions, totals, ['yesShares', 'noShares', 'netCollateralPaid'],
+        ['totalYesShares', 'totalNoShares', 'totalNetCollateralPaid']) ||
+        !reconcile(costs, costTotals, ['yes', 'no'], ['yes', 'no'])) return;
+      const documents = normalizeIndexerDocumentWriteCall(this.createPolkamarktPositionDocuments(
+        positions, markets, collateral, totals, resolutions, costs, costTotals, assets, block, timestamp
+      ));
+      if (documents.length === positionIds.size && documents.every(row => positionIds.has(row.id))) return documents;
+    } catch {
+      metrics.increment('indexer_worker_polkamarkt_unavailable_total', { view: 'accountPositions' });
+    }
   }
 
   private canSynchronizePolkamarktAccountPositions(query: any = this.api?.query): boolean {

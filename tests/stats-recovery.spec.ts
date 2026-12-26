@@ -321,6 +321,103 @@ async function coreFixture() {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe('scoped Polkamarkt reconciliation in canonical Stats', () => {
+  const markets = [0, 1].map((marketId): IndexerDocument => ({
+    collection: 'markets', id: String(marketId), blockHeight: prefix.block, timestamp: prefix.timestamp,
+    data: { id: String(marketId), marketId, title: 'Question ' + marketId, status: 'Open',
+      updatedAtBlock: prefix.block, closeBlock: prefix.block + marketId, volumeUSD: '1.25', liquidityUSD: '0.2' },
+  }));
+  const accountPositions = [0, 1].map((marketId): IndexerDocument => ({
+    collection: 'accountPositions', id: marketId + '-user', blockHeight: prefix.block, timestamp: prefix.timestamp,
+    data: { id: marketId + '-user', marketId, account: 'user', yesShares: '1' },
+  }));
+  const ready = async () => true;
+  const verify = (repo: MemoryRepository, rows: IndexerDocument[], scope = { markets, accountPositions }) =>
+    verifyStatsCoreReconciliation(repo, admission, prefix.block, prefix.hash, rows, null, null, scope);
+
+  it('denies retained rows without a proof and fences the combined markets, signals and positions query', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(prefix.timestamp * 1000);
+    const { repo, rows } = await coreFixture();
+    await repo.upsertMany([...markets, ...accountPositions]);
+    await verifyStatsCoreReconciliation(repo, admission, prefix.block, prefix.hash, rows);
+    const schema = createSchema();
+    const run = (source: string, variableValues = {}) => graphql({ schema, source, variableValues, contextValue: { repository: repo } });
+    for (const field of ['markets(first:1){totalCount}', 'market(id:"0"){title}', 'polkamarktSignals{activeMarkets}', 'accountPositions(first:1){totalCount}']) {
+      expect((await run('{' + field + '}')).errors?.[0].extensions.code).toBe('STATS_CURRENT_VIEW_UNAVAILABLE');
+    }
+    const refresh = async () => {
+      await repo.upsert(statsReconciliationPending(admission, prefix.block, prefix.hash));
+      await verify(repo, rows);
+    };
+    await refresh();
+    const page = `query Page($m: Cursor, $p: Cursor) {
+      market(id:"0") { title }
+      markets(first:1, after:$m, orderBy:[ID_ASC]) { edges { node { marketId } } pageInfo { endCursor } }
+      polkamarktSignals { activeMarkets liquidityUsd totalVolumeUsd }
+      accountPositions(first:1, after:$p, where:{account:{equalTo:"user"}}) {
+        totalCount edges { node { id } } pageInfo { endCursor }
+      }
+    }`;
+    const first = await run(page);
+    expect(first.errors).toBeUndefined();
+    expect(first.data).toMatchObject({ market: { title: 'Question 0' }, markets: { edges: [{ node: { marketId: 0 } }] },
+      polkamarktSignals: { activeMarkets: 1, liquidityUsd: '0.4', totalVolumeUsd: '2.5' },
+      accountPositions: { totalCount: 2 } });
+    const cursor = (field: string) => (first.data![field] as { pageInfo: { endCursor: string } }).pageInfo.endCursor;
+    const m = cursor('markets'), p = cursor('accountPositions');
+    expect(m && p).toBeTruthy();
+    const second = await run(page, { m, p });
+    expect(second.errors).toBeUndefined();
+    expect(second.data?.markets).toMatchObject({ edges: [{ node: { marketId: 1 } }] });
+    expect(second.data?.accountPositions).not.toEqual(first.data?.accountPositions);
+    const finish = await statsCoreReadBoundary(repo, 'markets', [], ready);
+    await refresh();
+    await expect(finish([])).rejects.toMatchObject({ code: 'STATS_CORE_CHANGED' });
+    for (const cursors of [{ m }, { p }]) expect((await run(page, cursors)).errors?.length).toBeGreaterThan(0);
+    expect(await indexerCapabilities(repo, true)).toMatchObject({ currentViewsReady: false, entitlementsReady: false });
+    await expect(assertStatsPublicRead(repo, 'accountMeta', [], ready)).rejects.toMatchObject({ code: 'STATS_ENTITLEMENTS_UNAVAILABLE' });
+    await expect(assertStatsPublicRead(repo, 'markets', [], async () => false)).rejects.toMatchObject({ code: 'STATS_CORE_NOT_READY' });
+  });
+
+  it.each(['missing', 'stale', 'duplicate', 'extra', 'gap', 'positions'] as const)('keeps unverified %s rows private without interrupting core', async (kind) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { repo, rows } = await coreFixture();
+    await repo.upsertMany([...markets, ...accountPositions]);
+    if (kind === 'missing') await repo.deleteMany('markets', ['0']);
+    if (kind === 'stale') {
+      await repo.deleteMany('markets', ['0']);
+      await repo.upsert({ ...markets[0]!, blockHeight: prefix.block - 1 });
+    }
+    if (kind === 'extra') await repo.upsert({ ...markets[0]!, id: '2', data: { ...markets[0]!.data, id: '2', marketId: 2 } });
+    if (kind === 'positions') await repo.deleteMany('accountPositions', ['0-user']);
+    if (kind === 'gap') await repo.deleteMany('markets', ['0']);
+    const expected = kind === 'duplicate' ? [...markets, markets[0]!] : kind === 'gap' ? [markets[1]!] : markets;
+    expect(await verify(repo, rows, { markets: expected, accountPositions })).toBe(true);
+    expect(await assertStatsPublicRead(repo, 'assets', [], ready)).toBe(true);
+    if (kind === 'positions') expect(await assertStatsPublicRead(repo, 'markets', [], ready)).toBe(true);
+    else await expect(assertStatsPublicRead(repo, 'markets', [], ready)).rejects.toMatchObject({ code: 'STATS_CURRENT_VIEW_UNAVAILABLE' });
+    await expect(assertStatsPublicRead(repo, 'accountPositions', [], ready)).rejects.toMatchObject({ code: 'STATS_CURRENT_VIEW_UNAVAILABLE' });
+  });
+
+  it('accepts an explicitly empty position inventory, rejects missing or malformed proofs and invalidates reads before writes', async () => {
+    const { repo, rows } = await coreFixture();
+    await repo.upsertMany(markets);
+    await verifyStatsCoreReconciliation(repo, admission, prefix.block, prefix.hash, rows, null, null, { markets });
+    expect(await assertStatsPublicRead(repo, 'markets', [], ready)).toBe(true);
+    await expect(assertStatsPublicRead(repo, 'accountPositions', [], ready)).rejects.toThrow('complete reconciliation');
+    await repo.upsert(statsReconciliationPending(admission, prefix.block, prefix.hash));
+    await verify(repo, rows, { markets, accountPositions: [] });
+    const finish = await statsCoreReadBoundary(repo, 'accountPositions', [], ready);
+    const receipt = (await repo.get('updatesStreams', STATS_RECONCILIATION_ID))!;
+    await repo.upsert({ ...receipt, data: { ...receipt.data, polkamarkt: { markets: { rows: 2, normalizedRowsSha256: 'bad' } } } });
+    await expect(assertStatsPublicRead(repo, 'markets', [], ready)).rejects.toThrow('complete reconciliation');
+    await repo.upsert(statsReconciliationPending(admission, prefix.block, prefix.hash));
+    await expect(finish([])).rejects.toMatchObject({ code: 'STATS_CORE_CHANGED' });
+  });
+});
+
+
+
 describe('verified core projections with coherent reads', () => {
   it('publishes only core capability after all complete row sets match; never certifies full views or entitlements', async () => {
     const { repo, rows } = await coreFixture();

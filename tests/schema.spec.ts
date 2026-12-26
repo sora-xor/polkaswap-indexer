@@ -991,6 +991,20 @@ describe('Polkaswap indexer schema', () => {
     });
   });
 
+  it('excludes open markets once the indexed close block is reached', async () => {
+    const repository = new MemoryRepository();
+    await repository.upsertMany([99, 100, 101].map((closeBlock) => ({
+      collection: 'markets' as const,
+      id: String(closeBlock),
+      blockHeight: 100,
+      data: { id: String(closeBlock), status: 'Open', closeBlock, volumeUSD: '3', liquidityUSD: '1' },
+    })));
+    const signals = createSchema().getQueryType()!.getFields().polkamarktSignals!;
+    await expect(signals.resolve!({}, {}, { repository }, {} as never)).resolves.toMatchObject({
+      activeMarkets: 1, totalVolumeUsd: '9', liquidityUsd: '3',
+    });
+  });
+
   it('starts bounded Polkamarkt signal scans without total counts', async () => {
     const queryCalls: Array<{ collection: string; args: RepositoryQueryArgs }> = [];
     const repository = repositoryWithQuery(async (collection, args) => {
@@ -1011,7 +1025,7 @@ describe('Polkaswap indexer schema', () => {
     expect(queryCalls.map((call) => call.args.first)).toEqual([1_000, 1_000, 8]);
     expect(queryCalls.map((call) => call.args.orderBy)).toEqual([
       ['ID_ASC'],
-      ['ID_ASC'],
+      ['TIMESTAMP_ASC'],
       ['TIMESTAMP_DESC'],
     ]);
     expect(queryCalls.map((call) => call.args.maxBytes)).toEqual([
@@ -1019,6 +1033,26 @@ describe('Polkaswap indexer schema', () => {
       64 * 1_024 * 1_024,
       64 * 1_024 * 1_024,
     ]);
+  });
+
+  it('continues a short Polkamarkt history page by timestamp and ID, including timestamp ties', async () => {
+    const history: RepositoryQueryArgs[] = [];
+    const repository = repositoryWithQuery(async (collection, args) => {
+      if (collection !== 'historyElements') return { items: [], totalCount: null };
+      history.push(args);
+      const id = args.keyset ? 'b' : 'a';
+      return {
+        items: [{ collection, id, timestamp: 100, data: { id, module: 'polkamarkt', address: id } }],
+        totalCount: null, hasNextPage: !args.keyset,
+      };
+    });
+    const signals = createSchema().getQueryType()!.getFields().polkamarktSignals!;
+    await expect(signals.resolve!({}, {}, { repository }, {} as never)).resolves.toMatchObject({ activeAccounts: 2 });
+    expect(history).toHaveLength(2);
+    expect(history[1]?.keyset).toEqual({
+      scope: createRepositoryCursorScope('historyElements', ['TIMESTAMP_ASC'], { module: { equalTo: 'polkamarkt' } }),
+      field: 'timestamp', direction: 'asc', value: '100', id: 'a', numeric: true,
+    });
   });
 
   it('paginates Polkamarkt signals beyond the first 1,000 documents', async () => {
@@ -1673,6 +1707,23 @@ describe('Polkaswap indexer schema', () => {
     ).rejects.toMatchObject({
       message: 'Indexed Polkamarkt market identifiers are inconsistent',
       extensions: { code: 'INDEXED_UINT32_INVALID' },
+    });
+  });
+
+  it('uses the indexed timestamp for Polkamarkt positions without repository cursors', async () => {
+    const repository = repositoryWithQuery(async (collection) => ({
+      items: [{ collection, id: '7-alice', timestamp: 200, data: {
+        id: '7-alice', account: 'alice', marketId: 7, updatedAt: '1970-01-01T00:03:20.000Z',
+      } }],
+      totalCount: 1,
+    }));
+    const field = createSchema().getQueryType()!.getFields().accountPositions!;
+    const positions = await field.resolve!(
+      {}, { where: { account_eq: 'alice' }, orderBy: ['UPDATED_AT_DESC'] }, { repository }, {} as never
+    ) as { pageInfo: { endCursor: string } };
+    expect(decodeRepositoryCursor(positions.pageInfo.endCursor)).toEqual({
+      scope: createRepositoryCursorScope('accountPositions', ['TIMESTAMP_DESC'], { account: { equalTo: 'alice' } }),
+      field: 'timestamp', direction: 'desc', value: '200', id: '7-alice', numeric: true,
     });
   });
 
