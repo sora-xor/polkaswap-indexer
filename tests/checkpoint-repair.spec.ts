@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
@@ -242,7 +242,10 @@ describe('offline missing legacy checkpoint projection', () => {
   it('requires explicit target confirmation and private receipt custody before opening storage', async () => {
     expect(() => readCheckpointRepairOptions({})).toThrow('REPAIR_BLOCK');
     expect(() => readCheckpointRepairOptions({ ROCKSDB_CHECKPOINT_REPAIR_BLOCK: String(BLOCK) })).toThrow('REPAIR_CONFIRM');
-    await seed(); await writeFile(options().receiptPath, '{}', { mode: 0o644 });
+    await seed();
+    await writeFile(options().receiptPath, '{}');
+    // A restrictive umask can strip group and other access at creation.
+    await chmod(options().receiptPath, 0o644);
     await expect(repairRocksdbLegacyCheckpoint(readConfig(), options())).rejects.toThrow('owner-only real file');
     expect(rpc.create).not.toHaveBeenCalled();
   });
