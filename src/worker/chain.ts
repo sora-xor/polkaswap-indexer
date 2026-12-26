@@ -12,7 +12,7 @@ import { decodeRecoveryHeader } from '../recovery-header.js';
 import { decodeRecoveryBlock, RecoveryBlockDecoder, recoveryMetadataWitness, RECOVERY_EVENTS_KEY, RECOVERY_TIMESTAMP_KEY } from '../recovery-metadata.js';
 import { recoveryDecodingPolicy } from '../recovery-runtime-upgrades.js';
 import { burnAtoms, RECOVERY_CHECKPOINT, resolveBurnOwner, validateBurnRecoveryPolicy, type BurnRecoveryPolicy } from '../burn-recovery.js';
-import { STATS_CURSOR_ID, statsEvidenceDigest, assertNotStatsRecovery, requireStatsRecoveryState, restrictStatsRecoveryWrites, statsBlockCursor, statsReconciliationPending, verifyStatsCoreReconciliation, validateStatsRecoveryAdmission, type StatsPolkamarktRows } from '../stats-recovery.js';
+import { STATS_CURSOR_ID, statsEvidenceDigest, assertNotStatsRecovery, requireStatsRecoveryState, restrictStatsRecoveryWrites, statsBlockCursor, statsCoreReadBoundary, StatsPublicReadError, statsReconciliationPending, verifyStatsCoreReconciliation, validateStatsRecoveryAdmission, type StatsPolkamarktRows } from '../stats-recovery.js';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
@@ -5864,7 +5864,7 @@ export class ChainIndexer {
     return null;
   }
 
-  private async enrichSellRealizedPnl(context: BlockExtrinsicContext, data: Record<string, unknown>): Promise<string | null> {
+  private async enrichSellRealizedPnl(context: BlockExtrinsicContext, data: Record<string, unknown>, parentBlock?: number): Promise<string | null> {
     const marketId = runtimeUInt32OrNull(data.marketId ?? data.market_id);
     const account = context.history.from || context.address;
     const outcome = firstString(data, ['outcome', 'toOutcome', 'to_outcome']);
@@ -5873,7 +5873,7 @@ export class ChainIndexer {
     if (marketId === null || !account || !outcome || sharesSold === null || collateralOut === null) return null;
 
     const position = await this.repository.get(collection('accountPositions'), `${marketId}-${account}`);
-    if (!position) return null;
+    if (!position || (parentBlock !== undefined && position.blockHeight !== parentBlock)) return null;
 
     const sideCostBasis = this.readSideCostBasis(position, outcome);
     if (!sideCostBasis || sideCostBasis.shares <= 0n) return null;
@@ -5886,7 +5886,7 @@ export class ChainIndexer {
     return decimalToString(collateralOut - basisReduction, DECIMALS, 8);
   }
 
-  private async enrichClaimRealizedPnl(context: BlockExtrinsicContext): Promise<string | null> {
+  private async enrichClaimRealizedPnl(context: BlockExtrinsicContext, parentBlock?: number): Promise<string | null> {
     const claims = findEvents(context.events, 'polkamarkt', 'MarketClaimed');
     const account = context.history.from || context.address;
     if (!claims.length || !account) return null;
@@ -5902,6 +5902,7 @@ export class ChainIndexer {
       if (marketId === null) return null;
 
       const position = await this.repository.get(collection('accountPositions'), `${marketId}-${trader}`);
+      if (parentBlock !== undefined && position?.blockHeight !== parentBlock) return null;
       const costBasis = this.readPositionCostBasis(position);
       if (costBasis === null) return null;
 
@@ -5912,7 +5913,47 @@ export class ChainIndexer {
     return decimalToString(payoutTotal - basisTotal, DECIMALS, 8);
   }
 
-  private async enrichPolkamarktRealizedPnl(contexts: BlockExtrinsicContext[]): Promise<void> {
+  /** A prior-block position cannot price a second mutation of that position within this block. */
+  private async enrichStatsPolkamarktRealizedPnl(contexts: BlockExtrinsicContext[], cursor: IndexerDocument): Promise<void> {
+    const touched = new Set<string>();
+    const eligible: BlockExtrinsicContext[] = [];
+    for (const context of contexts) {
+      let affected = false;
+      let repeated = false;
+      // Include nested calls such as utility batches, even when only direct calls have a trade projection.
+      for (const { event } of context.events) {
+        if (event.section !== 'polkamarkt' || !['TradeExecuted', 'MarketClaimed'].includes(event.method)) continue;
+        const data = eventData(event);
+        const id = runtimeUInt32OrNull(data.marketId ?? data.arg0);
+        const trader = firstString(data, ['trader', 'account', 'arg1']);
+        if (id === null || !trader) return;
+        const key = `${id}-${trader}`;
+        affected = true;
+        if (touched.has(key)) repeated = true;
+        touched.add(key);
+      }
+      if (affected && !repeated && !context.failed && context.module === 'polkamarkt' &&
+          isRecord(context.history.data) && ['sell', 'claim'].includes(String(context.history.data.side).toLowerCase())) {
+        eligible.push(context);
+      }
+    }
+    if (!eligible.length) return;
+    try {
+      // A deferred refresh or a missing optional position proof leaves P&L unknown. A real storage error still propagates.
+      const finish = await statsCoreReadBoundary(this.repository, 'accountPositions', [],
+        async () => this.statsCoreRefreshOwed === null && !this.isStopping());
+      const parent = finish.generation;
+      if (!parent || parent.block + 1 !== cursor.blockHeight || parent.hash !== cursor.data.parentHash) return;
+      const staged = eligible.map(context => ({ ...context }));
+      await this.enrichPolkamarktRealizedPnl(staged, parent.block);
+      await finish(staged);
+      staged.forEach(({ history }, index) => { eligible[index]!.history = history; });
+    } catch (error) {
+      if (!(error instanceof StatsPublicReadError)) throw error;
+    }
+  }
+
+  private async enrichPolkamarktRealizedPnl(contexts: BlockExtrinsicContext[], parentBlock?: number): Promise<void> {
     await Promise.all(
       contexts.map(async (context) => {
         if (context.failed || context.module !== 'polkamarkt' || !isRecord(context.history.data)) return;
@@ -5921,9 +5962,9 @@ export class ChainIndexer {
         const side = String(data.side ?? '').toLowerCase();
         const realizedPnlUsd =
           side === 'sell'
-            ? await this.enrichSellRealizedPnl(context, data)
+            ? await this.enrichSellRealizedPnl(context, data, parentBlock)
             : side === 'claim'
-              ? await this.enrichClaimRealizedPnl(context)
+              ? await this.enrichClaimRealizedPnl(context, parentBlock)
               : null;
 
         if (realizedPnlUsd === null) return;
@@ -6083,7 +6124,8 @@ export class ChainIndexer {
     }
 
     const shouldRefreshPolkamarktState = extrinsicContexts.some(isPolkamarktTradeContext);
-    await this.enrichPolkamarktRealizedPnl(extrinsicContexts);
+    if (statsCursor) await this.enrichStatsPolkamarktRealizedPnl(extrinsicContexts, statsCursor);
+    else await this.enrichPolkamarktRealizedPnl(extrinsicContexts);
     if (this.isStopping()) return;
     const historicalValuationAdvance = historicalValuationState
       ? await this.prepareHistoricalValuationAdvance(
@@ -9880,6 +9922,10 @@ export class ChainIndexer {
         this.fetchStorageEntries(pallet.dpmCostBasisTotals, 'polkamarkt.dpmCostBasisTotals'),
       ]);
       const positionIds = new Set<string>();
+      const dpm = new Set(markets.filter(([, market]) =>
+        this.variantName(this.normalizedRecord(market).mechanism) === 'DynamicPariMutuel'
+      ).map(([key]) => this.storageKeyNumber(key)));
+      const paid = new Map<string, bigint>();
       const reconcile = (rows: StorageEntries, summary: StorageEntries, fields: string[], totalFields: string[]): boolean => {
         const sums = new Map<number, bigint[]>();
         const seen = new Set<string>();
@@ -9893,6 +9939,14 @@ export class ChainIndexer {
           const record = this.normalizedRecord(value);
           const amounts = fields.map(field => statsMarketBalance(record[field]));
           if (rows === positions && amounts.some(amount => amount > 0n)) positionIds.add(name);
+          // A DPM buy credits the same pricing collateral to the position and basis. A sell debits the same reduction.
+          if (dpm.has(id)) {
+            if (rows === positions) paid.set(name, amounts[2]!);
+            else {
+              if (paid.get(name) !== amounts[0]! + amounts[1]!) return false;
+              paid.delete(name);
+            }
+          }
           const previous = sums.get(id);
           sums.set(id, amounts.map((amount, index) => amount + (previous?.[index] ?? 0n)));
         }
@@ -9910,7 +9964,8 @@ export class ChainIndexer {
       };
       if (!reconcile(positions, totals, ['yesShares', 'noShares', 'netCollateralPaid'],
         ['totalYesShares', 'totalNoShares', 'totalNetCollateralPaid']) ||
-        !reconcile(costs, costTotals, ['yes', 'no'], ['yes', 'no'])) return;
+        !reconcile(costs, costTotals, ['yes', 'no'], ['yes', 'no']) ||
+        [...paid.values()].some(amount => amount !== 0n)) return;
       const documents = normalizeIndexerDocumentWriteCall(this.createPolkamarktPositionDocuments(
         positions, markets, collateral, totals, resolutions, costs, costTotals, assets, block, timestamp
       ));

@@ -2218,10 +2218,43 @@ const healthResolver = async (_parent: unknown, _args: unknown, context: Context
   };
 };
 
+// A block commits its pending marker before the worker rebuilds current views. Share one
+// bounded wait per repository for clients that arrived during that gap. The marker is only
+// a wake-up signal. Every reader must still pass its own authorization and generation checks.
+const pendingPublications = new WeakMap<IndexerRepository, Promise<void>>();
+function waitForPublication(repository: IndexerRepository): Promise<void> {
+  const existing = pendingPublications.get(repository);
+  if (existing) return existing;
+  const pending = (async () => {
+    const read = async () => (await repository.get('updatesStreams', STATS_RECONCILIATION_ID))?.data;
+    const initial = await read();
+    if (initial?.ready !== false) return;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await new Promise<void>(resolve => setTimeout(resolve, 100));
+      const current = await read();
+      if (current?.block !== initial.block || current?.hash !== initial.hash) throw new StatsPublicReadError('STATS_CORE_CHANGED');
+      if (current?.ready !== false) return;
+    }
+  })().finally(() => pendingPublications.delete(repository));
+  pendingPublications.set(repository, pending);
+  return pending;
+}
+
 /** Evaluate the same real readiness used by health before exposing a current statistics projection. */
 const assertPublicStatsRead = (context: Context, collection: IndexerCollection, ids: string[] = []) =>
-  publicStatsRead(() => assertStatsPublicRead(context.repository, collection, ids, async () =>
-    (await healthResolver(null, null, { ...context })).statsPipelineReady));
+  publicStatsRead(async () => {
+    const check = () => assertStatsPublicRead(context.repository, collection, ids, async () =>
+      (await healthResolver(null, null, { ...context })).statsPipelineReady);
+    try { return await check(); }
+    catch (error) {
+      // Only retry the initial admission for Polkamarkt and its telemetry dependencies.
+      // Never replay a partially materialized query or relax a missing projection proof.
+      if (!(error instanceof StatsPublicReadError) || error.code !== 'STATS_CORE_NOT_READY' ||
+          !['markets', 'accountPositions', 'assets', 'poolXYKs'].includes(collection)) throw error;
+      await waitForPublication(context.repository);
+      return check();
+    }
+  });
 
 /** Expose only typed, fixed public read failures; Yoga continues masking all unexpected/internal errors. */
 const publicStatsRead = async <T>(read: () => Promise<T>): Promise<T> => {

@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readConfig } from '../src/config.js';
 import { MemoryRepository } from '../src/repository/memory.js';
-import type { StatsPolkamarktRows } from '../src/stats-recovery.js';
+import { statsReconciliationPending, verifyStatsCoreReconciliation, type StatsPolkamarktRows } from '../src/stats-recovery.js';
 import { ChainIndexer } from '../src/worker/chain.js';
+import { admission, BASE, eventRecord, hashFor, seededRepository, timeFor } from './chain-stats-backlog-fixture.js';
 
 const entry = (value: unknown, ...args: unknown[]) => [{ args }, { toJSON: () => value }] as const;
 const map = (...rows: ReturnType<typeof entry>[]) => ({ entriesPaged: vi.fn(async () => rows) });
@@ -78,6 +79,9 @@ describe('finalized Stats Polkamarkt refresh', () => {
     for (const query of [
       { ...pallet, dpmCostBasisByAccount: undefined }, { ...pallet, marketPositions: map() },
       { ...pallet, dpmCostBasisByAccount: map() }, { ...pallet, dpmCostBasisTotals: map() },
+      // Both maps missing the same basis, or totals still matching despite amounts moving between holders.
+      { ...pallet, dpmCostBasisByAccount: map(), dpmCostBasisTotals: map() },
+      { ...pallet, dpmCostBasisByAccount: map(entry({ yes: 14, no: 5 }, 0, 'alice'), entry({ yes: 9, no: 0 }, 0, 'bob')) },
       { ...pallet, marketPositions: { entriesPaged: async () => { throw new Error('RPC unavailable'); } } },
     ]) {
       const result = await refresh(query);
@@ -87,9 +91,102 @@ describe('finalized Stats Polkamarkt refresh', () => {
     expect((await repo.list('accountPositions')).map(row => row.id)).toEqual(['old']);
   });
 
+  it('does not require DPM basis for migrated markets', async () => {
+    const { market, refresh, pallet } = await fixture();
+    const rows = await refresh({ ...pallet, markets: map(entry({ ...market, mechanism: 'MigratedLegacy' }, 0)),
+      dpmCostBasisByAccount: map(), dpmCostBasisTotals: map() });
+    expect(rows?.accountPositions).toHaveLength(2);
+  });
+
+  it('allows absent basis at zero paid and retires claimed positions on the next complete inventory', async () => {
+    const { repo, refresh, pallet } = await fixture();
+    await refresh(pallet);
+    const remaining = await refresh({ ...pallet,
+      marketPositions: map(entry({ yesShares: 20, noShares: 0, netCollateralPaid: 0 }, 0, 'bob')),
+      marketPositionTotals: map(entry({ totalYesShares: 20, totalNoShares: 0, totalNetCollateralPaid: 0 }, 0)),
+      dpmCostBasisByAccount: map(), dpmCostBasisTotals: map(),
+    });
+    expect(remaining?.accountPositions).toMatchObject([{ id: '0-bob', data: { costBasisUsd: null } }]);
+    expect(await repo.get('accountPositions', '0-alice')).toBeNull();
+  });
+
   it('does not mask database failures from the worker retry path', async () => {
     const { repo, pallet, refresh } = await fixture();
     vi.spyOn(repo, 'upsertMany').mockRejectedValueOnce(new Error('write failed'));
     await expect(refresh(pallet)).rejects.toThrow('write failed');
+  });
+});
+
+const pnlFixture = async (includePositions = true) => {
+  const { pallet } = await fixture();
+  const repo = await seededRepository();
+  const worker = new ChainIndexer(readConfig(), repo) as any;
+  const hash = hashFor(BASE);
+  const pending = statsReconciliationPending(admission, BASE, hash);
+  const core = ['price', 'apy', 'assetRegistration'].map(id => ({
+    collection: 'updatesStreams' as const, id, blockHeight: BASE, timestamp: timeFor(BASE), data: { id, block: BASE, data: '{}' },
+  }));
+  await repo.upsertMany([...core, pending]);
+  const views = await worker.refreshStatsPolkamarkt(pallet, new Map([['kusd', { decimals: 0 }]]), BASE, timeFor(BASE), false);
+  await verifyStatsCoreReconciliation(repo, admission, BASE, hash, core, null, null,
+    includePositions ? views : { markets: views.markets });
+  const cursor = { blockHeight: BASE + 1, data: { parentHash: hash } };
+  return { repo, worker, cursor, pending };
+};
+
+const activity = (side: string, trader = 'alice', module = 'polkamarkt') => ({
+  module, failed: false, address: trader,
+  events: [eventRecord('polkamarkt', side === 'claim' ? 'MarketClaimed' : 'TradeExecuted',
+    { marketId: 0, trader, payout: '25000000000000000000' })],
+  history: { from: trader, data: { side, marketId: 0, outcome: 'Yes', shares: '6', collateralUsd: '5' } as Record<string, unknown> },
+});
+
+describe('Stats trade enrichment at the verified parent', () => {
+  it('prices only the first mutation, including earlier nested trades', async () => {
+    const { worker, cursor } = await pnlFixture();
+    const first = activity('sell'), second = activity('sell'), claim = activity('claim', 'bob');
+    await worker.enrichStatsPolkamarktRealizedPnl([first, second, claim], cursor);
+    expect(first.history.data.realizedPnlUsd).toBe('2');
+    expect(second.history.data.realizedPnlUsd).toBeUndefined();
+    expect(claim.history.data.realizedPnlUsd).toBe('17');
+    const later = activity('claim');
+    await worker.enrichStatsPolkamarktRealizedPnl([activity('buy', 'alice', 'utility'), later], cursor);
+    expect(later.history.data.realizedPnlUsd).toBeUndefined();
+    const deferred = activity('sell');
+    worker.statsCoreRefreshOwed = { block: BASE };
+    await worker.enrichStatsPolkamarktRealizedPnl([deferred], cursor);
+    expect(deferred.history.data.realizedPnlUsd).toBeUndefined();
+  });
+
+  it('leaves P&L absent for retained rows without a position proof or with another parent', async () => {
+    const absent = await pnlFixture(false);
+    const { worker, cursor } = await pnlFixture();
+    for (const [indexer, checkpoint] of [[absent.worker, cursor], [worker, { ...cursor, blockHeight: BASE + 2 }],
+      [worker, { ...cursor, data: { parentHash: hashFor(BASE + 1) } }]]) {
+      const sell = activity('sell'), claim = activity('claim', 'bob');
+      await indexer.enrichStatsPolkamarktRealizedPnl([sell, claim], checkpoint);
+      expect(sell.history.data.realizedPnlUsd).toBeUndefined();
+      expect(claim.history.data.realizedPnlUsd).toBeUndefined();
+    }
+  });
+
+  it('rejects stale documents and a receipt invalidated during the read', async () => {
+    const { repo, worker, cursor, pending } = await pnlFixture();
+    const get = repo.get.bind(repo);
+    let invalidate = false;
+    vi.spyOn(repo, 'get').mockImplementation(async (collection, id) => {
+      const row = await get(collection, id);
+      if (collection !== 'accountPositions' || !row) return row;
+      if (!invalidate) return { ...row, blockHeight: BASE - 1 };
+      await repo.upsert(pending);
+      return row;
+    });
+    const sell = activity('sell'), claim = activity('claim', 'bob');
+    await worker.enrichStatsPolkamarktRealizedPnl([sell, claim], cursor);
+    expect(sell.history.data.realizedPnlUsd).toBeUndefined();
+    expect(claim.history.data.realizedPnlUsd).toBeUndefined();
+    invalidate = true;
+    await worker.enrichStatsPolkamarktRealizedPnl([sell], cursor);
+    expect(sell.history.data.realizedPnlUsd).toBeUndefined();
   });
 });

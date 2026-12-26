@@ -335,6 +335,38 @@ describe('scoped Polkamarkt reconciliation in canonical Stats', () => {
   const verify = (repo: MemoryRepository, rows: IndexerDocument[], scope = { markets, accountPositions }) =>
     verifyStatsCoreReconciliation(repo, admission, prefix.block, prefix.hash, rows, null, null, scope);
 
+  it.each(['published', 'unproven', 'timeout', 'advanced'])('bounds the initial publication wait for %s views', async (kind) => {
+    vi.spyOn(Date, 'now').mockReturnValue(prefix.timestamp * 1000);
+    const { repo, rows } = await coreFixture();
+    await repo.upsertMany([...markets, ...accountPositions]);
+    const schema = createSchema();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const result = graphql({ schema, contextValue: { repository: repo }, source: `{
+        markets(first:2){ totalCount } accountPositions(first:2, where:{account:{equalTo:"user"}}){ totalCount }
+        polkamarktSignals { activeMarkets } assets(first:1){ totalCount } poolXYKs(first:1){ totalCount }
+      }` });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(vi.getTimerCount()).toBe(1);
+      if (kind === 'published') await verify(repo, rows);
+      if (kind === 'unproven') await verifyStatsCoreReconciliation(repo, admission, prefix.block, prefix.hash, rows);
+      if (kind === 'advanced') await repo.upsert(statsReconciliationPending(admission, prefix.block + 1, prefix.hash));
+      await vi.advanceTimersByTimeAsync(2100);
+      const response = await result;
+      if (kind === 'published') {
+        expect(response.errors).toBeUndefined();
+        expect(response.data).toMatchObject({ markets: { totalCount: 2 }, accountPositions: { totalCount: 2 },
+          polkamarktSignals: { activeMarkets: 1 } });
+      } else {
+        expect(response.errors?.[0].extensions.code).toBe(kind === 'advanced' ? 'STATS_CORE_CHANGED'
+          : kind === 'unproven' ? 'STATS_CURRENT_VIEW_UNAVAILABLE' : 'STATS_CORE_NOT_READY');
+      }
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('denies retained rows without a proof and fences the combined markets, signals and positions query', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(prefix.timestamp * 1000);
     const { repo, rows } = await coreFixture();

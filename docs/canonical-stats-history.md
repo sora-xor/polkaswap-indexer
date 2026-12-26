@@ -320,7 +320,10 @@ At the admitted finalized SORA v2 block, the worker enumerates the market maps,
 checks that the unique IDs cover zero through `nextMarketId - 1`, and requires a
 valid projection for each ID. The worker checks account-level shares, collateral
 and cost basis against their respective pallet totals separately. It removes
-retired rows only after checking the corresponding inventory.
+retired rows only after checking the corresponding inventory. For each DPM
+position the two sides of the cost basis must add up to the net collateral
+paid. Realized P&L for sales and claims requires a certified position at the
+parent block, with no earlier change to that position in the same block.
 
 The worker reads the stored rows back in bounded pages and compares each full
 normalized set with the projection. The checkpoint receipt can certify markets
@@ -329,7 +332,10 @@ view unavailable. Old receipts cannot authorize either view. These proofs do
 not certify recovery entitlements or change global readiness.
 
 Market queries, signals and position queries use the same generation checks as
-core reads. Restart a paginated query if the checkpoint changes. Signals count
+core reads. When a new block is pending, initial reads can wait up to two
+seconds for publication. Concurrent readers share the wait and each reader
+rechecks authorization before loading rows. Restart a paginated query if
+the checkpoint changes. Signals count
 open markets only before their close block. Scheduled snapshots resume at the
 verified projection. Historical gaps require separate evidence.
 
