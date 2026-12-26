@@ -332,9 +332,11 @@ view unavailable. Old receipts cannot authorize either view. These proofs do
 not certify recovery entitlements or change global readiness.
 
 Market queries, signals and position queries use the same generation checks as
-core reads. When a new block is pending, initial reads can wait up to two
-seconds for publication. Concurrent readers share the wait and each reader
-rechecks authorization before loading rows. Restart a paginated query if
+core reads. When a new block is pending, initial Polkamarkt reads can wait
+up to eight seconds for publication. Asset, pool and explore telemetry share
+that wait only when the same query requests a Polkamarkt view. Standalone
+telemetry reports a pending checkpoint immediately. Each reader rechecks
+authorization before loading rows. Restart a paginated query if
 the checkpoint changes. Signals count
 open markets only before their close block. Scheduled snapshots resume at the
 verified projection. Historical gaps require separate evidence.

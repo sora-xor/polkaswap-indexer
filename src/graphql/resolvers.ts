@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import { GraphQLError } from 'graphql';
+import { collectFields } from 'graphql/execution/collectFields.js';
 
 import { normalizeIndexedAccountId } from '../account-activity.js';
 import { estimateRetainedValueBytes } from '../cache-weight.js';
@@ -1399,7 +1400,7 @@ const createConnectionResolver =
   (cache: TtlCache, queryMaxBytes: number, incomingBridge: IncomingBridgeCoverage | null, earlierAccounts: EarlierAccountCoverage | null, accountCreations: AccountCreationPrefix | null) =>
   (collectionName: IndexerCollection) =>
   async (_parent: unknown, args: ConnectionArgs, context: Context, info?: GraphQLResolveInfo) => {
-    const statsOnly = await assertPublicStatsRead(context, collectionName);
+    const statsOnly = await assertPublicStatsRead(context, collectionName, [], info);
     const finish = await publicStatsReadBoundary(context, collectionName, [], info);
     const generation = finish.generation;
     const normalizedArgs = normalizeGenerationArgs(args, generation, info);
@@ -1504,7 +1505,7 @@ const createDocumentResolver =
   (cache: TtlCache) =>
   (collectionName: IndexerCollection) =>
   async (_parent: unknown, args: { id: string }, context: Context, info?: GraphQLResolveInfo): Promise<Record<string, unknown> | null> => {
-    const statsOnly = await assertPublicStatsRead(context, collectionName, [args.id]);
+    const statsOnly = await assertPublicStatsRead(context, collectionName, [args.id], info);
     const finish = await publicStatsReadBoundary(context, collectionName, [args.id], info);
     try {
       assertValidDocumentId(args.id);
@@ -2251,8 +2252,21 @@ function waitForPublication(repository: IndexerRepository): Promise<void> {
   return pending;
 }
 
+// Standalone asset and pool reads report pending immediately, including during catch-up.
+// Only Polkamarkt operations need their bundled telemetry to wait for the same publication.
+function waitsForPolkamarkt(collection: IndexerCollection, info?: GraphQLResolveInfo): boolean {
+  if (collection === 'markets' || collection === 'accountPositions') return true;
+  if ((collection !== 'assets' && collection !== 'poolXYKs') || info?.operation?.operation !== 'query') return false;
+  // GraphQL resolves fragments and directives here. Check real field names, not response aliases.
+  const roots = collectFields(info.schema, info.fragments, info.variableValues, info.parentType, info.operation.selectionSet);
+  for (const fields of roots.values()) {
+    if (fields.some(field => ['market', 'markets', 'accountPositions', 'polkamarktSignals'].includes(field.name.value))) return true;
+  }
+  return false;
+}
+
 /** Evaluate the same real readiness used by health before exposing a current statistics projection. */
-const assertPublicStatsRead = (context: Context, collection: IndexerCollection, ids: string[] = []) =>
+const assertPublicStatsRead = (context: Context, collection: IndexerCollection, ids: string[] = [], info?: GraphQLResolveInfo) =>
   publicStatsRead(async () => {
     const check = () => assertStatsPublicRead(context.repository, collection, ids, async () =>
       (await healthResolver(null, null, { ...context })).statsPipelineReady);
@@ -2261,7 +2275,7 @@ const assertPublicStatsRead = (context: Context, collection: IndexerCollection, 
       // Only retry the initial admission for Polkamarkt and its telemetry dependencies.
       // Never replay a partially materialized query or relax a missing projection proof.
       if (!(error instanceof StatsPublicReadError) || error.code !== 'STATS_CORE_NOT_READY' ||
-          !['markets', 'accountPositions', 'assets', 'poolXYKs'].includes(collection)) throw error;
+          !waitsForPolkamarkt(collection, info)) throw error;
       await waitForPublication(context.repository);
       return check();
     }
@@ -2600,7 +2614,7 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
         accountPositions: accountPositionsResolver,
         accountTrades: accountTradesResolver,
         exploreStats: async (parent: unknown, args: unknown, context: Context, info: GraphQLResolveInfo) => {
-          const statsOnly = await assertPublicStatsRead(context, 'assets');
+          const statsOnly = await assertPublicStatsRead(context, 'assets', [], info);
           const finish = await publicStatsReadBoundary(context, 'assets', [], info);
           return finish(await (statsOnly ? exploreStatsResolver(parent, args, context) : cachedExploreStatsResolver(parent, args, context)));
         },

@@ -335,6 +335,38 @@ describe('scoped Polkamarkt reconciliation in canonical Stats', () => {
   const verify = (repo: MemoryRepository, rows: IndexerDocument[], scope = { markets, accountPositions }) =>
     verifyStatsCoreReconciliation(repo, admission, prefix.block, prefix.hash, rows, null, null, scope);
 
+  it('waits for bundled telemetry only when the query selects a Polkamarkt root', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(prefix.timestamp * 1000);
+    const { repo, rows } = await coreFixture();
+    await repo.upsertMany([...markets, ...accountPositions]);
+    const schema = createSchema();
+    const source = `query Telemetry($withMarket: Boolean!) {
+      markets: assets(first: 1) { totalCount }
+      poolXYKs(first: 1) { totalCount }
+      ...View @include(if: $withMarket)
+    }
+    fragment View on Query { selected: markets(first: 1) { totalCount } }`;
+    const run = (withMarket: boolean) => graphql({ schema, source, variableValues: { withMarket },
+      contextValue: { repository: repo } });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      const standalone = await run(false);
+      expect(standalone.errors?.[0].extensions.code).toBe('STATS_CORE_NOT_READY');
+      expect(vi.getTimerCount()).toBe(0);
+      const bundled = run(true);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(vi.getTimerCount()).toBe(1);
+      await verify(repo, rows);
+      await vi.advanceTimersByTimeAsync(100);
+      const published = await bundled;
+      expect(published.errors).toBeUndefined();
+      expect(published.data?.selected).toMatchObject({ totalCount: 2 });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(['published', 'snapshot', 'unproven', 'timeout', 'advanced'])('bounds the initial publication wait for %s views', async (kind) => {
     vi.spyOn(Date, 'now').mockReturnValue(prefix.timestamp * 1000);
     const { repo, rows } = await coreFixture();
