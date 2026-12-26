@@ -403,17 +403,28 @@ type FetchedBlockPayload = {
 
 type RpcExecutor = <T>(createRequest: () => Promise<T>, label: string) => Promise<T>;
 
-type DerivedStateRefreshRequest = {
+type RefreshRequest = {
   blockHeight: number;
   timestamp: number;
   includeSnapshots: boolean;
   forceFullReconciliation?: boolean;
 };
 
-type PriceStreamRefreshRequest = {
-  blockHeight: number;
-  timestamp: number;
+type RefreshQueue = {
+  label: string;
+  refresh: (request: RefreshRequest) => Promise<void>;
+  running: boolean;
+  pending: RefreshRequest | null;
+  retryTimer: ReturnType<typeof setTimeout> | null;
 };
+
+const createRefreshQueue = (label: string, refresh: RefreshQueue['refresh']): RefreshQueue => ({
+  label,
+  refresh,
+  running: false,
+  pending: null,
+  retryTimer: null,
+});
 
 type StorageEntryKey = {
   args: unknown[];
@@ -424,6 +435,10 @@ type StorageEntryKey = {
 type StorageEntries = Array<[StorageEntryKey, unknown]>;
 
 type StatsPolkamarktStorage = { markets: StorageEntries; collateral: StorageEntries; totals: StorageEntries; resolutions: StorageEntries };
+
+type PagedStorage = {
+  entriesPaged(options: { args: unknown[]; pageSize: number; startKey?: string }): Promise<StorageEntries>;
+};
 
 type DerivedStorageRetainedLoadBudget = {
   maximumBytes: number;
@@ -1729,7 +1744,7 @@ const findEvent = (events: EventRecord[], section: string, method: string): Reco
 const findEvents = (events: EventRecord[], section: string, method: string): Array<Record<string, unknown>> =>
   events.filter((item) => item.event.section === section && item.event.method === method).map((item) => eventData(item.event));
 
-const hasStorageEntries = (storage: unknown): boolean =>
+const hasStorageEntries = (storage: unknown): storage is PagedStorage =>
   typeof (storage as { entriesPaged?: unknown } | undefined)?.entriesPaged === 'function';
 
 /** The ordinary projection tolerates malformed legacy balances. A certified view cannot turn them into zero. */
@@ -1743,6 +1758,18 @@ const statsMarketBalance = (value: unknown): bigint => {
   const balance = codecToBigInt(amount);
   if (balance < 0n || balance >= 1n << 128n) throw new Error('Polkamarkt balance outside u128');
   return balance;
+};
+
+const storageValueBytes = (value: unknown, remaining: number): number => {
+  const overhead = DERIVED_STORAGE_RETAINED_ENTRY_OVERHEAD_BYTES;
+  return estimateRetainedValueBytes(value, Math.max(0, remaining - overhead)) + overhead;
+};
+
+const storageEntryBytes = (entry: StorageEntries[number], remaining: number, label: string): number => {
+  if (!Array.isArray(entry) || entry.length !== 2 || !entry[0] || !Array.isArray(entry[0].args)) {
+    throw new Error(`${label}.entriesPaged() returned an invalid storage entry`);
+  }
+  return storageValueBytes(entry, remaining);
 };
 
 const createAmountData = (assetId: string, amount: unknown, prices: Map<string, bigint>, assets: Map<string, AssetInfo>) => {
@@ -2681,16 +2708,23 @@ export class ChainIndexer {
   private finalizedHeadPollRunning = false;
   private finalizedHeadRpcUpdateRunning = false;
   private finalizedHeadRpcUpdateQueued = false;
-  private derivedStateRefreshRunning = false;
-  private priceStreamRefreshRunning = false;
-  private polkamarktStateRefreshRunning = false;
   private bridgeProxyHistoryRuntimeAvailable = false;
-  private derivedStateRefreshRetryTimer: ReturnType<typeof setTimeout> | null = null;
-  private priceStreamRefreshRetryTimer: ReturnType<typeof setTimeout> | null = null;
-  private polkamarktStateRefreshRetryTimer: ReturnType<typeof setTimeout> | null = null;
-  private pendingDerivedStateRefresh: DerivedStateRefreshRequest | null = null;
-  private pendingPriceStreamRefresh: PriceStreamRefreshRequest | null = null;
-  private pendingPolkamarktStateRefresh: DerivedStateRefreshRequest | null = null;
+  private readonly refreshQueues = {
+    derivedState: createRefreshQueue('derived state', (request) =>
+      this.refreshDerivedState(
+        request.blockHeight,
+        request.timestamp,
+        request.includeSnapshots,
+        request.forceFullReconciliation
+      )
+    ),
+    polkamarktState: createRefreshQueue('Polkamarkt state', (request) =>
+      this.refreshPolkamarktState(request.blockHeight, request.timestamp, request.includeSnapshots)
+    ),
+    priceStream: createRefreshQueue('price stream', (request) =>
+      this.refreshPriceStream(request.blockHeight, request.timestamp)
+    ),
+  };
   private xorBurnBackfillRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private xorBurnBackfillRunning = false;
   private xorBurnBackfillTargetBlock = 0;
@@ -3175,23 +3209,19 @@ export class ChainIndexer {
   private clearLifecycleTimersAndQueues(): void {
     if (this.finalizedHeadRetryTimer) clearTimeout(this.finalizedHeadRetryTimer);
     if (this.finalizedHeadPollTimer) clearInterval(this.finalizedHeadPollTimer);
-    if (this.derivedStateRefreshRetryTimer) clearTimeout(this.derivedStateRefreshRetryTimer);
-    if (this.priceStreamRefreshRetryTimer) clearTimeout(this.priceStreamRefreshRetryTimer);
-    if (this.polkamarktStateRefreshRetryTimer) clearTimeout(this.polkamarktStateRefreshRetryTimer);
+    for (const queue of Object.values(this.refreshQueues)) {
+      if (queue.retryTimer) clearTimeout(queue.retryTimer);
+      queue.retryTimer = null;
+      queue.pending = null;
+    }
     if (this.xorBurnBackfillRetryTimer) clearTimeout(this.xorBurnBackfillRetryTimer);
     if (this.workerStatusHeartbeatTimer) clearInterval(this.workerStatusHeartbeatTimer);
     for (const cancel of [...this.rpcTimeoutCancellations]) cancel();
 
     this.finalizedHeadRetryTimer = null;
     this.finalizedHeadPollTimer = null;
-    this.derivedStateRefreshRetryTimer = null;
-    this.priceStreamRefreshRetryTimer = null;
-    this.polkamarktStateRefreshRetryTimer = null;
     this.xorBurnBackfillRetryTimer = null;
     this.workerStatusHeartbeatTimer = null;
-    this.pendingDerivedStateRefresh = null;
-    this.pendingPriceStreamRefresh = null;
-    this.pendingPolkamarktStateRefresh = null;
     this.finalizedHeadRpcUpdateQueued = false;
     this.pendingFinalizedBlock = 0;
   }
@@ -3874,21 +3904,15 @@ export class ChainIndexer {
   }
 
   private discardRefreshRequestsCoveredBy(blockHeight: number): void {
-    if ((this.pendingDerivedStateRefresh?.blockHeight ?? Number.POSITIVE_INFINITY) <= blockHeight) {
-      this.pendingDerivedStateRefresh = null;
-    }
-    if ((this.pendingPolkamarktStateRefresh?.blockHeight ?? Number.POSITIVE_INFINITY) <= blockHeight) {
-      this.pendingPolkamarktStateRefresh = null;
-    }
-    if ((this.pendingPriceStreamRefresh?.blockHeight ?? Number.POSITIVE_INFINITY) <= blockHeight) {
-      this.pendingPriceStreamRefresh = null;
+    for (const queue of Object.values(this.refreshQueues)) {
+      if (queue.pending && queue.pending.blockHeight <= blockHeight) queue.pending = null;
     }
   }
 
   private startPendingRefreshQueues(): void {
-    if (this.pendingDerivedStateRefresh) this.trackBackgroundTask(this.drainDerivedStateRefreshQueue());
-    if (this.pendingPolkamarktStateRefresh) this.trackBackgroundTask(this.drainPolkamarktStateRefreshQueue());
-    if (this.pendingPriceStreamRefresh) this.trackBackgroundTask(this.drainPriceStreamRefreshQueue());
+    for (const queue of Object.values(this.refreshQueues)) {
+      if (queue.pending) this.trackBackgroundTask(this.drainRefreshQueue(queue));
+    }
   }
 
   private async getLastIndexedBlock(): Promise<number> {
@@ -6472,10 +6496,10 @@ export class ChainIndexer {
     console.warn(`Hourly close at SORA block ${blockHeight}: ${drift} pool(s) differed from the incremental valuation state`);
   }
 
-  private mergeDerivedStateRefreshRequests(
-    left: DerivedStateRefreshRequest | null,
-    right: DerivedStateRefreshRequest | null
-  ): DerivedStateRefreshRequest | null {
+  private mergeRefreshRequests(
+    left: RefreshRequest | null,
+    right: RefreshRequest | null
+  ): RefreshRequest | null {
     if (!left) return right;
     if (!right) return left;
 
@@ -6493,179 +6517,63 @@ export class ChainIndexer {
     includeSnapshots: boolean,
     forceFullReconciliation = false
   ): void {
-    if (this.isStopping()) return;
-    this.pendingDerivedStateRefresh = this.mergeDerivedStateRefreshRequests(this.pendingDerivedStateRefresh, {
+    this.requestRefresh(this.refreshQueues.derivedState, {
       blockHeight,
       timestamp,
       includeSnapshots,
       forceFullReconciliation,
     });
-    if (this.lifecycleState === 'starting') return;
-    this.trackBackgroundTask(this.drainDerivedStateRefreshQueue());
   }
 
   private requestPolkamarktStateRefresh(blockHeight: number, timestamp: number, includeSnapshots: boolean): void {
-    if (this.isStopping()) return;
-    this.pendingPolkamarktStateRefresh = this.mergeDerivedStateRefreshRequests(this.pendingPolkamarktStateRefresh, {
-      blockHeight,
-      timestamp,
-      includeSnapshots,
-    });
-    if (this.lifecycleState === 'starting') return;
-    this.trackBackgroundTask(this.drainPolkamarktStateRefreshQueue());
-  }
-
-  private scheduleDerivedStateRefreshRetry(): void {
-    if (this.isStopping() || this.derivedStateRefreshRetryTimer) return;
-
-    this.derivedStateRefreshRetryTimer = setTimeout(() => {
-      this.derivedStateRefreshRetryTimer = null;
-      if (this.isStopping()) return;
-      this.trackBackgroundTask(this.drainDerivedStateRefreshQueue());
-    }, DERIVED_STATE_REFRESH_RETRY_DELAY_MS);
-    this.derivedStateRefreshRetryTimer.unref?.();
-  }
-
-  private async drainDerivedStateRefreshQueue(): Promise<void> {
-    if (this.isStopping() || this.derivedStateRefreshRunning) return;
-
-    const request = this.pendingDerivedStateRefresh;
-    if (!request) return;
-
-    this.pendingDerivedStateRefresh = null;
-    this.derivedStateRefreshRunning = true;
-
-    try {
-      await this.refreshDerivedState(
-        request.blockHeight,
-        request.timestamp,
-        request.includeSnapshots,
-        request.forceFullReconciliation
-      );
-      if (this.derivedStateRefreshRetryTimer) {
-        clearTimeout(this.derivedStateRefreshRetryTimer);
-        this.derivedStateRefreshRetryTimer = null;
-      }
-    } catch (error) {
-      if (!this.isStopping()) {
-        this.recordError(error);
-        console.error(`Failed to refresh derived state at SORA block ${request.blockHeight}`, error);
-        this.pendingDerivedStateRefresh = this.mergeDerivedStateRefreshRequests(request, this.pendingDerivedStateRefresh);
-        this.scheduleDerivedStateRefreshRetry();
-      }
-    } finally {
-      this.derivedStateRefreshRunning = false;
-    }
-
-    if (!this.isStopping() && this.pendingDerivedStateRefresh && !this.derivedStateRefreshRetryTimer) {
-      this.trackBackgroundTask(this.drainDerivedStateRefreshQueue());
-    }
-  }
-
-  private schedulePolkamarktStateRefreshRetry(): void {
-    if (this.isStopping() || this.polkamarktStateRefreshRetryTimer) return;
-
-    this.polkamarktStateRefreshRetryTimer = setTimeout(() => {
-      this.polkamarktStateRefreshRetryTimer = null;
-      if (this.isStopping()) return;
-      this.trackBackgroundTask(this.drainPolkamarktStateRefreshQueue());
-    }, DERIVED_STATE_REFRESH_RETRY_DELAY_MS);
-    this.polkamarktStateRefreshRetryTimer.unref?.();
-  }
-
-  private async drainPolkamarktStateRefreshQueue(): Promise<void> {
-    if (this.isStopping() || this.polkamarktStateRefreshRunning) return;
-
-    const request = this.pendingPolkamarktStateRefresh;
-    if (!request) return;
-
-    this.pendingPolkamarktStateRefresh = null;
-    this.polkamarktStateRefreshRunning = true;
-
-    try {
-      await this.refreshPolkamarktState(request.blockHeight, request.timestamp, request.includeSnapshots);
-      if (this.polkamarktStateRefreshRetryTimer) {
-        clearTimeout(this.polkamarktStateRefreshRetryTimer);
-        this.polkamarktStateRefreshRetryTimer = null;
-      }
-    } catch (error) {
-      if (!this.isStopping()) {
-        this.recordError(error);
-        console.error(`Failed to refresh Polkamarkt state at SORA block ${request.blockHeight}`, error);
-        this.pendingPolkamarktStateRefresh = this.mergeDerivedStateRefreshRequests(
-          request,
-          this.pendingPolkamarktStateRefresh
-        );
-        this.schedulePolkamarktStateRefreshRetry();
-      }
-    } finally {
-      this.polkamarktStateRefreshRunning = false;
-    }
-
-    if (!this.isStopping() && this.pendingPolkamarktStateRefresh && !this.polkamarktStateRefreshRetryTimer) {
-      this.trackBackgroundTask(this.drainPolkamarktStateRefreshQueue());
-    }
-  }
-
-  private mergePriceStreamRefreshRequests(
-    left: PriceStreamRefreshRequest | null,
-    right: PriceStreamRefreshRequest | null
-  ): PriceStreamRefreshRequest | null {
-    if (!left) return right;
-    if (!right) return left;
-
-    return left.blockHeight >= right.blockHeight ? left : right;
+    this.requestRefresh(this.refreshQueues.polkamarktState, { blockHeight, timestamp, includeSnapshots });
   }
 
   private requestPriceStreamRefresh(blockHeight: number, timestamp: number): void {
+    this.requestRefresh(this.refreshQueues.priceStream, { blockHeight, timestamp, includeSnapshots: false });
+  }
+
+  private requestRefresh(queue: RefreshQueue, request: RefreshRequest): void {
     if (this.isStopping()) return;
-    this.pendingPriceStreamRefresh = this.mergePriceStreamRefreshRequests(this.pendingPriceStreamRefresh, {
-      blockHeight,
-      timestamp,
-    });
-    if (this.lifecycleState === 'starting') return;
-    this.trackBackgroundTask(this.drainPriceStreamRefreshQueue());
+    queue.pending = this.mergeRefreshRequests(queue.pending, request);
+    if (this.lifecycleState !== 'starting') this.trackBackgroundTask(this.drainRefreshQueue(queue));
   }
 
-  private schedulePriceStreamRefreshRetry(): void {
-    if (this.isStopping() || this.priceStreamRefreshRetryTimer) return;
+  private scheduleRefreshRetry(queue: RefreshQueue): void {
+    if (this.isStopping() || queue.retryTimer) return;
 
-    this.priceStreamRefreshRetryTimer = setTimeout(() => {
-      this.priceStreamRefreshRetryTimer = null;
-      if (this.isStopping()) return;
-      this.trackBackgroundTask(this.drainPriceStreamRefreshQueue());
+    queue.retryTimer = setTimeout(() => {
+      queue.retryTimer = null;
+      if (!this.isStopping()) this.trackBackgroundTask(this.drainRefreshQueue(queue));
     }, DERIVED_STATE_REFRESH_RETRY_DELAY_MS);
-    this.priceStreamRefreshRetryTimer.unref?.();
+    queue.retryTimer.unref?.();
   }
 
-  private async drainPriceStreamRefreshQueue(): Promise<void> {
-    if (this.isStopping() || this.priceStreamRefreshRunning) return;
+  private async drainRefreshQueue(queue: RefreshQueue): Promise<void> {
+    if (this.isStopping() || queue.running || !queue.pending) return;
 
-    const request = this.pendingPriceStreamRefresh;
-    if (!request) return;
-
-    this.pendingPriceStreamRefresh = null;
-    this.priceStreamRefreshRunning = true;
-
+    const request = queue.pending;
+    queue.pending = null;
+    queue.running = true;
     try {
-      await this.refreshPriceStream(request.blockHeight, request.timestamp);
-      if (this.priceStreamRefreshRetryTimer) {
-        clearTimeout(this.priceStreamRefreshRetryTimer);
-        this.priceStreamRefreshRetryTimer = null;
+      await queue.refresh(request);
+      if (queue.retryTimer) {
+        clearTimeout(queue.retryTimer);
+        queue.retryTimer = null;
       }
     } catch (error) {
       if (!this.isStopping()) {
         this.recordError(error);
-        console.error(`Failed to refresh price stream at SORA block ${request.blockHeight}`, error);
-        this.pendingPriceStreamRefresh = this.mergePriceStreamRefreshRequests(request, this.pendingPriceStreamRefresh);
-        this.schedulePriceStreamRefreshRetry();
+        console.error(`Failed to refresh ${queue.label} at SORA block ${request.blockHeight}`, error);
+        queue.pending = this.mergeRefreshRequests(request, queue.pending);
+        this.scheduleRefreshRetry(queue);
       }
     } finally {
-      this.priceStreamRefreshRunning = false;
+      queue.running = false;
     }
 
-    if (!this.isStopping() && this.pendingPriceStreamRefresh && !this.priceStreamRefreshRetryTimer) {
-      this.trackBackgroundTask(this.drainPriceStreamRefreshQueue());
+    if (!this.isStopping() && queue.pending && !queue.retryTimer) {
+      this.trackBackgroundTask(this.drainRefreshQueue(queue));
     }
   }
 
@@ -6761,49 +6669,19 @@ export class ChainIndexer {
     );
   }
 
-  private async fetchStorageEntries(
-    storage: unknown,
-    label: string,
-    ...args: unknown[]
-  ): Promise<Array<[StorageEntryKey, unknown]>> {
-    const entriesPaged = (
-      storage as
-        | {
-            entriesPaged?: (options: {
-              args: unknown[];
-              pageSize: number;
-              startKey?: string;
-            }) => Promise<StorageEntries>;
-          }
-        | undefined
-    )?.entriesPaged;
-
-    if (typeof entriesPaged !== 'function') {
+  private async fetchStorageEntries(storage: unknown, label: string, ...args: unknown[]): Promise<StorageEntries> {
+    if (!hasStorageEntries(storage)) {
       throw new Error(`${label}.entriesPaged is required to refresh derived state`);
     }
-
-    return this.fetchStorageEntriesPaged(storage, entriesPaged, label, args);
+    return this.fetchStorageEntriesPaged(storage, label, args);
   }
 
   private async fetchOptionalStorageEntries(
     storage: unknown,
     label: string,
     ...args: unknown[]
-  ): Promise<Array<[StorageEntryKey, unknown]>> {
-    const entriesPaged = (
-      storage as
-        | {
-            entriesPaged?: (options: {
-              args: unknown[];
-              pageSize: number;
-              startKey?: string;
-            }) => Promise<StorageEntries>;
-          }
-        | undefined
-    )?.entriesPaged;
-
-    if (typeof entriesPaged !== 'function') return [];
-    return this.fetchStorageEntriesPaged(storage, entriesPaged, label, args);
+  ): Promise<StorageEntries> {
+    return hasStorageEntries(storage) ? this.fetchStorageEntriesPaged(storage, label, args) : [];
   }
 
   private createDerivedStorageLoadBudget(): DerivedStorageRetainedLoadBudget {
@@ -6821,26 +6699,17 @@ export class ChainIndexer {
     const budget = this.createDerivedStorageLoadBudget();
     this.activeDerivedStorageLoadBudget = budget;
     metrics.setGauge('indexer_worker_derived_storage_load_retained_bytes', {}, 0);
-    let value: T | undefined;
-    let failure: unknown;
-    let failed = false;
     try {
-      value = await task();
-    } catch (error) {
-      failed = true;
-      failure = error;
+      return await task();
+    } finally {
+      // Promise.all may reject while sibling RPCs are still using this budget.
+      // Wait for them before allowing the next pinned projection to start.
+      if (budget.activeLoads > 0) {
+        await new Promise<void>((resolve) => budget.idleWaiters.push(resolve));
+      }
+      if (this.activeDerivedStorageLoadBudget === budget) this.activeDerivedStorageLoadBudget = null;
+      metrics.setGauge('indexer_worker_derived_storage_load_retained_bytes', {}, 0);
     }
-
-    // Promise.all rejects on the first failed storage map while sibling RPC
-    // pages continue. Keep the shared budget installed and wait for every
-    // registered loader before allowing the next pinned projection to start.
-    if (budget.activeLoads > 0) {
-      await new Promise<void>((resolve) => budget.idleWaiters.push(resolve));
-    }
-    if (this.activeDerivedStorageLoadBudget === budget) this.activeDerivedStorageLoadBudget = null;
-    metrics.setGauge('indexer_worker_derived_storage_load_retained_bytes', {}, 0);
-    if (failed) throw failure;
-    return value as T;
   }
 
   private storageEntryKeyFingerprint(key: StorageEntryKey): string | null {
@@ -6885,44 +6754,14 @@ export class ChainIndexer {
     }
   }
 
-  private retainDerivedStorageEntry(
-    entry: [StorageEntryKey, unknown],
-    budget: DerivedStorageRetainedLoadBudget,
-    label: string
-  ): void {
-    const remaining = Math.max(0, budget.maximumBytes - budget.retainedBytes);
-    const estimatedBytes =
-      estimateRetainedValueBytes(
-        entry,
-        Math.max(0, remaining - DERIVED_STORAGE_RETAINED_ENTRY_OVERHEAD_BYTES)
-      ) + DERIVED_STORAGE_RETAINED_ENTRY_OVERHEAD_BYTES;
-    if (estimatedBytes > remaining) {
-      metrics.increment('indexer_worker_derived_storage_load_rejections_total', {
-        storage: label,
-        reason: 'byte-budget',
-      });
-      throw new Error(
-        `Derived storage load exceeds its ${budget.maximumBytes} byte retained-load limit while reading ${label}`
-      );
-    }
-    budget.retainedBytes += estimatedBytes;
-    metrics.setGauge('indexer_worker_derived_storage_load_retained_bytes', {}, budget.retainedBytes);
-  }
-
-  private async fetchStorageEntriesPaged(
-    storage: unknown,
-    entriesPaged: (options: {
-      args: unknown[];
-      pageSize: number;
-      startKey?: string;
-    }) => Promise<StorageEntries>,
+  private async readStoragePages(
+    storage: PagedStorage,
     label: string,
-    args: unknown[]
-  ): Promise<StorageEntries> {
-    const inheritedBudget = this.activeDerivedStorageLoadBudget;
-    const budget = inheritedBudget ?? this.createDerivedStorageLoadBudget();
+    args: unknown[],
+    processPage: (page: StorageEntries, budget: DerivedStorageRetainedLoadBudget) => void
+  ): Promise<void> {
+    const budget = this.activeDerivedStorageLoadBudget ?? this.createDerivedStorageLoadBudget();
     budget.activeLoads += 1;
-    const retained: StorageEntries = [];
     let startKey: string | undefined;
     let startFingerprint: string | null = null;
 
@@ -6930,7 +6769,7 @@ export class ChainIndexer {
       while (true) {
         const page = await this.withRpcTimeout(
           () =>
-            entriesPaged.call(storage, {
+            storage.entriesPaged({
               args,
               pageSize: this.derivedStorageEntriesPageSize,
               ...(startKey ? { startKey } : {}),
@@ -6950,13 +6789,7 @@ export class ChainIndexer {
           throw new Error(`${label}.entriesPaged() repeated its startKey without exclusive progress`);
         }
 
-        for (const entry of page) {
-          if (!Array.isArray(entry) || entry.length !== 2 || !entry[0] || !Array.isArray(entry[0].args)) {
-            throw new Error(`${label}.entriesPaged() returned an invalid storage entry`);
-          }
-          this.retainDerivedStorageEntry(entry, budget, label);
-          retained.push(entry);
-        }
+        processPage(page, budget);
         metrics.increment('indexer_worker_derived_storage_load_pages_total', { storage: label });
         metrics.increment('indexer_worker_derived_storage_load_entries_total', { storage: label }, page.length);
 
@@ -6978,8 +6811,6 @@ export class ChainIndexer {
         startKey = nextStartKey;
         startFingerprint = nextFingerprint;
       }
-
-      return retained;
     } finally {
       budget.activeLoads -= 1;
       if (budget.activeLoads === 0) {
@@ -6989,135 +6820,88 @@ export class ChainIndexer {
     }
   }
 
-  /**
-   * Streams storage pages into a compact retained representation. The active
-   * budget accounts for the already-converted state plus the complete current
-   * codec page, then releases page bytes before requesting another page.
-   */
+  private async fetchStorageEntriesPaged(
+    storage: PagedStorage,
+    label: string,
+    args: unknown[]
+  ): Promise<StorageEntries> {
+    const retained: StorageEntries = [];
+    await this.readStoragePages(storage, label, args, (page, budget) => {
+      for (const entry of page) {
+        const remaining = budget.maximumBytes - budget.retainedBytes;
+        const bytes = storageEntryBytes(entry, remaining, label);
+        if (bytes > remaining) {
+          metrics.increment('indexer_worker_derived_storage_load_rejections_total', {
+            storage: label,
+            reason: 'byte-budget',
+          });
+          throw new Error(
+            `Derived storage load exceeds its ${budget.maximumBytes} byte retained-load limit while reading ${label}`
+          );
+        }
+        budget.retainedBytes += bytes;
+        metrics.setGauge('indexer_worker_derived_storage_load_retained_bytes', {}, budget.retainedBytes);
+        retained.push(entry);
+      }
+    });
+    return retained;
+  }
+
   private async consumeStorageEntriesPaged(
     storage: unknown,
     label: string,
     args: unknown[],
-    consume: (entry: [StorageEntryKey, unknown]) => unknown
+    consume: (entry: StorageEntries[number]) => unknown
   ): Promise<void> {
-    const entriesPaged = (
-      storage as
-        | {
-            entriesPaged?: (options: {
-              args: unknown[];
-              pageSize: number;
-              startKey?: string;
-            }) => Promise<StorageEntries>;
-          }
-        | undefined
-    )?.entriesPaged;
-    if (typeof entriesPaged !== 'function') {
+    if (!hasStorageEntries(storage)) {
       throw new Error(`${label}.entriesPaged is required to refresh historical valuation`);
     }
-    const inheritedBudget = this.activeDerivedStorageLoadBudget;
-    const budget = inheritedBudget ?? this.createDerivedStorageLoadBudget();
-    budget.activeLoads += 1;
-    let startKey: string | undefined;
-    let startFingerprint: string | null = null;
-    try {
-      while (true) {
-        const page = await this.withRpcTimeout(
-          () =>
-            entriesPaged.call(storage, {
-              args,
-              pageSize: this.derivedStorageEntriesPageSize,
-              ...(startKey ? { startKey } : {}),
-            }),
-          `${label}.entriesPaged()`
-        );
-        if (!Array.isArray(page)) throw new Error(`${label}.entriesPaged() returned a non-array page`);
-        if (page.length > this.derivedStorageEntriesPageSize) {
+    return this.readStoragePages(storage, label, args, (page, budget) => {
+      // The complete codec page stays live during conversion. Only the compact
+      // values count towards the next page's budget.
+      let pageBytes = 0;
+      for (const entry of page) {
+        const remaining = budget.maximumBytes - budget.retainedBytes - pageBytes;
+        const bytes = storageEntryBytes(entry, remaining, label);
+        if (bytes > remaining) {
+          metrics.increment('indexer_worker_derived_storage_load_rejections_total', {
+            storage: label,
+            reason: 'byte-budget',
+          });
           throw new Error(
-            `${label}.entriesPaged() returned ${page.length} entries for page size ${this.derivedStorageEntriesPageSize}`
+            `Historical valuation load exceeds its ${budget.maximumBytes} byte peak retained-load limit while reading ${label}`
           );
         }
-        if (!page.length) break;
-        const firstFingerprint = this.storageEntryKeyFingerprint(page[0]![0]);
-        if (startFingerprint !== null && firstFingerprint === startFingerprint) {
-          throw new Error(`${label}.entriesPaged() repeated its startKey without exclusive progress`);
-        }
-
-        let pageBytes = 0;
-        for (const entry of page) {
-          if (!Array.isArray(entry) || entry.length !== 2 || !entry[0] || !Array.isArray(entry[0].args)) {
-            throw new Error(`${label}.entriesPaged() returned an invalid storage entry`);
-          }
-          const remaining = Math.max(0, budget.maximumBytes - budget.retainedBytes - pageBytes);
-          const bytes =
-            estimateRetainedValueBytes(
-              entry,
-              Math.max(0, remaining - DERIVED_STORAGE_RETAINED_ENTRY_OVERHEAD_BYTES)
-            ) + DERIVED_STORAGE_RETAINED_ENTRY_OVERHEAD_BYTES;
-          if (bytes > remaining) {
-            metrics.increment('indexer_worker_derived_storage_load_rejections_total', {
-              storage: label,
-              reason: 'byte-budget',
-            });
-            throw new Error(
-              `Historical valuation load exceeds its ${budget.maximumBytes} byte peak retained-load limit while reading ${label}`
-            );
-          }
-          pageBytes += bytes;
-        }
-
-        let convertedBytes = 0;
-        for (const entry of page) {
-          const retainedValue = consume(entry);
-          const remaining = Math.max(
-            0,
-            budget.maximumBytes - budget.retainedBytes - pageBytes - convertedBytes
-          );
-          const bytes =
-            estimateRetainedValueBytes(
-              retainedValue,
-              Math.max(0, remaining - DERIVED_STORAGE_RETAINED_ENTRY_OVERHEAD_BYTES)
-            ) + DERIVED_STORAGE_RETAINED_ENTRY_OVERHEAD_BYTES;
-          if (bytes > remaining) {
-            metrics.increment('indexer_worker_derived_storage_load_rejections_total', {
-              storage: label,
-              reason: 'converted-byte-budget',
-            });
-            throw new Error(
-              `Historical valuation load exceeds its ${budget.maximumBytes} byte peak retained-load limit while converting ${label}`
-            );
-          }
-          convertedBytes += bytes;
-        }
-        budget.retainedBytes += convertedBytes;
-        metrics.setGauge('indexer_worker_derived_storage_load_retained_bytes', {}, budget.retainedBytes);
-        metrics.increment('indexer_worker_derived_storage_load_pages_total', { storage: label });
-        metrics.increment('indexer_worker_derived_storage_load_entries_total', { storage: label }, page.length);
-
-        if (page.length < this.derivedStorageEntriesPageSize) break;
-        const lastKey = page[page.length - 1]![0];
-        let nextStartKey: string;
-        try {
-          nextStartKey = lastKey.toHex?.() ?? '';
-        } catch {
-          nextStartKey = '';
-        }
-        if (!nextStartKey || !/^0x[0-9a-f]+$/i.test(nextStartKey)) {
-          throw new Error(`${label}.entriesPaged() returned a storage key without a hex continuation encoding`);
-        }
-        const nextFingerprint = `hex:${nextStartKey}`;
-        if (nextFingerprint === startFingerprint) {
-          throw new Error(`${label}.entriesPaged() made no continuation progress`);
-        }
-        startKey = nextStartKey;
-        startFingerprint = nextFingerprint;
+        pageBytes += bytes;
       }
-    } finally {
-      budget.activeLoads -= 1;
-      if (budget.activeLoads === 0) {
-        const waiters = budget.idleWaiters.splice(0);
-        for (const resolve of waiters) resolve();
+
+      let convertedBytes = 0;
+      for (const entry of page) {
+        convertedBytes += this.historicalConversionBytes(consume(entry), pageBytes + convertedBytes, budget, label);
       }
+      budget.retainedBytes += convertedBytes;
+      metrics.setGauge('indexer_worker_derived_storage_load_retained_bytes', {}, budget.retainedBytes);
+    });
+  }
+
+  private historicalConversionBytes(
+    converted: unknown,
+    liveBytes: number,
+    budget: DerivedStorageRetainedLoadBudget,
+    label: string
+  ): number {
+    const remaining = budget.maximumBytes - budget.retainedBytes - liveBytes;
+    const bytes = storageValueBytes(converted, remaining);
+    if (bytes > remaining) {
+      metrics.increment('indexer_worker_derived_storage_load_rejections_total', {
+        storage: label,
+        reason: 'converted-byte-budget',
+      });
+      throw new Error(
+        `Historical valuation load exceeds its ${budget.maximumBytes} byte peak retained-load limit while converting ${label}`
+      );
     }
+    return bytes;
   }
 
   private retainDerivedStorageConversion(
@@ -7128,22 +6912,7 @@ export class ChainIndexer {
   ): void {
     const remaining = Math.max(0, budget.maximumBytes - budget.retainedBytes);
     const sourceBytes = estimateRetainedValueBytes(source, remaining);
-    const afterSource = Math.max(0, remaining - sourceBytes);
-    const convertedBytes =
-      estimateRetainedValueBytes(
-        converted,
-        Math.max(0, afterSource - DERIVED_STORAGE_RETAINED_ENTRY_OVERHEAD_BYTES)
-      ) + DERIVED_STORAGE_RETAINED_ENTRY_OVERHEAD_BYTES;
-    if (sourceBytes > remaining || convertedBytes > afterSource) {
-      metrics.increment('indexer_worker_derived_storage_load_rejections_total', {
-        storage: label,
-        reason: 'converted-byte-budget',
-      });
-      throw new Error(
-        `Historical valuation load exceeds its ${budget.maximumBytes} byte peak retained-load limit while converting ${label}`
-      );
-    }
-    budget.retainedBytes += convertedBytes;
+    budget.retainedBytes += this.historicalConversionBytes(converted, sourceBytes, budget, label);
     metrics.setGauge('indexer_worker_derived_storage_load_retained_bytes', {}, budget.retainedBytes);
   }
 

@@ -48,9 +48,7 @@ type TimeoutIndexer = {
   unsubscribeFinalizedHeads: (() => void) | null;
   finalizedHeadRetryTimer: ReturnType<typeof setTimeout> | null;
   finalizedHeadPollTimer: ReturnType<typeof setInterval> | null;
-  derivedStateRefreshRetryTimer: ReturnType<typeof setTimeout> | null;
-  priceStreamRefreshRetryTimer: ReturnType<typeof setTimeout> | null;
-  polkamarktStateRefreshRetryTimer: ReturnType<typeof setTimeout> | null;
+  refreshQueues: Record<string, { retryTimer: ReturnType<typeof setTimeout> | null }>;
   xorBurnBackfillRetryTimer: ReturnType<typeof setTimeout> | null;
   start: () => Promise<void>;
   stop: () => Promise<void>;
@@ -173,9 +171,9 @@ describe('PI chain API connection deadlines', () => {
     indexer.unsubscribeFinalizedHeads = unsubscribe;
     indexer.finalizedHeadRetryTimer = setTimeout(() => undefined, 60_000);
     indexer.finalizedHeadPollTimer = setInterval(() => undefined, 60_000);
-    indexer.derivedStateRefreshRetryTimer = setTimeout(() => undefined, 60_000);
-    indexer.priceStreamRefreshRetryTimer = setTimeout(() => undefined, 60_000);
-    indexer.polkamarktStateRefreshRetryTimer = setTimeout(() => undefined, 60_000);
+    for (const queue of Object.values(indexer.refreshQueues)) {
+      queue.retryTimer = setTimeout(() => undefined, 60_000);
+    }
     indexer.xorBurnBackfillRetryTimer = setTimeout(() => undefined, 60_000);
 
     await expect(indexer.stop()).resolves.toBeUndefined();
@@ -186,9 +184,7 @@ describe('PI chain API connection deadlines', () => {
     expect(indexer.unsubscribeFinalizedHeads).toBeNull();
     expect(indexer.finalizedHeadRetryTimer).toBeNull();
     expect(indexer.finalizedHeadPollTimer).toBeNull();
-    expect(indexer.derivedStateRefreshRetryTimer).toBeNull();
-    expect(indexer.priceStreamRefreshRetryTimer).toBeNull();
-    expect(indexer.polkamarktStateRefreshRetryTimer).toBeNull();
+    for (const queue of Object.values(indexer.refreshQueues)) expect(queue.retryTimer).toBeNull();
     expect(indexer.xorBurnBackfillRetryTimer).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
   });

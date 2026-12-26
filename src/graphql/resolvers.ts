@@ -150,8 +150,6 @@ const STRING_ORDER_FIELDS = new Set([
   'outcome',
 ]);
 
-const collection = (name: IndexerCollection) => name;
-
 const badUserInput = (message: string): GraphQLError =>
   new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } });
 
@@ -304,12 +302,8 @@ export class TtlCache {
   }
 }
 
-const paginationKeyset = (
-  args: ConnectionArgs,
-  collectionName: IndexerCollection,
-  orderBy: unknown,
-  filter: Record<string, unknown> | null | undefined
-): RepositoryQueryArgs['keyset'] => {
+const paginationKeyset = (collectionName: IndexerCollection, args: ConnectionArgs): RepositoryQueryArgs['keyset'] => {
+  const { orderBy, filter } = args;
   if (args.after === null || args.after === undefined || args.after === '') return null;
   if (/^(0|[1-9][0-9]*)$/.test(args.after)) return null;
   if (typeof args.after !== 'string' || !isOpaqueRepositoryCursor(args.after)) {
@@ -332,12 +326,10 @@ const paginationKeyset = (
 };
 
 const repositoryPaginationArgs = (
-  args: ConnectionArgs,
   collectionName: IndexerCollection,
-  orderBy: unknown,
-  filter: Record<string, unknown> | null | undefined
+  args: ConnectionArgs
 ): Pick<RepositoryQueryArgs, 'offset' | 'after' | 'before' | 'keyset'> => {
-  const keyset = paginationKeyset(args, collectionName, orderBy, filter);
+  const keyset = paginationKeyset(collectionName, args);
 
   return {
     offset: args.offset ?? (args.after && !keyset ? Number(args.after) + 1 : null),
@@ -347,51 +339,23 @@ const repositoryPaginationArgs = (
   };
 };
 
-const cursorForDocument = (
-  collectionName: IndexerCollection,
-  document: IndexerDocument,
-  orderBy: unknown,
-  filter: Record<string, unknown> | null | undefined
-): string => {
+/** Scope is shared by every edge and only needed when the repository omitted a cursor. */
+const createPageCursor = (collectionName: IndexerCollection, { orderBy, filter }: ConnectionArgs) => {
   const { field, direction } = getOrderField(orderBy);
   const numeric = NUMERIC_ORDER_FIELDS.has(field);
-  const value =
-    field === 'id'
-      ? document.id
-      : field === 'timestamp'
-        ? document.timestamp ?? document.data.timestamp
-        : field === 'blockHeight'
-          ? document.blockHeight ?? document.data.blockHeight
-          : document.data[field];
+  let scope: string | undefined;
 
-  return encodeRepositoryCursor({
-    scope: createRepositoryCursorScope(collectionName, orderBy, filter),
-    field,
-    direction,
-    numeric,
-    value: normalizeRepositoryCursorValue(value, numeric),
-    id: document.id,
-  });
-};
-
-const cursorForNode = (
-  collectionName: IndexerCollection,
-  node: Record<string, unknown>,
-  orderBy: unknown,
-  filter: Record<string, unknown> | null | undefined
-): string => {
-  const { field, direction } = getOrderField(orderBy);
-  const numeric = NUMERIC_ORDER_FIELDS.has(field);
-  const id = String(node.id ?? '');
-
-  return encodeRepositoryCursor({
-    scope: createRepositoryCursorScope(collectionName, orderBy, filter),
-    field,
-    direction,
-    numeric,
-    value: normalizeRepositoryCursorValue(field === 'id' ? id : node[field], numeric),
-    id,
-  });
+  return (document: Omit<IndexerDocument, 'collection'>): string => {
+    scope ??= createRepositoryCursorScope(collectionName, orderBy, filter);
+    let value = document.data[field];
+    if (field === 'id') value = document.id;
+    if (field === 'timestamp' || field === 'blockHeight') value = document[field] ?? value;
+    return encodeRepositoryCursor({
+      scope, field, direction, numeric,
+      value: normalizeRepositoryCursorValue(value, numeric),
+      id: document.id,
+    });
+  };
 };
 
 const paginationWindow = (args: ConnectionArgs, totalCount: number) => {
@@ -462,11 +426,7 @@ const connectionSelectionNeedsItems = (info: GraphQLResolveInfo | undefined): bo
   selectionIncludesField(info, 'nodes') ||
   selectionIncludesField(info, 'pageInfo');
 
-const normalizeConnectionArgs = (
-  args: ConnectionArgs,
-  info?: GraphQLResolveInfo,
-  maximumPageSize = MAX_CONNECTION_PAGE_SIZE
-): ConnectionArgs => {
+const normalizeConnectionArgs = (args: ConnectionArgs, info?: GraphQLResolveInfo): ConnectionArgs => {
   const raw = args as ConnectionArgs & Record<string, unknown>;
   // The deployed baseline advertised before without applying it to the window.
   // Keep that compatibility argument; do not imply backward cursor semantics.
@@ -483,15 +443,15 @@ const normalizeConnectionArgs = (
   }
 
   const requestedLast = args.last ?? null;
-  if (requestedLast !== null && (!Number.isSafeInteger(requestedLast) || requestedLast < 0 || requestedLast > maximumPageSize)) {
-    throw badUserInput(`last must be an integer between 0 and ${maximumPageSize}`);
+  if (requestedLast !== null && (!Number.isSafeInteger(requestedLast) || requestedLast < 0 || requestedLast > MAX_CONNECTION_PAGE_SIZE)) {
+    throw badUserInput(`last must be an integer between 0 and ${MAX_CONNECTION_PAGE_SIZE}`);
   }
   const requestedFirst = args.first ?? (requestedLast === null ? DEFAULT_CONNECTION_PAGE_SIZE : null);
   if (requestedFirst !== null && (!Number.isSafeInteger(requestedFirst) || requestedFirst < 0)) {
     throw badUserInput('first must be a non-negative integer');
   }
-  if (requestedFirst !== null && requestedFirst > maximumPageSize) {
-    throw badUserInput(`first must not exceed ${maximumPageSize}`);
+  if (requestedFirst !== null && requestedFirst > MAX_CONNECTION_PAGE_SIZE) {
+    throw badUserInput(`first must not exceed ${MAX_CONNECTION_PAGE_SIZE}`);
   }
   if (args.after !== undefined && args.after !== null && typeof args.after !== 'string') {
     throw badUserInput('after must be a string cursor');
@@ -535,11 +495,57 @@ const normalizeConnectionArgs = (
   validateConnectionInputValue(args.filter, 'filter');
   if ('where' in raw) validateConnectionInputValue(raw.where, 'where');
 
+  const needsItems = connectionSelectionNeedsItems(info);
   return {
     ...args,
-    first: connectionSelectionNeedsItems(info) ? requestedFirst : 0,
-    last: connectionSelectionNeedsItems(info) ? requestedLast : null,
+    first: needsItems ? requestedFirst : 0,
+    last: needsItems ? requestedLast : null,
     offset: requestedOffset,
+  };
+};
+
+/** For repositories without query support, count before applying the cursor and page the remaining rows. */
+const paginateRows = <T extends Record<string, unknown>>(
+  rows: T[],
+  args: ConnectionArgs,
+  keyset: RepositoryQueryArgs['keyset'],
+  filter = args.filter
+) => {
+  const filtered = sortDocuments(rows.filter((row) => matchesFilter(row, filter)), args.orderBy);
+  const remaining = keyset ? filtered.filter((row) => isAfterOrderPosition(row, keyset)) : filtered;
+  const { end, pageStart } = paginationWindow(args, remaining.length);
+  return {
+    items: remaining.slice(pageStart, end),
+    totalCount: filtered.length,
+    pageStart,
+    hasNextPage: end < remaining.length,
+    hasPreviousPage: Boolean(keyset) || pageStart > 0,
+  };
+};
+
+/** Derive the page boundaries from the exact cursors sent on the edges, including any core receipt. */
+const connectionFields = (
+  nodes: Record<string, unknown>[],
+  args: ConnectionArgs,
+  page: Pick<RepositoryQueryResult, 'totalCount' | 'pageStart' | 'hasNextPage' | 'hasPreviousPage'>,
+  cursorAt: (node: Record<string, unknown>, index: number) => string,
+  generation?: StatsCoreGeneration
+) => {
+  const totalCount = page.totalCount ?? (page.pageStart ?? 0) + nodes.length + (page.hasNextPage ? 1 : 0);
+  const edges: Edge[] = nodes.map((node, index) => {
+    const cursor = cursorAt(node, index);
+    return { cursor: generation ? wrapStatsCoreCursor(cursor, generation) : cursor, node };
+  });
+
+  return {
+    edges,
+    totalCount,
+    pageInfo: {
+      hasNextPage: page.hasNextPage ?? paginationWindow(args, totalCount).end < totalCount,
+      hasPreviousPage: page.hasPreviousPage ?? Boolean(args.after),
+      startCursor: edges[0]?.cursor ?? null,
+      endCursor: edges.at(-1)?.cursor ?? null,
+    },
   };
 };
 
@@ -547,33 +553,14 @@ const buildConnection = (
   collectionName: IndexerCollection,
   items: Record<string, unknown>[],
   args: ConnectionArgs,
-  repositoryFilter = args.filter
+  repositoryFilter = args.filter,
+  generation?: StatsCoreGeneration
 ) => {
-  const filtered = sortDocuments(
-    items.filter((item) => matchesFilter(item, repositoryFilter)),
-    args.orderBy
-  );
-  const totalCount = filtered.length;
-  const keyset = paginationKeyset(args, collectionName, args.orderBy, args.filter);
-  const remaining = keyset ? filtered.filter((item) => isAfterOrderPosition(item, keyset)) : filtered;
-  const { end, pageStart } = paginationWindow(args, remaining.length);
-  const pageItems = remaining.slice(pageStart, end);
-  const edges: Edge[] = pageItems.map((node) => ({
-    cursor: cursorForNode(collectionName, node, args.orderBy, args.filter),
-    node,
-  }));
-
-  return {
-    nodes: pageItems,
-    edges,
-    totalCount,
-    pageInfo: {
-      hasNextPage: end < remaining.length,
-      hasPreviousPage: keyset !== null || pageStart > 0,
-      startCursor: edges[0]?.cursor ?? null,
-      endCursor: edges[edges.length - 1]?.cursor ?? null,
-    },
-  };
+  const keyset = paginationKeyset(collectionName, args);
+  const page = paginateRows(items, args, keyset, repositoryFilter);
+  const cursor = createPageCursor(collectionName, args);
+  const cursorAt = (node: Record<string, unknown>) => cursor({ id: String(node.id ?? ''), data: node });
+  return { nodes: page.items, ...connectionFields(page.items, args, page, cursorAt, generation) };
 };
 
 const normalizeGenerationArgs = (args: ConnectionArgs, generation?: StatsCoreGeneration, info?: GraphQLResolveInfo) => {
@@ -582,18 +569,6 @@ const normalizeGenerationArgs = (args: ConnectionArgs, generation?: StatsCoreGen
     throw badUserInput('Stats core pagination requires forward generation-bound cursors');
   }
   return normalizeConnectionArgs({ ...args, after: unwrapStatsCoreCursor(args.after, generation) }, info);
-};
-
-/** Bind each edge and page boundary to the same captured finalized receipt. */
-const bindConnectionCursors = <T extends Pick<ReturnType<typeof buildConnection>, 'edges' | 'pageInfo'>>(
-  connection: T, generation: StatsCoreGeneration
-) => {
-  const wrap = (cursor: string | null) => cursor ? wrapStatsCoreCursor(cursor, generation) : null;
-  return {
-    ...connection,
-    edges: connection.edges.map(edge => ({ ...edge, cursor: wrapStatsCoreCursor(edge.cursor, generation) })),
-    pageInfo: { ...connection.pageInfo, startCursor: wrap(connection.pageInfo.startCursor), endCursor: wrap(connection.pageInfo.endCursor) },
-  };
 };
 
 const toConnectionNode = (collectionName: IndexerCollection, document: IndexerDocument): Record<string, unknown> => {
@@ -839,7 +814,7 @@ const networkAccountActivityResolver = async (_parent: unknown, args: NetworkAcc
 
   await visitRangeDocuments(
     context.streamingRepository?.query ? context.streamingRepository : context.repository,
-    collection('accountTransactions'),
+    'accountTransactions',
     range.from,
     range.to,
     (document) => {
@@ -860,7 +835,7 @@ const networkAccountActivityResolver = async (_parent: unknown, args: NetworkAcc
 
 const latestNetworkSnapshot = async (repository: IndexerRepository): Promise<IndexerDocument | null> => {
   if (!repository.query) {
-    const documents = await repository.list(collection('networkSnapshots'));
+    const documents = await repository.list('networkSnapshots');
     const latestDay = latestByTimestamp(
       documents.filter((document) => matchesFilter(document.data, { type: { equalTo: 'DAY' } }))
     );
@@ -874,21 +849,21 @@ const latestNetworkSnapshot = async (repository: IndexerRepository): Promise<Ind
     return latestDefault ?? latestByTimestamp(documents);
   }
 
-  const latestDay = await queryFirst(repository, collection('networkSnapshots'), {
+  const latestDay = await queryFirst(repository, 'networkSnapshots', {
     orderBy: ['TIMESTAMP_DESC'],
     filter: { type: { equalTo: 'DAY' } },
   });
 
   if (latestDay) return latestDay;
 
-  const latestDefault = await queryFirst(repository, collection('networkSnapshots'), {
+  const latestDefault = await queryFirst(repository, 'networkSnapshots', {
     orderBy: ['TIMESTAMP_DESC'],
     filter: { type: { equalTo: 'DEFAULT' } },
   });
 
   if (latestDefault) return latestDefault;
 
-  return queryFirst(repository, collection('networkSnapshots'), { orderBy: ['TIMESTAMP_DESC'] });
+  return queryFirst(repository, 'networkSnapshots', { orderBy: ['TIMESTAMP_DESC'] });
 };
 
 /**
@@ -898,9 +873,9 @@ const latestNetworkSnapshot = async (repository: IndexerRepository): Promise<Ind
  */
 const exploreStatsResolver = async (_parent: unknown, _args: unknown, context: Context) => {
   const [tokenCount, poolCount, orderBookCount, networkSnapshot] = await Promise.all([
-    queryCount(context.repository, collection('assets'), activeAssetFilter),
-    queryCount(context.repository, collection('poolXYKs'), activePoolFilter),
-    queryCount(context.repository, collection('orderBooks')),
+    queryCount(context.repository, 'assets', activeAssetFilter),
+    queryCount(context.repository, 'poolXYKs', activePoolFilter),
+    queryCount(context.repository, 'orderBooks'),
     latestNetworkSnapshot(context.repository),
   ]);
   const networkData = networkSnapshot?.data ?? {};
@@ -1128,7 +1103,7 @@ const scorePolkamarktSignalMarket = async (
 
   if (marketId === null || closeBlock === null || !title || !outcome) return null;
 
-  const snapshot = await queryFirst(repository, collection('marketSnapshots'), {
+  const snapshot = await queryFirst(repository, 'marketSnapshots', {
     orderBy: ['BLOCK_HEIGHT_DESC'],
     filter: {
       marketId: { equalTo: marketId },
@@ -1354,10 +1329,12 @@ const polkamarktSignalsResolver = async (_parent: unknown, _args: unknown, conte
     ),
     // In canonical Stats mode raw network counters are not certified market
     // totals. Do not substitute them for empty market data or a market series.
-    generation ? { items: [] } : queryDocuments(context.repository, collection('networkSnapshots'), { first: 8 }, {}, ['TIMESTAMP_DESC'], {
-      includeTotalCount: false,
-      maxBytes: context.graphqlQueryMaxBytes,
-    }),
+    generation ? { items: [] } : queryDocuments(
+      context.repository,
+      'networkSnapshots',
+      normalizeConnectionArgs({ first: 8, filter: {}, orderBy: ['TIMESTAMP_DESC'] }),
+      { includeTotalCount: false, maxBytes: context.graphqlQueryMaxBytes }
+    ),
   ]);
   const snapshots = snapshotResult.items
     .map((document) => ({
@@ -1415,87 +1392,59 @@ const createConnectionResolver =
       !normalizedArgs.before && !normalizedArgs.after &&
       stableJson(normalizedArgs.orderBy) === stableJson(['TIMESTAMP_DESC']) &&
       stableJson(normalizedArgs.filter) === stableJson({ type: { equalTo: 'BLOCK' } });
+    const includeTotalCount = selectionIncludesField(info, 'totalCount');
     const resolveConnection = async () => {
       const historyFilter = collectionName === 'historyElements'
         ? await historyWireFilter(context.repository, normalizedArgs.filter) : normalizedArgs.filter;
-      if (context.repository.query) {
-        const includeTotalCount = selectionIncludesField(info, 'totalCount');
-        const queryFilter = projectFlows ? await networkFlowRepositoryFilter(context.repository, normalizedArgs.filter) : historyFilter;
-        const pagination = repositoryPaginationArgs(normalizedArgs, collectionName, normalizedArgs.orderBy, normalizedArgs.filter);
-        if (pagination.keyset && queryFilter !== normalizedArgs.filter) pagination.keyset = {
-          ...pagination.keyset, scope: createRepositoryCursorScope(collectionName, normalizedArgs.orderBy, queryFilter),
-        };
-        const checkpoint = currentBlockConnection ? await currentCheckpointView(context) : null;
-        const result = checkpoint?.latestBlock ?? await context.repository.query(collectionName, {
-          ...normalizedArgs,
-          ...pagination,
-          filter: queryFilter,
-          includeTotalCount,
-          maxBytes: queryMaxBytes,
-        });
-        if (checkpoint) {
-          const state = parseStoredSoraChainState(parsedUpdateStreamData(checkpoint.stateDocument, 'chainState'));
-          const block = result.items[0];
-          if (state && (!block || block.id !== `block-${state.lastIndexedBlock}` ||
-              block.data.type !== 'BLOCK' || block.data.timestamp !== state.blockTimestamp)) {
-            throw new GraphQLError('Latest BLOCK snapshot does not match the captured chain checkpoint.', {
-              extensions: { code: 'CHECKPOINT_VIEW_INCONSISTENT' },
-            });
-          }
-        }
-        const fallbackTotalCount =
-          result.totalCount ?? (result.pageStart ?? 0) + result.items.length + (result.hasNextPage ? 1 : 0);
-        const { end, pageStart: fallbackPageStart } = paginationWindow(normalizedArgs, fallbackTotalCount);
-        const pageStart = result.pageStart ?? fallbackPageStart;
-        const projected = projectFlows
-          ? await projectNetworkSnapshotFlows(context.repository, result.items, normalizedArgs.filter, statsOnly)
-          : result.items;
-        const counts = statsOnly && projectFlows && earlierAccounts && requestsNetworkFlows(info, 'accounts')
-          ? await projectEarlierAccountCounts(context.repository, earlierAccounts, projected) : projected;
-        const creations = projectFlows && requestsNetworkFlows(info, 'accountCreations')
-          ? await projectAccountCreations(context.repository, accountCreations, counts, context.streamingRepository) : counts;
-        const nodes = creations.map((document) => toConnectionNode(collectionName,
-          statsOnly && collectionName === 'networkSnapshots' && incomingBridge
-            ? projectIncomingBridgeCount(incomingBridge, document) : document));
-        const edges: Edge[] = result.items.map((document, index) => {
-          const cursor =
-            (queryFilter === normalizedArgs.filter && !projectFlows ? result.itemCursors?.[index] : undefined) ??
-            cursorForDocument(
-              collectionName,
-              document,
-              normalizedArgs.orderBy,
-              normalizedArgs.filter
-            );
-          return { cursor: generation ? wrapStatsCoreCursor(cursor, generation) : cursor, node: nodes[index]! };
-        });
-
-        return {
-          nodes,
-          edges,
-          totalCount: result.totalCount ?? fallbackTotalCount,
-          pageInfo: {
-            hasNextPage: result.hasNextPage ?? end < fallbackTotalCount,
-            hasPreviousPage: result.hasPreviousPage ?? Boolean(normalizedArgs.after),
-            startCursor: edges[0]?.cursor ?? null,
-            endCursor: edges[edges.length - 1]?.cursor ?? null,
-          },
-        };
+      if (!context.repository.query) {
+        const documents = await context.repository.list(collectionName);
+        return buildConnection(collectionName, documents.map((document) => document.data), normalizedArgs,
+          historyFilter, generation);
       }
 
-      const documents = await context.repository.list(collectionName);
-      const connection = buildConnection(
-        collectionName,
-        documents.map((document) => document.data),
-        normalizedArgs,
-        historyFilter
-      );
-      if (!generation) return connection;
-      return bindConnectionCursors(connection, generation);
+      const queryFilter = projectFlows ? await networkFlowRepositoryFilter(context.repository, normalizedArgs.filter) : historyFilter;
+      const pagination = repositoryPaginationArgs(collectionName, normalizedArgs);
+      if (pagination.keyset && queryFilter !== normalizedArgs.filter) pagination.keyset = {
+        ...pagination.keyset, scope: createRepositoryCursorScope(collectionName, normalizedArgs.orderBy, queryFilter),
+      };
+      const checkpoint = currentBlockConnection ? await currentCheckpointView(context) : null;
+      const result = checkpoint?.latestBlock ?? await context.repository.query(collectionName, {
+        ...normalizedArgs,
+        ...pagination,
+        filter: queryFilter,
+        includeTotalCount,
+        maxBytes: queryMaxBytes,
+      });
+      if (checkpoint) {
+        const state = parseStoredSoraChainState(parsedUpdateStreamData(checkpoint.stateDocument, 'chainState'));
+        const block = result.items[0];
+        if (state && (!block || block.id !== `block-${state.lastIndexedBlock}` ||
+            block.data.type !== 'BLOCK' || block.data.timestamp !== state.blockTimestamp)) {
+          throw new GraphQLError('Latest BLOCK snapshot does not match the captured chain checkpoint.', {
+            extensions: { code: 'CHECKPOINT_VIEW_INCONSISTENT' },
+          });
+        }
+      }
+      const projected = projectFlows
+        ? await projectNetworkSnapshotFlows(context.repository, result.items, normalizedArgs.filter, statsOnly)
+        : result.items;
+      const counts = statsOnly && projectFlows && earlierAccounts && requestsNetworkFlows(info, 'accounts')
+        ? await projectEarlierAccountCounts(context.repository, earlierAccounts, projected) : projected;
+      const creations = projectFlows && requestsNetworkFlows(info, 'accountCreations')
+        ? await projectAccountCreations(context.repository, accountCreations, counts, context.streamingRepository) : counts;
+      const nodes = creations.map((document) => toConnectionNode(collectionName,
+        statsOnly && collectionName === 'networkSnapshots' && incomingBridge
+          ? projectIncomingBridgeCount(incomingBridge, document) : document));
+
+      // A rewritten query must expose positions scoped to the original public filter.
+      const itemCursors = queryFilter === normalizedArgs.filter && !projectFlows ? result.itemCursors : undefined;
+      const cursor = createPageCursor(collectionName, normalizedArgs);
+      const cursorAt = (_node: unknown, index: number) => itemCursors?.[index] ?? cursor(result.items[index]!);
+      return { nodes, ...connectionFields(nodes, normalizedArgs, result, cursorAt, generation) };
     };
 
     if (statsOnly || currentBlockConnection || !shouldCacheConnection(collectionName, normalizedArgs)) return finish(await resolveConnection());
 
-    const includeTotalCount = selectionIncludesField(info, 'totalCount');
     const key = `connection:${collectionName}:${stableJson({ ...normalizedArgs, includeTotalCount, projectFlows })}`;
 
     return finish(await cache.getOrSet(`connection_${collectionName}`, key, resolveConnection));
@@ -1609,19 +1558,15 @@ const normalizeAccountPositionOrder = (orderBy: unknown): unknown => {
 const queryDocuments = async (
   repository: IndexerRepository,
   collectionName: IndexerCollection,
-  args: AccountActivityConnectionArgs,
-  filter: Record<string, unknown>,
-  orderBy: unknown = ['TIMESTAMP_DESC'],
-  options: { includeTotalCount?: boolean; trustedMaxPageSize?: number; maxBytes?: number } = {}
+  args: ConnectionArgs,
+  options: { includeTotalCount?: boolean; maxBytes?: number }
 ) => {
-  const normalizedArgs = normalizeConnectionArgs(args, undefined, options.trustedMaxPageSize ?? MAX_CONNECTION_PAGE_SIZE);
-  validateConnectionInputValue(filter, 'filter');
   const queryArgs: RepositoryQueryArgs = {
-    first: normalizedArgs.first,
-    last: normalizedArgs.last,
-    ...repositoryPaginationArgs(normalizedArgs, collectionName, orderBy, filter),
-    orderBy,
-    filter,
+    first: args.first,
+    last: args.last,
+    ...repositoryPaginationArgs(collectionName, args),
+    orderBy: args.orderBy,
+    filter: args.filter,
     includeTotalCount: options.includeTotalCount ?? true,
     maxBytes: options.maxBytes ?? DEFAULT_GRAPHQL_QUERY_MAX_BYTES,
   };
@@ -1629,63 +1574,41 @@ const queryDocuments = async (
   if (repository.query) return repository.query(collectionName, queryArgs);
 
   const documents = await repository.list(collectionName);
-  const filtered = sortDocuments(
-    documents.map((document) => ({
-      ...document.data,
-      id: document.id,
-      timestamp: document.timestamp ?? document.data.timestamp,
-      blockHeight: document.blockHeight ?? document.data.blockHeight,
-      document,
-    })).filter((document) => matchesFilter(document, filter)),
-    orderBy
-  );
-  const totalCount = filtered.length;
-  const keyset = queryArgs.keyset;
-  const remaining = keyset ? filtered.filter((document) => isAfterOrderPosition(document, keyset)) : filtered;
-  const { end, pageStart } = paginationWindow(normalizedArgs, remaining.length);
-  const items = remaining.slice(pageStart, end).map(({ document }) => document);
-
-  return {
-    items,
-    itemCursors: items.map((document) => cursorForDocument(collectionName, document, orderBy, filter)),
-    totalCount,
-    pageStart,
-    hasNextPage: end < remaining.length,
-    hasPreviousPage: Boolean(keyset) || pageStart > 0,
-  };
+  const rows = documents.map((document) => ({
+    ...document.data,
+    id: document.id,
+    timestamp: document.timestamp ?? document.data.timestamp,
+    blockHeight: document.blockHeight ?? document.data.blockHeight,
+    document,
+  }));
+  const page = paginateRows(rows, args, queryArgs.keyset);
+  const items = page.items.map(({ document }) => document);
+  return { ...page, items, itemCursors: items.map(createPageCursor(collectionName, args)) };
 };
 
-const connectionFromNodes = (
-  collectionName: IndexerCollection,
-  nodes: Record<string, unknown>[],
-  result: Pick<
-    RepositoryQueryResult,
-    'totalCount' | 'itemCursors' | 'pageStart' | 'hasNextPage' | 'hasPreviousPage'
-  >,
+const accountConnection = async (
+  context: Context,
+  collectionName: 'accountPositions' | 'accountTransactions',
   args: ConnectionArgs,
-  filter: Record<string, unknown> | null | undefined
+  toNode: (document: IndexerDocument) => Record<string, unknown>,
+  info?: GraphQLResolveInfo,
+  generation?: StatsCoreGeneration
 ) => {
-  const fallbackTotalCount =
-    result.totalCount ?? (result.pageStart ?? 0) + nodes.length + (result.hasNextPage ? 1 : 0);
-  const { pageStart: fallbackPageStart } = paginationWindow(args, fallbackTotalCount);
-  const pageStart = result.pageStart ?? fallbackPageStart;
-  const edges: Edge[] = nodes.map((node, index) => ({
-    cursor:
-      result.itemCursors?.[index] ??
-      cursorForNode(collectionName, node, args.orderBy, filter),
-    node,
-  }));
-
-  return {
-    edges,
-    totalCount: fallbackTotalCount,
-    pageInfo: {
-      hasNextPage: result.hasNextPage ?? false,
-      hasPreviousPage: result.hasPreviousPage ?? Boolean(args.after),
-      startCursor: edges[0]?.cursor ?? null,
-      endCursor: edges[edges.length - 1]?.cursor ?? null,
-    },
-  };
+  // The account resolvers derive a repository filter from the validated public arguments.
+  validateConnectionInputValue(args.filter, 'filter');
+  const result = await queryDocuments(context.repository, collectionName, args, {
+    includeTotalCount: selectionIncludesField(info, 'totalCount'),
+    maxBytes: context.graphqlQueryMaxBytes,
+  });
+  const nodes = result.items.map(toNode);
+  const cursor = createPageCursor(collectionName, args);
+  // Legacy account queries report no next page when the repository omits that flag.
+  const page = { ...result, hasNextPage: result.hasNextPage ?? false };
+  return connectionFields(nodes, args, page, (node, index) => {
+    // Positions carry the timestamp on the document. Trades expose it on the projected node.
+    const source = collectionName === 'accountPositions' ? result.items[index]! : { id: String(node.id ?? ''), data: node };
+    return result.itemCursors?.[index] ?? cursor(source);
+  }, generation);
 };
 
 const firstValue = (records: Array<Record<string, unknown>>, keys: string[]): unknown => {
@@ -1828,27 +1751,15 @@ const accountPositionsResolver = async (
   const filter = accountPositionFilterFromArgs(args);
   const orderBy = normalizeAccountPositionOrder(args.orderBy ?? ['UPDATED_AT_DESC']);
   assertPublicConnectionQuery('accountPositions', orderBy, filter);
-  const result = await queryDocuments(
-    context.repository,
-    collection('accountPositions'),
-    normalizedArgs,
-    filter,
-    orderBy,
-    { includeTotalCount: selectionIncludesField(info, 'totalCount'), maxBytes: context.graphqlQueryMaxBytes }
+  const connection = await accountConnection(
+    context,
+    'accountPositions',
+    { ...normalizedArgs, orderBy, filter },
+    (document) => document.data,
+    info,
+    finish.generation
   );
-
-  // The position's timestamp lives on the document, not its projected data.
-  const itemCursors = result.itemCursors ?? result.items.map((document) =>
-    cursorForDocument('accountPositions', document, orderBy, filter)
-  );
-  const connection = connectionFromNodes(
-    collection('accountPositions'),
-    result.items.map((document) => document.data),
-    { ...result, itemCursors },
-    { ...normalizedArgs, orderBy },
-    filter
-  );
-  return finish(finish.generation ? bindConnectionCursors(connection, finish.generation) : connection);
+  return finish(connection);
 };
 
 const accountTradesResolver = async (
@@ -1865,24 +1776,12 @@ const accountTradesResolver = async (
   const transactionFilter = {
     and: [activityFilter, { module: { equalTo: 'polkamarkt' }, marketId: { greaterThanOrEqualTo: 0 } }],
   };
-  const accountTransactionResult = await queryDocuments(
-    context.repository,
-    collection('accountTransactions'),
-    normalizedArgs,
-    transactionFilter,
-    orderBy,
-    { includeTotalCount: selectionIncludesField(info, 'totalCount'), maxBytes: context.graphqlQueryMaxBytes }
-  );
-
-  const nodes = accountTransactionResult.items.map((document) =>
-    toAccountTradeNode(null, readString(document.data.accountId), document)
-  );
-  return connectionFromNodes(
-    collection('accountTransactions'),
-    nodes,
-    accountTransactionResult,
-    { ...normalizedArgs, orderBy },
-    transactionFilter
+  return accountConnection(
+    context,
+    'accountTransactions',
+    { ...normalizedArgs, orderBy, filter: transactionFilter },
+    (document) => toAccountTradeNode(null, readString(document.data.accountId), document),
+    info
   );
 };
 
@@ -2350,8 +2249,8 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
     config.graphqlMaxResultBytes ?? DEFAULT_GRAPHQL_QUERY_MAX_BYTES,
     incomingBridge, earlierAccounts, accountCreations
   );
-  const stakerRows = connectionResolver(collection('stakingStakers'));
-  const vaultRows = connectionResolver(collection('vaults'));
+  const stakerRows = connectionResolver('stakingStakers');
+  const vaultRows = connectionResolver('vaults');
 
   /** Serve only an explicitly terminal-status connection from the archive matched by this core receipt. */
   const vaultsResolver = async (parent: unknown, args: ConnectionArgs, context: Context, info: GraphQLResolveInfo) => {
@@ -2376,8 +2275,7 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
       if (!id) throw badUserInput('Invalid vault owner address');
       rowFilter = { ...rowFilter, ownerId: { ...owner, equalTo: id } };
     }
-    const result = buildConnection('vaults', closedHistory.rows, normalized, rowFilter);
-    return finish(bindConnectionCursors(result, generation));
+    return finish(buildConnection('vaults', closedHistory.rows, normalized, rowFilter, generation));
   };
 
   /** The staking overview requests the global count; a list of accounts requires its own complete projection. */
@@ -2580,31 +2478,31 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
           return finish(result);
         },
         mobileConfig: () => mobileConfigResolver(mobileCapabilities),
-        account: documentResolver(collection('accounts')),
-        assets: connectionResolver(collection('assets')),
-        assetSnapshots: connectionResolver(collection('assetSnapshots')),
+        account: documentResolver('accounts'),
+        assets: connectionResolver('assets'),
+        assetSnapshots: connectionResolver('assetSnapshots'),
         assetHourlyCoverage: (_parent: unknown, args: Parameters<typeof assetHourlyCoverage>[1], context: Context) =>
           assetHourlyCoverage(context.repository, args),
-        accountLiquiditySnapshots: connectionResolver(collection('accountLiquiditySnapshots')),
-        market: documentResolver(collection('markets')),
-        markets: connectionResolver(collection('markets')),
-        marketSnapshots: connectionResolver(collection('marketSnapshots')),
-        networkSnapshots: connectionResolver(collection('networkSnapshots')),
-        poolXYKs: connectionResolver(collection('poolXYKs')),
-        poolSnapshots: connectionResolver(collection('poolSnapshots')),
-        orderBook: documentResolver(collection('orderBooks')),
-        orderBooks: connectionResolver(collection('orderBooks')),
-        orderBookOrders: connectionResolver(collection('orderBookOrders')),
-        orderBookSnapshots: connectionResolver(collection('orderBookSnapshots')),
-        historyElements: connectionResolver(collection('historyElements')),
-        xorBurns: connectionResolver(collection('xorBurns')),
+        accountLiquiditySnapshots: connectionResolver('accountLiquiditySnapshots'),
+        market: documentResolver('markets'),
+        markets: connectionResolver('markets'),
+        marketSnapshots: connectionResolver('marketSnapshots'),
+        networkSnapshots: connectionResolver('networkSnapshots'),
+        poolXYKs: connectionResolver('poolXYKs'),
+        poolSnapshots: connectionResolver('poolSnapshots'),
+        orderBook: documentResolver('orderBooks'),
+        orderBooks: connectionResolver('orderBooks'),
+        orderBookOrders: connectionResolver('orderBookOrders'),
+        orderBookSnapshots: connectionResolver('orderBookSnapshots'),
+        historyElements: connectionResolver('historyElements'),
+        xorBurns: connectionResolver('xorBurns'),
         tonswapBurnSnapshot: tonswapBurnSnapshotResolver,
-        referrerRewards: connectionResolver(collection('referrerRewards')),
+        referrerRewards: connectionResolver('referrerRewards'),
         stakingStakers: stakingStakersResolver,
-        stakingValidators: connectionResolver(collection('stakingValidators')),
+        stakingValidators: connectionResolver('stakingValidators'),
         vaults: vaultsResolver,
-        vaultEvents: connectionResolver(collection('vaultEvents')),
-        updatesStream: documentResolver(collection('updatesStreams')),
+        vaultEvents: connectionResolver('vaultEvents'),
+        updatesStream: documentResolver('updatesStreams'),
         soratopiaPointOwnership: async (_parent: unknown, args: { id: string }, context: Context) => {
           await publicStatsRead(() => assertEntitlementQueriesAvailable(context.repository));
           return pointOwnership(context.repository, args.id);
@@ -2739,9 +2637,9 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
         volumeUsd: canonicalDecimalField('volumeUsd'),
       },
       Subscription: {
-        updatesStreams: pollingSubscription(collection('updatesStreams')),
-        accounts: pollingSubscription(collection('accounts')),
-        orderBooks: pollingSubscription(collection('orderBooks')),
+        updatesStreams: pollingSubscription('updatesStreams'),
+        accounts: pollingSubscription('accounts'),
+        orderBooks: pollingSubscription('orderBooks'),
       },
     },
   });
