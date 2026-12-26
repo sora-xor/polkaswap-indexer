@@ -349,13 +349,13 @@ describe('scoped Polkamarkt reconciliation in canonical Stats', () => {
       await vi.advanceTimersByTimeAsync(50);
       expect(vi.getTimerCount()).toBe(1);
       if (kind === 'snapshot') {
-        await vi.advanceTimersByTimeAsync(4500);
+        await vi.advanceTimersByTimeAsync(7100);
         expect(vi.getTimerCount()).toBe(1);
       }
       if (kind === 'published' || kind === 'snapshot') await verify(repo, rows);
       if (kind === 'unproven') await verifyStatsCoreReconciliation(repo, admission, prefix.block, prefix.hash, rows);
       if (kind === 'advanced') await repo.upsert(statsReconciliationPending(admission, prefix.block + 1, prefix.hash));
-      await vi.advanceTimersByTimeAsync(6100);
+      await vi.advanceTimersByTimeAsync(8100);
       const response = await result;
       if (kind === 'published' || kind === 'snapshot') {
         expect(response.errors).toBeUndefined();

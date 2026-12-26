@@ -2034,7 +2034,14 @@ export class KasumiRepository implements IndexerRepository {
             }
             const document = candidate;
             const key = documentKey(document.collection, document.id);
-            const previous = this.decodeStoredDocument(document.collection, document.id, transaction.getSync(key));
+            // Snapshot construction just read these rows via getMany. The exclusive
+            // writer serializes batches and deduplicates primary keys before staging.
+            // Only a committed, repository-owned value can satisfy this lookup.
+            const cached = this.statsWriter && (document.collection === 'assetSnapshots' ||
+              document.collection === 'poolSnapshots' || document.collection === 'orderBookSnapshots')
+              ? this.documentCache.get(this.documentCacheKey(document.collection, document.id))?.document
+              : undefined;
+            const previous = cached ?? this.decodeStoredDocument(document.collection, document.id, transaction.getSync(key));
             if (previous && !canReplaceDocumentAtBlock(previous, document)) continue;
             if (documentsEqual(previous, document)) continue;
 

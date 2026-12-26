@@ -2235,10 +2235,10 @@ function waitForPublication(repository: IndexerRepository): Promise<void> {
     const initial = await read();
     if (initial?.ready !== false) return;
     // The shared writer yields while staging snapshot indexes. One projection can span
-    // most of a block. Bound the wait in wall time as well as polls, leaving time for
+    // a full block. Bound the wait in wall time as well as polls, leaving time for
     // a fresh proof and the response within the client's request deadline.
-    const deadline = performance.now() + 6_000;
-    for (let attempt = 0; attempt < 60; attempt++) {
+    const deadline = performance.now() + 8_000;
+    for (let attempt = 0; attempt < 80; attempt++) {
       const remaining = deadline - performance.now();
       if (remaining <= 0) break;
       await new Promise<void>(resolve => setTimeout(resolve, Math.min(remaining, 100)));

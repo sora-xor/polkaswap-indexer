@@ -85,6 +85,52 @@ describe.each(KASUMI_TEST_BINDINGS)('Kasumi repository storage (%s binding)', (_
     } finally { spy.mockRestore(); clock.mockRestore(); }
   });
 
+  it('reuses private chart snapshots without rereading or exposing staged replacements', async () => {
+    vi.stubEnv('KASUMI_READ_CACHE_BYTES', undefined);
+    const repo = new KasumiRepository(config({ statsRecoveryAdmission: admission, kasumiDocumentCacheMax: 100,
+      kasumiDocumentCacheMaxBytes: 1 << 20 }), { serviceWriter: true });
+    handles.push(repo);
+    await repo.prepare();
+    const collections = ['assetSnapshots', 'poolSnapshots', 'orderBookSnapshots'] as const;
+    const rows = (height: number): IndexerDocument[] => collections.map(collection => ({
+      collection, id: 'daily', blockHeight: height, timestamp: height,
+      data: { id: 'daily', type: 'DAY', assetId: 'a', poolId: 'p', orderBookId: 'o', timestamp: height },
+    }));
+    const db = (repo as any).db;
+    const transaction = db.transaction.bind(db);
+    const reads: string[] = [];
+    const spy = vi.spyOn(db, 'transaction').mockImplementation((callback: any) => transaction((tx: any) => callback({
+      ...tx, getSync(key: unknown[]) {
+        if (key[0] === 'd') {
+          if (key[2] === 'abort') throw new Error('cold read failed');
+          reads.push(String(key[1]));
+        }
+        return tx.getSync(key);
+      },
+    })));
+    try {
+      await repo.upsertMany(rows(10));
+      expect(reads).toEqual(collections);
+      reads.length = 0;
+      for (const name of collections) {
+        const clone = (await repo.getMany(name, ['daily'])).get('daily')!;
+        clone.blockHeight = 1;
+        clone.data.type = 'MONTH';
+      }
+      await repo.upsertMany(rows(8));
+      for (const name of collections) expect((await repo.get(name, 'daily'))?.blockHeight).toBe(10);
+      await repo.upsertMany(rows(12));
+      await expect(repo.upsertMany([...rows(14), { collection: 'assetSnapshots', id: 'abort',
+        blockHeight: 14, data: { id: 'abort' } }])).rejects.toThrow('cold read failed');
+      expect(reads).toEqual([]);
+      for (const name of collections) {
+        expect(repo.count(name)).toBe(1);
+        expect(await repo.get(name, 'daily')).toMatchObject({ blockHeight: 12, data: { type: 'DAY', timestamp: 12 } });
+      }
+    } finally { spy.mockRestore(); }
+    await repo.validateCompactIndexes();
+  });
+
   it('merges staged inserts, deletes and overwrites with bounded forward and reverse scans across pages', async () => {
     const db = open();
     await db.transaction(async tx => {
