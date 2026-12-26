@@ -9,8 +9,10 @@ README_FILE="${4:-$ROOT_DIR/README.md}"
 ENV_EXAMPLE="${5:-$ROOT_DIR/.env.example}"
 RESOLVED_AUDIT_SCRIPT="$ROOT_DIR/scripts/audit-resolved-deployment-manifest.mjs"
 FAILURES=0
-RUNTIME_IMAGE='cgr.dev/chainguard/glibc-dynamic@sha256:8d154854285799e1f29d173513103a977f92d5445dd67477cda6d81c63f6042d'
-NODE_IMAGE='node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6'
+RUNTIME_IMAGE='cgr.dev/chainguard/static@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80'
+TOOLCHAIN_IMAGE='debian:forky-slim@sha256:bb5ddb306e3f22778718ecf5a431d5238d01301ff307429a3f0ca9f3fbd0015c'
+NODE_AMD64_SHA='dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937'
+NODE_ARM64_SHA='b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8'
 
 fail() {
   echo "[deployment-manifest][error] $*" >&2
@@ -116,13 +118,31 @@ if grep -Eq '^[[:space:]]*(ENV[[:space:]]+)?(NODE_OPTIONS|NODE_TLS_REJECT_UNAUTH
   fail "production image and Compose must not set Node or PostgreSQL process overrides"
 fi
 
-require_literal "$DOCKERFILE" "FROM $NODE_IMAGE AS dependencies" "Dockerfile must pin the dependency-stage Node image by digest"
+# Pin the complete ordered stage list and both upstream downloads. Adding a second
+# unchecked download or silently swapping the architecture mapping must fail.
+expected_inputs="$(cat <<EOF
+FROM scratch AS node-amd64
+ADD --checksum=sha256:$NODE_AMD64_SHA https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz /node.tar.gz
+FROM scratch AS node-arm64
+ADD --checksum=sha256:$NODE_ARM64_SHA https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.gz /node.tar.gz
+FROM node-\${TARGETARCH} AS node-archive
+FROM $TOOLCHAIN_IMAGE AS toolchain
+FROM toolchain AS dependencies
+FROM dependencies AS build
+FROM dependencies AS production-dependencies
+FROM toolchain AS runtime-layout
+FROM $RUNTIME_IMAGE AS runtime
+EOF
+)"
+if [[ "$(grep -Ei '^[[:space:]]*(FROM|ADD)[[:space:]]' "$DOCKERFILE")" != "$expected_inputs" ]]; then
+  fail "Dockerfile must pin the reviewed toolchain, Node archives and runtime inputs"
+fi
 require_literal "$DOCKERFILE" 'RUN corepack enable && yarn install --immutable' "dependency installation must be immutable and fail closed"
 require_literal "$DOCKERFILE" 'FROM dependencies AS production-dependencies' "Dockerfile must derive a production dependency stage from the immutable install"
 require_literal "$DOCKERFILE" 'RUN yarn workspaces focus --all --production' "production dependency stage must exclude devDependencies"
-require_literal "$DOCKERFILE" "FROM $RUNTIME_IMAGE AS runtime" "Dockerfile must pin the runtime-stage glibc image by digest"
-require_literal "$DOCKERFILE" 'FROM dependencies AS runtime-layout' "runtime layout must use the pinned Node stage"
-require_literal "$DOCKERFILE" 'COPY --from=runtime-layout /usr/local/bin/node /usr/local/bin/node' "runtime must copy the pinned Node binary"
+require_literal "$DOCKERFILE" 'COPY scripts/assemble-runtime.sh /assemble-runtime.sh' "runtime layout must use the reviewed assembler"
+require_literal "$DOCKERFILE" 'RUN sh /assemble-runtime.sh' "runtime layout must check the library version"
+require_literal "$DOCKERFILE" 'COPY --from=runtime-layout /runtime/ /' "runtime must copy the selected shared libraries"
 require_literal "$DOCKERFILE" 'COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules' "runtime must copy only production-focused node_modules"
 require_literal "$DOCKERFILE" 'COPY --from=build --chown=node:node /app/dist ./dist' "runtime must copy compiled output from the build stage"
 require_literal "$DOCKERFILE" 'USER node' "runtime must use the non-root node user"

@@ -77,15 +77,18 @@ expect_resolved_failure() {
 
 bash "$AUDIT_SCRIPT" "$ROOT_DIR/Dockerfile" "$ROOT_DIR/.dockerignore" >/dev/null
 
-mutable_base_image="$TMP_DIR/Dockerfile.mutable-base-image"
-cp "$ROOT_DIR/Dockerfile" "$mutable_base_image"
-perl -0pi -e 's/\@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6//g' "$mutable_base_image"
-expect_failure "mutable-base-image" "$mutable_base_image" "$ROOT_DIR/.dockerignore" "must pin the dependency-stage Node image by digest"
+reject_changed_input() {
+  local name="$1" input="$TMP_DIR/Dockerfile.$1"
+  sed "$2" "$ROOT_DIR/Dockerfile" > "$input"
+  expect_failure "$name" "$input" "$ROOT_DIR/.dockerignore" "must pin the reviewed toolchain, Node archives and runtime inputs"
+}
 
-runtime_digest_drift="$TMP_DIR/Dockerfile.runtime-digest-drift"
-cp "$ROOT_DIR/Dockerfile" "$runtime_digest_drift"
-perl -0pi -e 's/(FROM cgr\.dev\/chainguard\/glibc-dynamic\@sha256:)[0-9a-f]{64}( AS runtime)/${1}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa${2}/' "$runtime_digest_drift"
-expect_failure "runtime-digest-drift" "$runtime_digest_drift" "$ROOT_DIR/.dockerignore" "must pin the runtime-stage glibc image by digest"
+reject_changed_input mutable-base-image '/^FROM debian:/s/@sha256:[0-9a-f]*//'
+reject_changed_input runtime-digest-drift '/^FROM cgr[.]dev/s/@sha256:/@sha256:0/'
+reject_changed_input missing-arm64-hash '/linux-arm64[.]tar[.]gz/s/--checksum=sha256:[0-9a-f]* //'
+reject_changed_input changed-x64-hash '/linux-x64[.]tar[.]gz/s/sha256:/sha256:0/'
+reject_changed_input wrong-target '/ AS node-archive$/s/node-.* AS/node-amd64 AS/'
+reject_changed_input toolchain-from-install 's/^FROM toolchain AS runtime-layout/FROM dependencies AS runtime-layout/'
 
 mutable_fallback="$TMP_DIR/Dockerfile.mutable-fallback"
 cp "$ROOT_DIR/Dockerfile" "$mutable_fallback"
