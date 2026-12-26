@@ -79,13 +79,13 @@ bash "$AUDIT_SCRIPT" "$ROOT_DIR/Dockerfile" "$ROOT_DIR/.dockerignore" >/dev/null
 
 mutable_base_image="$TMP_DIR/Dockerfile.mutable-base-image"
 cp "$ROOT_DIR/Dockerfile" "$mutable_base_image"
-perl -0pi -e 's/\@sha256:43b9ba1142b8dcf33fa8f922ca1be85714adc444e0586c7cf7726daaeabc1bea//g' "$mutable_base_image"
+perl -0pi -e 's/\@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6//g' "$mutable_base_image"
 expect_failure "mutable-base-image" "$mutable_base_image" "$ROOT_DIR/.dockerignore" "must pin the dependency-stage Node image by digest"
 
 runtime_digest_drift="$TMP_DIR/Dockerfile.runtime-digest-drift"
 cp "$ROOT_DIR/Dockerfile" "$runtime_digest_drift"
-perl -0pi -e 's/(FROM node:24-trixie-slim\@sha256:)[0-9a-f]{64}( AS runtime)/${1}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa${2}/' "$runtime_digest_drift"
-expect_failure "runtime-digest-drift" "$runtime_digest_drift" "$ROOT_DIR/.dockerignore" "must pin the runtime-stage Node image by digest"
+perl -0pi -e 's/(FROM cgr\.dev\/chainguard\/glibc-dynamic\@sha256:)[0-9a-f]{64}( AS runtime)/${1}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa${2}/' "$runtime_digest_drift"
+expect_failure "runtime-digest-drift" "$runtime_digest_drift" "$ROOT_DIR/.dockerignore" "must pin the runtime-stage glibc image by digest"
 
 mutable_fallback="$TMP_DIR/Dockerfile.mutable-fallback"
 cp "$ROOT_DIR/Dockerfile" "$mutable_fallback"
@@ -119,8 +119,8 @@ expect_failure "root-runtime" "$root_runtime" "$ROOT_DIR/.dockerignore" "runtime
 
 shell_runtime_entrypoint="$TMP_DIR/Dockerfile.shell-runtime-entrypoint"
 cp "$ROOT_DIR/Dockerfile" "$shell_runtime_entrypoint"
-perl -0pi -e 's/ENTRYPOINT \["docker-entrypoint\.sh"\]/ENTRYPOINT ["sh", "-c"]/' "$shell_runtime_entrypoint"
-expect_failure "shell-runtime-entrypoint" "$shell_runtime_entrypoint" "$ROOT_DIR/.dockerignore" "runtime image must use exactly the pinned Node exec entrypoint"
+perl -0pi -e 's/ENTRYPOINT \[\]/ENTRYPOINT ["sh", "-c"]/' "$shell_runtime_entrypoint"
+expect_failure "shell-runtime-entrypoint" "$shell_runtime_entrypoint" "$ROOT_DIR/.dockerignore" "runtime image must clear the inherited entrypoint for direct exec"
 
 shell_runtime_command="$TMP_DIR/Dockerfile.shell-runtime-command"
 cp "$ROOT_DIR/Dockerfile" "$shell_runtime_command"

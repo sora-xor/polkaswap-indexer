@@ -530,6 +530,13 @@ aliases of their `KASUMI_*` settings (conflicting values fail); the other
 `ROCKSDB_*` tuning variables are ignored. Metric names keep their historical
 `indexer_rocksdb_*`/`rocksdb_*` spelling for existing dashboards.
 
+The runtime uses the pinned Node executable on Chainguard's glibc-dynamic
+base. Node runs directly as UID 1000. The final filesystem has no command
+shell, package managers or Debian utilities. Use the complete exec-form
+commands in Compose, including the leading `node`. The build stage retains
+the full Debian-based toolchain. Update and review both image digests in
+`Dockerfile` and `scripts/audit-deployment-manifest.sh` together.
+
 ### Kasumi write durability
 
 By default every Kasumi commit is durable before it returns: a block the worker
