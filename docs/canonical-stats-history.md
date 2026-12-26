@@ -66,8 +66,7 @@ does not claim complete genesis history.
   Pool XYK pools, order books, and price/APY/asset-registration streams at the
   exact current checkpoint. Each full refresh compares bounded normalized row
   sets, including retired-row removal, before publishing its receipt last.
-- `currentViewsReady` stays false in stats mode. Account positions, individual
-  order status, provider liquidity, vault and staking views remain unavailable
+- `currentViewsReady` stays false in stats mode. Individual order status, provider liquidity, vault and staking views remain unavailable
   until their own authoritative reconciliation is implemented and qualified.
 - `entitlementsReady` is false in **every currently implemented mode**. Worker
   freshness, ownership rows or a replay reaching the head do not implement the
@@ -77,8 +76,8 @@ does not claim complete genesis history.
 
 Every live suffix block awaits a complete core refresh. Backfill refreshes at
 catch-up. This mode loads the authoritative asset, pool, order-book and farming
-inputs needed for the core; it skips unrelated provider, vault, staking and
-Polkamarkt reconciliation. Core reads are blocked before any multi-batch refresh begins and while
+inputs needed for the core; it skips unrelated provider, vault and staking projections. Core reads are blocked before any
+multi-batch refresh begins and while
 its checkpoint differs. They bypass ordinary TTL caches in stats mode and
 recheck the exact generation and checkpoint after materialization. Core connection
 cursors carry that same receipt generation, block and hash; a later page rejects
@@ -314,6 +313,37 @@ requires a fresh matching generation. A verified zero is distinct from missing
 or invalid data. Row lists, filters and other current views still require their
 own complete projections. The API reports `STATS_CURRENT_VIEW_UNAVAILABLE` for
 unverified current views such as closed vaults.
+
+### Polkamarkt market and position reads
+
+At the admitted finalized SORA v2 block, the worker enumerates the market maps,
+checks that the unique IDs cover zero through `nextMarketId - 1`, and requires a
+valid projection for each ID. The worker checks account-level shares, collateral
+and cost basis against their respective pallet totals separately. It removes
+retired rows only after checking the corresponding inventory. For each DPM
+position the two sides of the cost basis must add up to the net collateral
+paid. Realized P&L for sales and claims requires a certified position at the
+parent block, with no earlier change to that position in the same block.
+
+The worker reads the stored rows back in bounded pages and compares each full
+normalized set with the projection. The checkpoint receipt can certify markets
+alone or both markets and positions. A missing or mismatched inventory keeps that
+view unavailable. Old receipts cannot authorize either view. These proofs do
+not certify recovery entitlements or change global readiness.
+
+Market queries, signals and position queries use the same generation checks as
+core reads. When a new block is pending, initial Polkamarkt reads can wait
+up to eight seconds for publication. Asset, pool and explore telemetry share
+that wait only when the same query requests a Polkamarkt view. Standalone
+telemetry reports a pending checkpoint immediately. Each reader rechecks
+authorization before loading rows. Restart a paginated query if
+the checkpoint changes. Signals count
+open markets only before their close block. Scheduled snapshots resume at the
+verified projection. Historical gaps require separate evidence.
+
+Run `node scripts/verify-polkamarkt.mjs` against Pi or pass a loopback GraphQL
+URL to check a private candidate. The check compares market totals to signals
+and queries positions and trades using a synthetic account.
 
 ### Network account activity
 

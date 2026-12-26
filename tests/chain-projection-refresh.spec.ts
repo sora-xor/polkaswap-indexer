@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readConfig } from '../src/config.js';
 import { MemoryRepository } from '../src/repository/memory.js';
+import { STATS_RECONCILIATION_ID, statsReconciliationPending } from '../src/stats-recovery.js';
 import { ChainIndexer } from '../src/worker/chain.js';
+import { admission, BASE, hashFor, KASUMI_PATH, kasumiTransfer, seededRepository, timeFor } from './chain-stats-backlog-fixture.js';
 
 const XOR = '0x0200000000000000000000000000000000000000000000000000000000000000';
 const KUSD = '0x02000c0000000000000000000000000000000000000000000000000000000000';
@@ -9,11 +11,10 @@ const SCALE = 10n ** 18n;
 const entry = (args: unknown[], value: unknown) => [{ args }, value];
 const storage = (rows: unknown[] = []) => ({ entriesPaged: vi.fn(async () => rows) });
 
-function fixture() {
-  const repository = new MemoryRepository();
+function fixture(repository = new MemoryRepository(), config: Partial<ReturnType<typeof readConfig>> = {}) {
   // Exercise the complete projection against a recording chain storage boundary
   // and the real repository; no worker loops or external RPC are started.
-  const indexer: any = new ChainIndexer({ ...readConfig(), snapshotRetentionMode: 'all', fullReconciliationIntervalBlocks: 10 }, repository);
+  const indexer: any = new ChainIndexer({ ...readConfig(), snapshotRetentionMode: 'all', fullReconciliationIntervalBlocks: 10, ...config }, repository);
   const query: any = {
     assets: { assetInfosV2: storage([
       entry([XOR], { symbol: 'XOR', name: 'SORA', precision: 18 }),
@@ -34,6 +35,96 @@ function fixture() {
   indexer.api = { query, consts: { staking: { maxNominatorRewardedPerValidator: { toNumber: () => 256 } } } };
   return { indexer, repository, query };
 }
+
+async function statsFixture() {
+  const repository = await seededRepository();
+  await repository.upsert(statsReconciliationPending(admission, BASE, hashFor(BASE)));
+  const { indexer, query } = fixture(repository, { storageEngine: 'kasumi', kasumiPath: KASUMI_PATH, kasumiTransfer,
+    chainStartBlock: admission.prefix.block + 1, statsRecoveryAdmission: admission, burnRecoveryPolicy: admission.policy });
+  const ids = [XOR, KUSD, ...Array.from({ length: 53 }, (_, i) => '0x03' + i.toString(16).padStart(62, '0'))];
+  query.assets.assetInfosV2 = storage(ids.map(id => entry([id], { symbol: 'T', name: 'T', precision: 18 })));
+  const refresh = () => indexer.refreshDerivedStateInternal(query, BASE, timeFor(BASE), true, true);
+  return { indexer, repository, query, refresh, ids };
+}
+
+describe('scheduled Stats snapshots', () => {
+  it('gives I/O a turn between bounded reads without publishing an incomplete generation', async () => {
+    const { indexer, repository, query, refresh, ids: assets } = await statsFixture();
+    query.denomination = { denominator: async () => '10' };
+    const lastAsset = assets.at(-1)!;
+    const prior = `asset-${lastAsset}-MONTH-${Math.floor(timeFor(BASE) / 2_592_000) * 2_592_000}`;
+    await repository.upsert({ collection: 'assetSnapshots', id: prior, blockHeight: BASE - 1, timestamp: timeFor(BASE - 1),
+      data: { id: prior, assetId: lastAsset, type: 'MONTH', priceUSD: { open: '5', high: '7', low: '1', close: '2' } } });
+    const getMany = repository.getMany.bind(repository);
+    const batches: number[] = [];
+    let ioRan = false;
+    vi.spyOn(repository, 'getMany').mockImplementation(async (name, ids) => {
+      if (name === 'assetSnapshots') {
+        batches.push(ids.length);
+        if (batches.length === 1) {
+          indexer.statsProjectionDeadline = 0;
+          setImmediate(() => { ioRan = true; });
+        } else {
+          expect(ioRan).toBe(true);
+          expect((await repository.get('updatesStreams', STATS_RECONCILIATION_ID))?.data.ready).toBe(false);
+        }
+      }
+      return getMany(name, ids);
+    });
+    await refresh();
+    expect(batches).toEqual([128, 128, 19]);
+    const snapshots = await repository.list('assetSnapshots');
+    expect(snapshots).toHaveLength(275);
+    expect(snapshots.every(row => row.blockHeight === BASE && row.data.denominator === '10')).toBe(true);
+    expect(snapshots.find(row => row.id === prior)?.data.priceUSD).toMatchObject({ open: '5', high: '7' });
+    expect((await repository.get('updatesStreams', STATS_RECONCILIATION_ID))?.data.ready).toBe(true);
+  });
+
+  it('allows I/O during a cached history fold and retains every aggregate', async () => {
+    const { indexer } = await statsFixture();
+    let ioRan = false;
+    const history = [1, 2].map(amount => ({ data: { timestamp: timeFor(BASE), module: 'assets', method: 'mint',
+      data: { assetId: XOR, amount: String(amount) } } }));
+    indexer.loadAnalyticsInputDocuments = async () => ({
+      documents: { history, orderBookOrders: [], assetDaySnapshots: [], orderBookDaySnapshots: [] },
+      rollingNetworkInputs: { totals: new Map() },
+    });
+    indexer.extractVolumeUSD = vi.fn().mockImplementationOnce(() => {
+      indexer.statsProjectionDeadline = 0;
+      setImmediate(() => { ioRan = true; });
+      return 0n;
+    }).mockImplementation(() => { expect(ioRan).toBe(true); return 0n; });
+    const analytics = await indexer.buildAnalytics(timeFor(BASE), new Map(), new Map(), [], {});
+    expect(indexer.extractVolumeUSD).toHaveBeenCalledTimes(2);
+    expect(analytics.assets.get(XOR).get('DAY').mint).toBe(3n * SCALE);
+  });
+
+  it('propagates a later snapshot read failure before writing or publishing', async () => {
+    const { repository, refresh } = await statsFixture();
+    const getMany = repository.getMany.bind(repository);
+    let batches = 0;
+    vi.spyOn(repository, 'getMany').mockImplementation(async (name, ids) => {
+      if (name === 'assetSnapshots' && ++batches === 2) throw new Error('read failed');
+      return getMany(name, ids);
+    });
+    await expect(refresh()).rejects.toThrow('read failed');
+    expect(await repository.list('assetSnapshots')).toEqual([]);
+    expect((await repository.get('updatesStreams', STATS_RECONCILIATION_ID))?.data.ready).toBe(false);
+  });
+
+  it('bounds a stalled pinned denomination request and records unknown units', async () => {
+    const { indexer, query, repository, refresh } = await statsFixture();
+    indexer.config.chainRpcTimeoutMs = 50;
+    let release!: (value: string) => void;
+    query.denomination = { denominator: vi.fn(() => new Promise<string>(resolve => { release = resolve; })) };
+    await refresh();
+    release('10');
+    expect(query.denomination.denominator).toHaveBeenCalledOnce();
+    const snapshots = await repository.list('assetSnapshots');
+    expect(snapshots).toHaveLength(275);
+    expect(snapshots.every(row => row.data.denominator === null)).toBe(true);
+  });
+});
 
 describe('complete chain projection refresh', () => {
   it('publishes authoritative asset supplies, pool reserves, and live valuation together', async () => {

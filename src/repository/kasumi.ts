@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 
 import { IncomingBridgeHistoryIndex, incomingBridgeTimestampFloor } from './incoming-bridge-history.js';
@@ -268,6 +269,7 @@ const COMPACT_NUMERIC_INDEX_COLLECTIONS = new Set<IndexerCollection>(
 );
 
 const secondsSince = (startedAt: number): number => (Date.now() - startedAt) / 1000;
+const KASUMI_WRITE_SLICE_MS = 8;
 const afterToOffset = (after: RepositoryQueryArgs['after']): number => {
   if (after === null || after === undefined || after === '') return 0;
 
@@ -1476,6 +1478,7 @@ function serviceWriterOptions(config: AppConfig): KasumiWriterOptions {
 
 export class KasumiRepository implements IndexerRepository {
   private readonly db: RepositoryStorage;
+  private readonly statsWriter: boolean;
   private readonly config: AppConfig;
   private readonly readOnly: boolean;
   private readonly documentCompression: 'none' | 'brotli';
@@ -1514,6 +1517,10 @@ export class KasumiRepository implements IndexerRepository {
       throw new Error('A Kasumi commit sequence can only be pinned by a read-only repository');
     }
     const cacheBytes = config.kasumiReadCacheBytes ?? 0;
+    // readConfig omits KASUMI_READ_CACHE_BYTES=0. Honor that explicit opt-out too.
+    this.statsWriter = !this.readOnly && options.serviceWriter === true && Boolean(config.statsRecoveryAdmission) &&
+      !config.kasumiDurability && !config.kasumiWalRecovery && config.kasumiReadCacheBytes === undefined &&
+      process.env.KASUMI_READ_CACHE_BYTES === undefined;
     if (this.readOnly) {
       this.db = KasumiStorage.openReadOnly(config.kasumiPath, config.kasumiNativeModule, {
         throughSequence: options.throughSequence, ...(cacheBytes > 0 ? { cacheBytes } : {}),
@@ -1523,6 +1530,7 @@ export class KasumiRepository implements IndexerRepository {
       const writerOptions = {
         ...(options.serviceWriter === true ? serviceWriterOptions(config) : {}),
         ...(cacheBytes > 0 ? { cacheBytes } : {}),
+        ...(this.statsWriter ? { statsWriter: true } : {}),
       };
       // An option the binding cannot honour is refused before anything is created.
       KasumiStorage.checkWriterOptions(binding, writerOptions);
@@ -1989,6 +1997,8 @@ export class KasumiRepository implements IndexerRepository {
     this.assertPrepared('upsert documents');
     if (!documents.length) return;
 
+    // Own and validate the complete input before the first suspension, preserving caller isolation.
+    let deadline = this.statsWriter ? performance.now() + KASUMI_WRITE_SLICE_MS : Infinity;
     const normalized = normalizeIndexerDocumentWriteCall(documents);
     const deduped = dedupeDocuments(normalized);
 
@@ -2013,11 +2023,25 @@ export class KasumiRepository implements IndexerRepository {
         // native transaction spans the complete validated call. A later
         // batch failure must never expose an earlier batch or split chain
         // state from its cumulative documents.
-        for (const { documents: batch } of iterateIndexerDocumentJsonPayloads(deduped)) {
+        // Bound synchronous re-encoding between checks. Only the Kasumi writer's private
+        // mutation map may yield. Commit, cache publication and events stay uninterrupted.
+        const payloadOptions = this.statsWriter ? { maxDocuments: 64 } : undefined;
+        for (const { documents: batch } of iterateIndexerDocumentJsonPayloads(deduped, payloadOptions)) {
           for (const candidate of batch) {
+            if (this.statsWriter && performance.now() >= deadline) {
+              await yieldToEventLoop();
+              deadline = performance.now() + KASUMI_WRITE_SLICE_MS;
+            }
             const document = candidate;
             const key = documentKey(document.collection, document.id);
-            const previous = this.decodeStoredDocument(document.collection, document.id, transaction.getSync(key));
+            // Snapshot construction just read these rows via getMany. The exclusive
+            // writer serializes batches and deduplicates primary keys before staging.
+            // Only a committed, repository-owned value can satisfy this lookup.
+            const cached = this.statsWriter && (document.collection === 'assetSnapshots' ||
+              document.collection === 'poolSnapshots' || document.collection === 'orderBookSnapshots')
+              ? this.documentCache.get(this.documentCacheKey(document.collection, document.id))?.document
+              : undefined;
+            const previous = cached ?? this.decodeStoredDocument(document.collection, document.id, transaction.getSync(key));
             if (previous && !canReplaceDocumentAtBlock(previous, document)) continue;
             if (documentsEqual(previous, document)) continue;
 

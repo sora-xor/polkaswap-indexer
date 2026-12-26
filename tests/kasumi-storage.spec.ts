@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fromBufferKey, toBufferKey } from 'ordered-binary';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { metrics } from '../src/metrics.js';
+import { admission } from './chain-stats-backlog-fixture.js';
 import { readConfig } from '../src/config.js';
 import { KasumiStorage, loadKasumiBinding, type KasumiBinding } from '../src/repository/kasumi-storage.js';
 import { KasumiRepository } from '../src/repository/kasumi.js';
@@ -39,8 +41,94 @@ describe.each(KASUMI_TEST_BINDINGS)('Kasumi repository storage (%s binding)', (_
     handles = [];
   });
   afterEach(async () => {
+    vi.unstubAllEnvs();
     for (const handle of handles.reverse()) await handle.close();
     rmSync(root, {recursive:true, force:true});
+  });
+
+  it.each([false, true])('yields in private staging and atomically publishes only successful calls (fail=%s)', async fail => {
+    vi.stubEnv('KASUMI_READ_CACHE_BYTES', undefined);
+    const repo = new KasumiRepository(config({ statsRecoveryAdmission: admission, kasumiDocumentCacheMax: 200 }), { serviceWriter: true });
+    handles.push(repo);
+    await repo.prepare();
+    const row = (n: number, height = 2): IndexerDocument => ({
+      collection: 'assets', id: 'asset-' + n, blockHeight: height, data: { id: 'asset-' + n, priceUSD: String(height) },
+    });
+    await repo.upsert(row(0, 1));
+    const internal = repo as any;
+    const before = repo.storageSequence();
+    const events: string[] = [];
+    internal.events.on('document', ({ id }: { id: string }) => { events.push(id); });
+    let now = 0;
+    let during: unknown;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const decode = internal.decodeStoredDocument.bind(repo);
+    const spy = vi.spyOn(internal, 'decodeStoredDocument').mockImplementation((...args: unknown[]) => {
+      if (args[1] === 'asset-1') {
+        now += 9;
+        setImmediate(async () => {
+          during = [repo.storageSequence(), repo.count('assets'), events.length, (await repo.get('assets', 'asset-0'))?.blockHeight];
+        });
+      }
+      if (fail && args[1] === 'asset-129') throw new Error('late staging failure');
+      return decode(...args);
+    });
+    try {
+      const write = repo.upsertMany(Array.from({ length: 130 }, (_, n) => row(n)));
+      if (fail) await expect(write).rejects.toThrow('late staging failure');
+      else await write;
+      expect(during).toEqual([before, 1, 0, 1]);
+      expect(repo.storageSequence()).toBe(fail ? before : before + 1n);
+      expect(events).toHaveLength(fail ? 0 : 130);
+      expect(repo.count('assets')).toBe(fail ? 1 : 130);
+      expect((await repo.get('assets', 'asset-0'))?.blockHeight).toBe(fail ? 1 : 2);
+    } finally { spy.mockRestore(); clock.mockRestore(); }
+  });
+
+  it('reuses private chart snapshots without rereading or exposing staged replacements', async () => {
+    vi.stubEnv('KASUMI_READ_CACHE_BYTES', undefined);
+    const repo = new KasumiRepository(config({ statsRecoveryAdmission: admission, kasumiDocumentCacheMax: 100,
+      kasumiDocumentCacheMaxBytes: 1 << 20 }), { serviceWriter: true });
+    handles.push(repo);
+    await repo.prepare();
+    const collections = ['assetSnapshots', 'poolSnapshots', 'orderBookSnapshots'] as const;
+    const rows = (height: number): IndexerDocument[] => collections.map(collection => ({
+      collection, id: 'daily', blockHeight: height, timestamp: height,
+      data: { id: 'daily', type: 'DAY', assetId: 'a', poolId: 'p', orderBookId: 'o', timestamp: height },
+    }));
+    const db = (repo as any).db;
+    const transaction = db.transaction.bind(db);
+    const reads: string[] = [];
+    const spy = vi.spyOn(db, 'transaction').mockImplementation((callback: any) => transaction((tx: any) => callback({
+      ...tx, getSync(key: unknown[]) {
+        if (key[0] === 'd') {
+          if (key[2] === 'abort') throw new Error('cold read failed');
+          reads.push(String(key[1]));
+        }
+        return tx.getSync(key);
+      },
+    })));
+    try {
+      await repo.upsertMany(rows(10));
+      expect(reads).toEqual(collections);
+      reads.length = 0;
+      for (const name of collections) {
+        const clone = (await repo.getMany(name, ['daily'])).get('daily')!;
+        clone.blockHeight = 1;
+        clone.data.type = 'MONTH';
+      }
+      await repo.upsertMany(rows(8));
+      for (const name of collections) expect((await repo.get(name, 'daily'))?.blockHeight).toBe(10);
+      await repo.upsertMany(rows(12));
+      await expect(repo.upsertMany([...rows(14), { collection: 'assetSnapshots', id: 'abort',
+        blockHeight: 14, data: { id: 'abort' } }])).rejects.toThrow('cold read failed');
+      expect(reads).toEqual([]);
+      for (const name of collections) {
+        expect(repo.count(name)).toBe(1);
+        expect(await repo.get(name, 'daily')).toMatchObject({ blockHeight: 12, data: { type: 'DAY', timestamp: 12 } });
+      }
+    } finally { spy.mockRestore(); }
+    await repo.validateCompactIndexes();
   });
 
   it('merges staged inserts, deletes and overwrites with bounded forward and reverse scans across pages', async () => {
@@ -407,6 +495,55 @@ describe('Kasumi binding loading and in-memory fault injection', () => {
   beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'pi-kasumi-binding-')); });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+  it('enables background merges and the 64 MiB cache only for a supported default Stats service writer', async () => {
+    const dir = join(root, 'db');
+    const { LiveDatabase } = loadKasumiBinding(MEMORY_KASUMI_MODULE);
+    LiveDatabase.create!(dir).close();
+    const config = { ...readConfig(), storageEngine: 'kasumi' as const, kasumiNativeModule: MEMORY_KASUMI_MODULE,
+      kasumiPath: dir, statsRecoveryAdmission: admission };
+    const open = vi.spyOn(LiveDatabase, 'open');
+    const merges = vi.fn();
+    const service = { serviceWriter: true };
+    vi.stubEnv('KASUMI_READ_CACHE_BYTES', undefined);
+    try {
+      // A legacy writer binding still receives exactly one argument.
+      await new KasumiRepository(config, service).close();
+      expect(open.mock.calls).toEqual([[dir]]);
+      LiveDatabase.prototype!.enableBackgroundMerges = merges;
+      await new KasumiRepository(config, service).close();
+      expect(open).toHaveBeenLastCalledWith(dir, { cacheBytes: 64 << 20 });
+      expect(merges.mock.calls).toEqual([[]]);
+
+      await new KasumiRepository(config).close();
+      expect(open).toHaveBeenLastCalledWith(dir);
+      await new KasumiRepository({ ...config, statsRecoveryAdmission: null }, service).close();
+      expect(open).toHaveBeenLastCalledWith(dir);
+      await new KasumiRepository({ ...config, kasumiReadCacheBytes: 1024 }, service).close();
+      expect(open).toHaveBeenLastCalledWith(dir, { cacheBytes: 1024 });
+      await new KasumiRepository({ ...config, kasumiReadCacheBytes: 0 }, service).close();
+      expect(open).toHaveBeenLastCalledWith(dir);
+      await new KasumiRepository({ ...config, kasumiDurability: 'interval' }, service).close();
+      expect(open).toHaveBeenLastCalledWith(dir, { durability: 'interval', syncIntervalMs: 1000, recovery: 'strict' });
+      open.mockClear();
+      await KasumiRepository.openReadOnly(config).close();
+      expect(open).not.toHaveBeenCalled();
+      vi.stubEnv('KASUMI_READ_CACHE_BYTES', '0');
+      await new KasumiRepository(config, service).close();
+      expect(open).toHaveBeenLastCalledWith(dir);
+      expect(merges).toHaveBeenCalledOnce();
+
+      vi.stubEnv('KASUMI_READ_CACHE_BYTES', undefined);
+      merges.mockImplementationOnce(() => { throw new Error('merge setup failed'); });
+      expect(() => new KasumiRepository(config, service)).toThrow('merge setup failed');
+      // Setup failure must release the exclusive lock.
+      await new KasumiRepository(config).close();
+    } finally {
+      delete LiveDatabase.prototype!.enableBackgroundMerges;
+      open.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('requires an absolute module path that exports LiveDatabase', () => {
     expect(() => loadKasumiBinding(undefined)).toThrow('KASUMI_NATIVE_MODULE must be an absolute native addon path');
     expect(() => loadKasumiBinding('relative/addon.node')).toThrow('absolute');
@@ -426,6 +563,7 @@ describe('Kasumi binding loading and in-memory fault injection', () => {
     const dir = join(root, 'db');
     loadKasumiBinding(MEMORY_KASUMI_MODULE).LiveDatabase.create!(dir).close();
     const db = KasumiStorage.openExisting(dir, MEMORY_KASUMI_MODULE);
+    const observe = vi.spyOn(metrics, 'observe');
     try {
       await expect(db.put(['k', 'x'.repeat(5000)], 1)).rejects.toThrow('exceeds native key/value or atomic batch limits');
       memoryKasumi.failNextCommit(dir, new Error('Kasumi commit: injected validation failure'));
@@ -441,7 +579,13 @@ describe('Kasumi binding loading and in-memory fault injection', () => {
       await expect(db.put('a', 3)).rejects.toThrow('injected I/O failure');
       expect(db.isOpen()).toBe(false);
       native.get = get;
-    } finally { db.close(); }
+      const calls = observe.mock.calls.filter(([name]) => name === 'indexer_kasumi_native_commit_duration_seconds');
+      expect(calls).toHaveLength(3);
+      for (const [, labels, seconds] of calls) {
+        expect(labels).toEqual({});
+        expect(seconds).toBeGreaterThanOrEqual(0);
+      }
+    } finally { observe.mockRestore(); db.close(); }
   });
 
   it('halves a page that exceeds the 64 MiB native range limit and still returns every row in order', () => {

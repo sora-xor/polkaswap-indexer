@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { createMaterializationBudgetedRepository } from '../src/graphql/materialization-budget.js';
 import { MemoryRepository } from '../src/repository/memory.js';
 import type { IndexerDocument } from '../src/repository/types.js';
 import { STATS_CURSOR_ID, statsEvidenceDigest, type StatsRecoveryAdmission } from '../src/stats-recovery.js';
@@ -142,6 +143,72 @@ describe('finalized account-creation coverage', () => {
     expect(await counts(repo,[calendar(1041,1091,109)])).toEqual([5]);
     expect(scans()).toHaveLength(2);expect(scans()[1]![1]?.filter?.blockHeight).toEqual({greaterThanOrEqualTo:109,lessThanOrEqualTo:109});
   });
+  it('shares validated counts across request wrappers but keeps reads budgeted and invalidates a replaced head', async () => {
+    const repo = await fixture(), prefix = parse();
+    const query = vi.spyOn(repo, 'query');
+    const scans = () => query.mock.calls.filter(([, args]) => Array.isArray(args.orderBy) && args.orderBy[0] === 'BLOCK_HEIGHT_ASC');
+    const read = async (bytes = 1_000_000) => {
+      const { repository, budget } = createMaterializationBudgetedRepository(repo, bytes);
+      const [row] = await projectAccountCreations(repository, prefix, [calendar(1041, 1081)], repo);
+      return { count: provenAccountCreations(row!.data), charged: budget.usedBytes };
+    };
+    const cold = await read(), warm = await read();
+    expect([cold.count, warm.count]).toEqual([3, 3]);
+    expect(warm.charged).toBeGreaterThan(0);
+    expect(warm.charged).toBeLessThan(cold.charged);
+    expect(scans()).toHaveLength(1);
+    await expect(read(1)).rejects.toMatchObject({ extensions: { code: 'GRAPHQL_EXECUTION_MEMORY_LIMIT_EXCEEDED' } });
+    const cursor = (await repo.get('updatesStreams', STATS_CURSOR_ID))!;
+    cursor.data.hash = hash(900);
+    (cursor.data.accountCreationCoverage as Record<string, unknown>).throughHash = hash(900);
+    await repo.upsert(cursor);
+    expect((await read()).count).toBeNull();
+    expect(scans()).toHaveLength(2);
+  });
+
+  it('does not share pending reads or their budget failures between operations', async () => {
+    const repo = await fixture(), prefix = parse();
+    const first = createMaterializationBudgetedRepository(repo, 1_000_000).repository;
+    const second = createMaterializationBudgetedRepository(repo, 1_000_000).repository;
+    let release!: () => void, enter!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const entered = new Promise<void>(resolve => { enter = resolve; });
+    const original = first.query!;
+    vi.spyOn(first, 'query').mockImplementation(async (collection, args) => {
+      if (Array.isArray(args.orderBy) && args.orderBy[0] === 'BLOCK_HEIGHT_ASC') {
+        enter();
+        await gate;
+        throw new Error('first operation exhausted its budget');
+      }
+      return original(collection, args);
+    });
+    const pending = projectAccountCreations(first, prefix, [calendar(1041, 1081)], repo);
+    await entered;
+    const other = projectAccountCreations(second, prefix, [calendar(1041, 1081)], repo);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    release();
+    await expect(pending).rejects.toThrow('first operation exhausted');
+    const [row] = await other;
+    expect(provenAccountCreations(row!.data)).toBe(3);
+  });
+
+  it('yields to queued work between costly BLOCK pages while keeping exact counts', async () => {
+    const repo = await fixture(), original = repo.query.bind(repo);
+    let clock = 0, pages = 0, turns = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    try {
+      vi.spyOn(repo, 'query').mockImplementation(async (collection, args) => {
+        if (!Array.isArray(args.orderBy) || args.orderBy[0] !== 'BLOCK_HEIGHT_ASC') return original(collection, args);
+        expect(turns).toBe(pages++);
+        if (pages < 4) setImmediate(() => { turns++; });
+        clock += 20;
+        return original(collection, { ...args, first: 1 });
+      });
+      expect(await counts(repo, [calendar(1041, 1081)])).toEqual([3]);
+      expect(pages).toBe(4);
+    } finally { now.mockRestore(); }
+  });
+
   it('requires the atomic coverage cursor and does not expire based on distance from the prefix', async () => {
     const repo=await fixture();const previous=(await repo.get('updatesStreams',STATS_CURSOR_ID))!;
     const height=600105;

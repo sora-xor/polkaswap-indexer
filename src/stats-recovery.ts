@@ -314,22 +314,24 @@ export function statsReconciliationPending(admission: StatsRecoveryAdmission, bl
       policyHash: admission.policy.policyHash, block, hash, generation: randomUUID(), ready: false } };
 }
 
-/** Verify the complete bounded normalized core row sets, then publish readiness last at the unchanged checkpoint. */
-export async function verifyStatsCoreReconciliation(repository: IndexerRepository, admission: StatsRecoveryAdmission,
-  block: number, hash: string, expectedRows: IndexerDocument[], nominatorCount: number | null = null,
-  closedVaultHistorySha256: string | null = null): Promise<boolean> {
+export type StatsPolkamarktRows = { markets: IndexerDocument[]; accountPositions?: IndexerDocument[] };
+type RowProof = { rows: number; normalizedRowsSha256: string };
+type PolkamarktProof = { markets: RowProof; accountPositions?: RowProof };
+
+/** Compare every normalized row, including the absence of retired rows, before sealing a view. */
+async function verifyStatsRows(repository: IndexerRepository, block: number, rows: IndexerDocument[],
+  collections: IndexerCollection[], streams: string[] = []): Promise<RowProof> {
   requireStats(repository.query, 'bounded core verification queries are required');
-  const expected = expectedRows.filter((row) => CORE_COLLECTIONS.includes(row.collection) ||
-    (row.collection === 'updatesStreams' && CORE_STREAMS.includes(row.id))).map(normalizeIndexerDocument);
+  const expected = rows.map(normalizeIndexerDocument);
   requireStats(expected.length <= CORE_MAX_ROWS && Buffer.byteLength(JSON.stringify(expected)) <= CORE_MAX_BYTES,
     'core reconciliation expected data exceeds bound');
   const key = (row: IndexerDocument) => `${row.collection}/${row.id}`;
   const byKey = new Map(expected.map((row) => [key(row), row]));
-  requireStats(byKey.size === expected.length && CORE_STREAMS.every((id) => byKey.has(`updatesStreams/${id}`)) &&
+  requireStats(byKey.size === expected.length && streams.every((id) => byKey.has(`updatesStreams/${id}`)) &&
     expected.every((row) => row.blockHeight === block), 'incomplete or duplicate core reconciliation inputs');
   const observed: IndexerDocument[] = [];
   let observedBytes = 0;
-  for (const collection of CORE_COLLECTIONS) {
+  for (const collection of collections) {
     let previous = '', offset = 0;
     for (;;) {
       const result = await repository.query(collection, { first: 256, offset, orderBy: ['ID_ASC'],
@@ -348,22 +350,59 @@ export async function verifyStatsCoreReconciliation(repository: IndexerRepositor
       if (!result.hasNextPage) break;
     }
   }
-  for (const id of CORE_STREAMS) {
+  for (const id of streams) {
     const row = await repository.get('updatesStreams', id);
     requireStats(row && isDeepStrictEqual(normalizeIndexerDocument(row), byKey.get(`updatesStreams/${id}`)), 'core stream differs');
     observed.push(row);
   }
   requireStats(observed.length === expected.length, 'core reconciliation rows are missing');
+  const manifest = expected.map((row) => ({ key: key(row), sha256: statsEvidenceDigest(row) })).sort((a, b) => a.key < b.key ? -1 : 1);
+  return { rows: manifest.length, normalizedRowsSha256: statsEvidenceDigest(manifest) };
+}
+
+/** A failed optional view must neither certify retained prefix rows nor interrupt unrelated Stats queries. */
+async function verifyPolkamarktRows(repository: IndexerRepository, block: number,
+  rows: StatsPolkamarktRows): Promise<PolkamarktProof | null> {
+  let markets: RowProof;
+  try {
+    // The pallet issues contiguous zero-based IDs. The worker checks their count against NextMarketId.
+    requireStats(rows.markets.every(({ id, data }) => Number.isSafeInteger(data.marketId) &&
+      Number(data.marketId) >= 0 && Number(data.marketId) < rows.markets.length && id === String(data.marketId) &&
+      data.updatedAtBlock === block), 'invalid Polkamarkt inventory');
+    markets = await verifyStatsRows(repository, block, rows.markets, ['markets']);
+  } catch {
+    console.warn('Polkamarkt market rows failed verification at block', block);
+    return null;
+  }
+  if (!rows.accountPositions) return { markets };
+  try {
+    requireStats(rows.accountPositions.every(({ id, data }) => Number.isSafeInteger(data.marketId) &&
+      Number(data.marketId) >= 0 && Number(data.marketId) < markets.rows && typeof data.account === 'string' &&
+      data.account.length > 0 && id === `${data.marketId}-${data.account}`), 'invalid Polkamarkt position inventory');
+    return { markets, accountPositions: await verifyStatsRows(repository, block, rows.accountPositions, ['accountPositions']) };
+  } catch {
+    console.warn('Polkamarkt position rows failed verification at block', block);
+    return { markets };
+  }
+}
+
+/** Publish the optional Polkamarkt proofs and core readiness together, at the same admitted checkpoint. */
+export async function verifyStatsCoreReconciliation(repository: IndexerRepository, admission: StatsRecoveryAdmission,
+  block: number, hash: string, expectedRows: IndexerDocument[], nominatorCount: number | null = null,
+  closedVaultHistorySha256: string | null = null, polkamarktRows: StatsPolkamarktRows | null = null): Promise<boolean> {
+  const initial = await repository.get('updatesStreams', STATS_RECONCILIATION_ID);
+  const core = await verifyStatsRows(repository, block, expectedRows.filter((row) => CORE_COLLECTIONS.includes(row.collection) ||
+    (row.collection === 'updatesStreams' && CORE_STREAMS.includes(row.id))), CORE_COLLECTIONS, CORE_STREAMS);
+  const polkamarkt = polkamarktRows && await verifyPolkamarktRows(repository, block, polkamarktRows);
   const state = await requireStatsRecoveryState(repository, admission);
   if (state.lastIndexedBlock !== block || state.blockHash !== hash) return false;
-  const manifest = expected.map((row) => ({ key: key(row), sha256: statsEvidenceDigest(row) })).sort((a, b) => a.key < b.key ? -1 : 1);
   const pending = await repository.get('updatesStreams', STATS_RECONCILIATION_ID);
-  requireStats(pending?.data.ready === false && pending.data.block === block && pending.data.hash === hash &&
+  requireStats(isDeepStrictEqual(initial, pending) && pending?.data.ready === false && pending.data.block === block && pending.data.hash === hash &&
     typeof pending.data.generation === 'string', 'core reconciliation was not invalidated first');
   requireStats(nominatorCount === null || (Number.isSafeInteger(nominatorCount) && nominatorCount >= 0 && nominatorCount <= 0x7fffffff), 'invalid finalized nominator count');
   requireStats(closedVaultHistorySha256 === null || SHA.test(closedVaultHistorySha256), 'invalid closed vault archive digest');
-  await repository.upsert({ ...pending, data: { ...pending.data, ready: true, rows: manifest.length, nominatorCount, closedVaultHistorySha256,
-    normalizedRowsSha256: statsEvidenceDigest(manifest), collections: CORE_COLLECTIONS, streams: CORE_STREAMS } });
+  await repository.upsert({ ...pending, data: { ...pending.data, ready: true, ...core, nominatorCount, closedVaultHistorySha256,
+    polkamarkt, collections: CORE_COLLECTIONS, streams: CORE_STREAMS } });
   return true;
 }
 
@@ -403,12 +442,21 @@ export function assertStatsQueryArguments(filter: unknown, orderBy: unknown): vo
 
 export type StatsReadSubject = IndexerCollection | 'stakingNominatorCount' | 'closedVaultHistory';
 
+function isPolkamarktView(collection: StatsReadSubject): collection is keyof StatsPolkamarktRows {
+  return collection === 'markets' || collection === 'accountPositions';
+}
+
+function validRowProof(proof: RowProof | undefined): proof is RowProof {
+  return Boolean(proof && Number.isSafeInteger(proof.rows) && proof.rows >= 0 && proof.rows <= CORE_MAX_ROWS &&
+    typeof proof.normalizedRowsSha256 === 'string' && SHA.test(proof.normalizedRowsSha256));
+}
+
 /** Guard before cache materialization, including arbitrary update-stream IDs and each subscription emission. */
 export async function assertStatsPublicRead(repository: Pick<IndexerRepository, 'get'>, collection: StatsReadSubject,
   ids: string[] = [], pipelineReady: () => Promise<boolean> = async () => false): Promise<boolean> {
   const admission = await statsRecoveryAdmission(repository);
   if (!admission) return false;
-  const scopedCurrent = collection === 'stakingNominatorCount' || collection === 'closedVaultHistory';
+  const scopedCurrent = isPolkamarktView(collection) || collection === 'stakingNominatorCount' || collection === 'closedVaultHistory';
   if (!scopedCurrent && CLAIM_COLLECTIONS.has(collection)) throw new StatsPublicReadError('STATS_ENTITLEMENTS_UNAVAILABLE');
   if (collection === 'updatesStreams') {
     requireStats(ids.length > 0 && ids.every((id) => ['chainState', 'chainIdentity', 'price', 'apy', 'assetRegistration', 'stakingValidators'].includes(id)),
@@ -421,6 +469,14 @@ export async function assertStatsPublicRead(repository: Pick<IndexerRepository, 
     }
     const state = await requireStatsRecoveryState(repository, admission);
     if (!(await statsCoreReady(repository, admission, state, await pipelineReady()))) throw new StatsPublicReadError('STATS_CORE_NOT_READY');
+    if (isPolkamarktView(collection)) {
+      const receipt = await repository.get('updatesStreams', STATS_RECONCILIATION_ID);
+      const proof = receipt?.data.polkamarkt as PolkamarktProof | null | undefined;
+      if (receipt?.data.ready !== true || receipt.data.block !== state.lastIndexedBlock || receipt.data.hash !== state.blockHash ||
+          !validRowProof(proof?.markets) || !validRowProof(proof?.[collection])) {
+        throw new StatsPublicReadError('STATS_CURRENT_VIEW_UNAVAILABLE');
+      }
+    }
   }
   return true;
 }
@@ -436,7 +492,7 @@ export type StatsCoreReadBoundary = {
 export async function statsCoreReadBoundary(repository: Pick<IndexerRepository, 'get'>, collection: StatsReadSubject,
   ids: string[], pipelineReady: () => Promise<boolean>): Promise<StatsCoreReadBoundary> {
   const admission = await statsRecoveryAdmission(repository);
-  const isCore = collection === 'stakingNominatorCount' || collection === 'closedVaultHistory' || CORE_COLLECTIONS.includes(collection) || (collection === 'updatesStreams' && ids.some((id) => CORE_STREAMS.includes(id)));
+  const isCore = isPolkamarktView(collection) || collection === 'stakingNominatorCount' || collection === 'closedVaultHistory' || CORE_COLLECTIONS.includes(collection) || (collection === 'updatesStreams' && ids.some((id) => CORE_STREAMS.includes(id)));
   if (!admission || !isCore) return async <T>(value: T) => value;
   const receipt = await repository.get('updatesStreams', STATS_RECONCILIATION_ID);
   const state = await repository.get('updatesStreams', 'chainState');

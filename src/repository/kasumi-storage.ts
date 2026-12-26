@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { isAbsolute } from 'node:path';
 import { Encoder, Unpackr } from 'msgpackr';
 import { fromBufferKey, toBufferKey } from 'ordered-binary';
+import { metrics } from '../metrics.js';
 
 /** One component of an ordered-binary key; the on-disk keys predate the Kasumi migration unchanged. */
 export type StorageKeyPart = string | number | boolean | Buffer | null;
@@ -58,6 +59,7 @@ export type KasumiReadHandle = {
   close(): void;
 };
 export type KasumiWriteHandle = KasumiReadHandle & {
+  enableBackgroundMerges?(): void;
   commit(operations: KasumiMutation[]): bigint;
   /** Interval durability only: makes every acknowledged commit durable now and returns the last sequence. */
   sync?(): bigint;
@@ -89,7 +91,13 @@ export type KasumiDurability = { mode: 'commit' } | { mode: 'interval'; syncInte
  * a writer reopens with interval durability and strict recovery unless the operator names `valid-prefix`.
  */
 export type KasumiWalRecovery = 'strict' | 'valid-prefix';
-export type KasumiWriterOptions = { durability?: KasumiDurability; walRecovery?: KasumiWalRecovery; cacheBytes?: number };
+export type KasumiWriterOptions = {
+  durability?: KasumiDurability;
+  walRecovery?: KasumiWalRecovery;
+  cacheBytes?: number;
+  /** Allow the Stats service's default writer to use background merges on capable bindings. */
+  statsWriter?: boolean;
+};
 
 /** The writer options object of `kasumi-live-node` (its README, "Interval durability"). */
 type NativeWriterOptions = {
@@ -100,6 +108,7 @@ type NativeWriterOptions = {
 };
 export type KasumiBinding = {
   LiveDatabase: {
+    prototype?: Partial<KasumiWriteHandle>;
     open(path: string, options?: NativeWriterOptions): KasumiWriteHandle;
     create?(path: string): KasumiWriteHandle;
   };
@@ -144,13 +153,18 @@ function opensWithOption(open: (path: string, options?: never) => { close(): voi
   return false;
 }
 
+function useStatsMerges(binding: KasumiBinding, options: KasumiWriterOptions): boolean {
+  return options.statsWriter === true && options.durability?.mode !== 'interval' && options.walRecovery !== 'valid-prefix' &&
+    options.cacheBytes === undefined && typeof binding.LiveDatabase.prototype?.enableBackgroundMerges === 'function';
+}
+
 /**
  * The only place that knows the binding's writer option names. Returns undefined for the defaults, so a default
  * writer is opened exactly as before the options existed: per-commit durability and strict recovery.
  */
 function nativeWriterOptions(binding: KasumiBinding, options: KasumiWriterOptions): NativeWriterOptions | undefined {
   const native: NativeWriterOptions = {};
-  const { durability, walRecovery = 'strict', cacheBytes = 0 } = options;
+  const { durability, walRecovery = 'strict', cacheBytes = useStatsMerges(binding, options) ? 64 << 20 : 0 } = options;
   const reads = (name: ProbedOption): boolean =>
     opensWithOption((path, probe) => binding.LiveDatabase.open(path, probe), name);
   if (walRecovery !== 'strict' && walRecovery !== 'valid-prefix') throw new Error('Unsupported Kasumi WAL recovery');
@@ -324,6 +338,16 @@ export class KasumiStorage implements RepositoryStorage {
     if (!directory || !isAbsolute(directory)) throw new Error('KASUMI_PATH must be absolute');
     const native = nativeWriterOptions(binding, options);
     const handle = native ? binding.LiveDatabase.open(directory, native) : binding.LiveDatabase.open(directory);
+    if (useStatsMerges(binding, options)) {
+      try {
+        handle.enableBackgroundMerges!();
+      } catch (error) {
+        try { handle.close(); } catch (closeError) {
+          throw new AggregateError([error, closeError], 'Kasumi background merge setup and close failed');
+        }
+        throw error;
+      }
+    }
     if (native?.durability !== 'interval') return new KasumiStorage(handle, false);
     if (typeof handle.sync !== 'function' || typeof handle.durableSequence !== 'function') {
       handle.close();
@@ -646,13 +670,17 @@ export class KasumiStorage implements RepositoryStorage {
         if (changes.size) {
           // Once this handle has declared a fence, nothing more is acknowledged, whatever the native handle allows.
           if (!this.open) throw new Error(`Kasumi writer is fenced or closed (${this.stopReason}): the commit was not made`);
+          const batch = [...changes.values()];
+          const started = performance.now();
           try {
-            native.commit([...changes.values()]);
+            native.commit(batch);
           } catch (error) {
             // An I/O error after an uncertain WAL write fences the native handle.
             // Validation failures leave it usable; an affected writer must surface unhealthy.
             if (isFenceError(error) || this.probeFence()) this.fence('a commit failed', undefined, error);
             throw error;
+          } finally {
+            metrics.observe('indexer_kasumi_native_commit_duration_seconds', {}, (performance.now() - started) / 1_000);
           }
         }
         return result;

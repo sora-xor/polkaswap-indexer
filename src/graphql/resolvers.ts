@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import { GraphQLError } from 'graphql';
+import { collectFields } from 'graphql/execution/collectFields.js';
 
 import { normalizeIndexedAccountId } from '../account-activity.js';
 import { estimateRetainedValueBytes } from '../cache-weight.js';
@@ -51,7 +52,7 @@ import { typeDefs } from './schema.js';
 import { archivedNetworkCounterSlices, loadArchivedNetworkCounters } from '../archived-network-counters.js';
 import { hasProvenAccountZero, loadEarlierAccountCoverage, projectEarlierAccountCounts, type EarlierAccountCoverage } from '../earlier-account-coverage.js';
 import { loadIncomingBridgeCoverage, projectIncomingBridgeCount, type IncomingBridgeCoverage } from '../incoming-bridge-coverage.js';
-import { assertNetworkFlowQuery, networkFlowRepositoryFilter, projectNetworkSnapshotFlows, requestsNetworkFlows } from './network-flow.js';
+import { assertNetworkFlowQuery, createReadYield, networkFlowRepositoryFilter, projectNetworkSnapshotFlows, requestsNetworkFlows } from './network-flow.js';
 import { assetHourlyCoverage } from './hourly-history.js';
 import { unwrapStatsCoreCursor, wrapStatsCoreCursor } from './stats-core-cursor.js';
 
@@ -575,8 +576,18 @@ const buildConnection = (
   };
 };
 
+const normalizeGenerationArgs = (args: ConnectionArgs, generation?: StatsCoreGeneration, info?: GraphQLResolveInfo) => {
+  if (!generation) return normalizeConnectionArgs(args, info);
+  if (Number(args.offset ?? 0) !== 0 || args.last != null || (args.before !== undefined && args.before !== null && args.before !== '')) {
+    throw badUserInput('Stats core pagination requires forward generation-bound cursors');
+  }
+  return normalizeConnectionArgs({ ...args, after: unwrapStatsCoreCursor(args.after, generation) }, info);
+};
+
 /** Bind each edge and page boundary to the same captured finalized receipt. */
-const bindConnectionCursors = (connection: ReturnType<typeof buildConnection>, generation: StatsCoreGeneration) => {
+const bindConnectionCursors = <T extends Pick<ReturnType<typeof buildConnection>, 'edges' | 'pageInfo'>>(
+  connection: T, generation: StatsCoreGeneration
+) => {
   const wrap = (cursor: string | null) => cursor ? wrapStatsCoreCursor(cursor, generation) : null;
   return {
     ...connection,
@@ -772,6 +783,7 @@ const visitRangeDocuments = async (
   }
 
   let seek: RepositoryQueryArgs['seek'];
+  const yieldIfBusy = createReadYield();
 
   while (true) {
     const result = await repository.query(collectionName, {
@@ -798,6 +810,7 @@ const visitRangeDocuments = async (
       id: last.id,
       direction: 'asc',
     };
+    await yieldIfBusy();
   }
 };
 
@@ -1226,11 +1239,15 @@ const ACTIVE_POLKAMARKT_STATUSES = new Set(['open', 'active', 'live']);
 
 const visitPolkamarktSignalDocuments = async (
   repository: IndexerRepository,
-  collectionName: IndexerCollection,
+  collectionName: 'markets' | 'historyElements',
   filter: Record<string, unknown>,
   maxBytes: number,
   visit: (document: IndexerDocument) => void
 ): Promise<void> => {
+  // Kasumi has a module-specific timestamp index for Polkamarkt events.
+  // Ordering those by ID scans unrelated history before filtering it.
+  const events = collectionName === 'historyElements';
+  const orderBy = events ? ['TIMESTAMP_ASC'] : ['ID_ASC'];
   const seenIds = new Set<string>();
   const visitUnique = (document: IndexerDocument): void => {
     if (seenIds.has(document.id)) {
@@ -1243,7 +1260,7 @@ const visitPolkamarktSignalDocuments = async (
   if (!repository.query) {
     const documents = sortDocuments(
       (await repository.list(collectionName)).filter((document) => matchesFilter(document.data, filter)),
-      ['ID_ASC']
+      orderBy
     );
     if (documents.length > POLKAMARKT_SIGNALS_MAX_DOCUMENTS) {
       throw new Error(
@@ -1256,8 +1273,8 @@ const visitPolkamarktSignalDocuments = async (
 
   let keyset: RepositoryQueryArgs['keyset'];
   let scanned = 0;
-  const orderBy = ['ID_ASC'];
   const keysetScope = createRepositoryCursorScope(collectionName, orderBy, filter);
+  const yieldIfBusy = createReadYield();
 
   while (true) {
     const result = await repository.query(collectionName, {
@@ -1286,16 +1303,17 @@ const visitPolkamarktSignalDocuments = async (
     }
     keyset = {
       scope: keysetScope,
-      field: 'id',
-      value: last.id,
+      field: events ? 'timestamp' : 'id',
+      value: events ? normalizeRepositoryCursorValue(last.timestamp ?? last.data.timestamp, true) : last.id,
       id: last.id,
       direction: 'asc',
-      numeric: false,
+      numeric: events,
     };
+    await yieldIfBusy();
   }
 };
 
-const polkamarktSignalsResolver = async (_parent: unknown, _args: unknown, context: Context) => {
+const polkamarktSignalsResolver = async (_parent: unknown, _args: unknown, context: Context, generation?: StatsCoreGeneration) => {
   let marketCount = 0;
   let marketStatusCount = 0;
   let activeMarketCount = 0;
@@ -1306,7 +1324,7 @@ const polkamarktSignalsResolver = async (_parent: unknown, _args: unknown, conte
   const maxBytes = context.graphqlQueryMaxBytes ?? DEFAULT_GRAPHQL_QUERY_MAX_BYTES;
 
   const [, , snapshotResult] = await Promise.all([
-    visitPolkamarktSignalDocuments(context.repository, collection('markets'), {}, maxBytes, (market) => {
+    visitPolkamarktSignalDocuments(context.repository, 'markets', {}, maxBytes, (market) => {
       marketCount += 1;
       totalVolumeUsd = sumCanonicalUnsignedDecimals([totalVolumeUsd, market.data.volumeUSD]);
       liquidityUsd = sumCanonicalUnsignedDecimals([liquidityUsd, market.data.liquidityUSD]);
@@ -1315,21 +1333,28 @@ const polkamarktSignalsResolver = async (_parent: unknown, _args: unknown, conte
       const status = signalStatus(market.data.status);
       if (status) {
         marketStatusCount += 1;
-        if (ACTIVE_POLKAMARKT_STATUSES.has(status)) activeMarketCount += 1;
+        // Runtime status may stay Open until someone synchronizes the market.
+        // Trading stops at the close block itself, even between status updates.
+        const close = signalUInt32(market.data.closeBlock);
+        const height = generation?.block ?? market.blockHeight ?? signalUInt32(market.data.updatedAtBlock);
+        const beforeDeadline = close === null || height === null || close > height;
+        if (ACTIVE_POLKAMARKT_STATUSES.has(status) && beforeDeadline) activeMarketCount += 1;
       }
       if (status === 'resolved' && signalOutcome(market.data.resolutionOutcome)) resolvedMarkets.push(market);
     }),
     visitPolkamarktSignalDocuments(
       context.repository,
-      collection('historyElements'),
-      { module: { equalTo: 'polkamarkt' } },
+      'historyElements',
+      { module: { equalTo: 'polkamarkt' }, ...(generation && { blockHeight: { lessThanOrEqualTo: generation.block } }) },
       maxBytes,
       (event) => {
         addSignalAccount(accounts, event.data.address);
         addSignalAccount(accounts, event.data.dataFrom);
       }
     ),
-    queryDocuments(context.repository, collection('networkSnapshots'), { first: 8 }, {}, ['TIMESTAMP_DESC'], {
+    // In canonical Stats mode raw network counters are not certified market
+    // totals. Do not substitute them for empty market data or a market series.
+    generation ? { items: [] } : queryDocuments(context.repository, collection('networkSnapshots'), { first: 8 }, {}, ['TIMESTAMP_DESC'], {
       includeTotalCount: false,
       maxBytes: context.graphqlQueryMaxBytes,
     }),
@@ -1375,14 +1400,10 @@ const createConnectionResolver =
   (cache: TtlCache, queryMaxBytes: number, incomingBridge: IncomingBridgeCoverage | null, earlierAccounts: EarlierAccountCoverage | null, accountCreations: AccountCreationPrefix | null) =>
   (collectionName: IndexerCollection) =>
   async (_parent: unknown, args: ConnectionArgs, context: Context, info?: GraphQLResolveInfo) => {
-    const statsOnly = await assertPublicStatsRead(context, collectionName);
+    const statsOnly = await assertPublicStatsRead(context, collectionName, [], info);
     const finish = await publicStatsReadBoundary(context, collectionName, [], info);
     const generation = finish.generation;
-    if (generation && (Number(args.offset ?? 0) !== 0 || args.last != null || (args.before !== undefined && args.before !== null && args.before !== ''))) {
-      throw badUserInput('Stats core pagination requires forward generation-bound cursors');
-    }
-    const normalizedArgs = normalizeConnectionArgs(generation
-      ? { ...args, after: unwrapStatsCoreCursor(args.after, generation) } : args, info);
+    const normalizedArgs = normalizeGenerationArgs(args, generation, info);
     if (statsOnly && collectionName === 'networkSnapshots') assertStatsQueryArguments(normalizedArgs.filter, normalizedArgs.orderBy);
     assertPublicConnectionQuery(collectionName, normalizedArgs.orderBy, normalizedArgs.filter);
     const projectFlows = collectionName === 'networkSnapshots' && requestsNetworkFlows(info);
@@ -1432,7 +1453,7 @@ const createConnectionResolver =
         const counts = statsOnly && projectFlows && earlierAccounts && requestsNetworkFlows(info, 'accounts')
           ? await projectEarlierAccountCounts(context.repository, earlierAccounts, projected) : projected;
         const creations = projectFlows && requestsNetworkFlows(info, 'accountCreations')
-          ? await projectAccountCreations(context.repository, accountCreations, counts) : counts;
+          ? await projectAccountCreations(context.repository, accountCreations, counts, context.streamingRepository) : counts;
         const nodes = creations.map((document) => toConnectionNode(collectionName,
           statsOnly && collectionName === 'networkSnapshots' && incomingBridge
             ? projectIncomingBridgeCount(incomingBridge, document) : document));
@@ -1484,7 +1505,7 @@ const createDocumentResolver =
   (cache: TtlCache) =>
   (collectionName: IndexerCollection) =>
   async (_parent: unknown, args: { id: string }, context: Context, info?: GraphQLResolveInfo): Promise<Record<string, unknown> | null> => {
-    const statsOnly = await assertPublicStatsRead(context, collectionName, [args.id]);
+    const statsOnly = await assertPublicStatsRead(context, collectionName, [args.id], info);
     const finish = await publicStatsReadBoundary(context, collectionName, [args.id], info);
     try {
       assertValidDocumentId(args.id);
@@ -1798,9 +1819,12 @@ const toAccountTradeNode = (
 const accountPositionsResolver = async (
   _parent: unknown,
   args: AccountActivityConnectionArgs,
-  context: Context
+  context: Context,
+  info?: GraphQLResolveInfo
 ) => {
-  const normalizedArgs = normalizeConnectionArgs(args);
+  await assertPublicStatsRead(context, 'accountPositions');
+  const finish = await publicStatsReadBoundary(context, 'accountPositions', [], info);
+  const normalizedArgs = normalizeGenerationArgs(args, finish.generation, info);
   const filter = accountPositionFilterFromArgs(args);
   const orderBy = normalizeAccountPositionOrder(args.orderBy ?? ['UPDATED_AT_DESC']);
   assertPublicConnectionQuery('accountPositions', orderBy, filter);
@@ -1810,22 +1834,28 @@ const accountPositionsResolver = async (
     normalizedArgs,
     filter,
     orderBy,
-    { maxBytes: context.graphqlQueryMaxBytes }
+    { includeTotalCount: selectionIncludesField(info, 'totalCount'), maxBytes: context.graphqlQueryMaxBytes }
   );
 
-  return connectionFromNodes(
+  // The position's timestamp lives on the document, not its projected data.
+  const itemCursors = result.itemCursors ?? result.items.map((document) =>
+    cursorForDocument('accountPositions', document, orderBy, filter)
+  );
+  const connection = connectionFromNodes(
     collection('accountPositions'),
     result.items.map((document) => document.data),
-    result,
+    { ...result, itemCursors },
     { ...normalizedArgs, orderBy },
     filter
   );
+  return finish(finish.generation ? bindConnectionCursors(connection, finish.generation) : connection);
 };
 
 const accountTradesResolver = async (
   _parent: unknown,
   args: AccountActivityConnectionArgs,
-  context: Context
+  context: Context,
+  info?: GraphQLResolveInfo
 ) => {
   const normalizedArgs = normalizeConnectionArgs(args);
   const orderBy = args.orderBy ?? ['TIMESTAMP_DESC'];
@@ -1841,7 +1871,7 @@ const accountTradesResolver = async (
     normalizedArgs,
     transactionFilter,
     orderBy,
-    { maxBytes: context.graphqlQueryMaxBytes }
+    { includeTotalCount: selectionIncludesField(info, 'totalCount'), maxBytes: context.graphqlQueryMaxBytes }
   );
 
   const nodes = accountTransactionResult.items.map((document) =>
@@ -2194,10 +2224,62 @@ const healthResolver = async (_parent: unknown, _args: unknown, context: Context
   };
 };
 
+// A block commits its pending marker before the worker rebuilds current views. Share one
+// bounded wait per repository for clients that arrived during that gap. The marker is only
+// a wake-up signal. Every reader must still pass its own authorization and generation checks.
+const pendingPublications = new WeakMap<IndexerRepository, Promise<void>>();
+function waitForPublication(repository: IndexerRepository): Promise<void> {
+  const existing = pendingPublications.get(repository);
+  if (existing) return existing;
+  const pending = (async () => {
+    const read = async () => (await repository.get('updatesStreams', STATS_RECONCILIATION_ID))?.data;
+    const initial = await read();
+    if (initial?.ready !== false) return;
+    // The shared writer yields while staging snapshot indexes. One projection can span
+    // a full block. Bound the wait in wall time as well as polls, leaving time for
+    // a fresh proof and the response within the client's request deadline.
+    const deadline = performance.now() + 8_000;
+    for (let attempt = 0; attempt < 80; attempt++) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) break;
+      await new Promise<void>(resolve => setTimeout(resolve, Math.min(remaining, 100)));
+      const current = await read();
+      if (current?.block !== initial.block || current?.hash !== initial.hash) throw new StatsPublicReadError('STATS_CORE_CHANGED');
+      if (current?.ready !== false) return;
+    }
+  })().finally(() => pendingPublications.delete(repository));
+  pendingPublications.set(repository, pending);
+  return pending;
+}
+
+// Standalone asset and pool reads report pending immediately, including during catch-up.
+// Only Polkamarkt operations need their bundled telemetry to wait for the same publication.
+function waitsForPolkamarkt(collection: IndexerCollection, info?: GraphQLResolveInfo): boolean {
+  if (collection === 'markets' || collection === 'accountPositions') return true;
+  if ((collection !== 'assets' && collection !== 'poolXYKs') || info?.operation?.operation !== 'query') return false;
+  // GraphQL resolves fragments and directives here. Check real field names, not response aliases.
+  const roots = collectFields(info.schema, info.fragments, info.variableValues, info.parentType, info.operation.selectionSet);
+  for (const fields of roots.values()) {
+    if (fields.some(field => ['market', 'markets', 'accountPositions', 'polkamarktSignals'].includes(field.name.value))) return true;
+  }
+  return false;
+}
+
 /** Evaluate the same real readiness used by health before exposing a current statistics projection. */
-const assertPublicStatsRead = (context: Context, collection: IndexerCollection, ids: string[] = []) =>
-  publicStatsRead(() => assertStatsPublicRead(context.repository, collection, ids, async () =>
-    (await healthResolver(null, null, { ...context })).statsPipelineReady));
+const assertPublicStatsRead = (context: Context, collection: IndexerCollection, ids: string[] = [], info?: GraphQLResolveInfo) =>
+  publicStatsRead(async () => {
+    const check = () => assertStatsPublicRead(context.repository, collection, ids, async () =>
+      (await healthResolver(null, null, { ...context })).statsPipelineReady);
+    try { return await check(); }
+    catch (error) {
+      // Only retry the initial admission for Polkamarkt and its telemetry dependencies.
+      // Never replay a partially materialized query or relax a missing projection proof.
+      if (!(error instanceof StatsPublicReadError) || error.code !== 'STATS_CORE_NOT_READY' ||
+          !waitsForPolkamarkt(collection, info)) throw error;
+      await waitForPublication(context.repository);
+      return check();
+    }
+  });
 
 /** Expose only typed, fixed public read failures; Yoga continues masking all unexpected/internal errors. */
 const publicStatsRead = async <T>(read: () => Promise<T>): Promise<T> => {
@@ -2529,19 +2611,19 @@ export function createSchema(config: GraphqlResolverConfig = DEFAULT_GRAPHQL_CAC
         },
         accountMeta: recoveryPointMeta,
         accountPointSystems: recoveryPointSystems,
-        accountPositions: async (parent: unknown, args: AccountActivityConnectionArgs, context: Context) => {
-          await assertPublicStatsRead(context, 'accountPositions');
-          return accountPositionsResolver(parent, args, context);
-        },
+        accountPositions: accountPositionsResolver,
         accountTrades: accountTradesResolver,
         exploreStats: async (parent: unknown, args: unknown, context: Context, info: GraphQLResolveInfo) => {
-          const statsOnly = await assertPublicStatsRead(context, 'assets');
+          const statsOnly = await assertPublicStatsRead(context, 'assets', [], info);
           const finish = await publicStatsReadBoundary(context, 'assets', [], info);
           return finish(await (statsOnly ? exploreStatsResolver(parent, args, context) : cachedExploreStatsResolver(parent, args, context)));
         },
-        polkamarktSignals: async (parent: unknown, args: unknown, context: Context) => {
-          await assertPublicStatsRead(context, 'markets');
-          return cachedPolkamarktSignalsResolver(parent, args, context);
+        polkamarktSignals: async (parent: unknown, args: unknown, context: Context, info: GraphQLResolveInfo) => {
+          const statsOnly = await assertPublicStatsRead(context, 'markets');
+          const finish = await publicStatsReadBoundary(context, 'markets', [], info);
+          return finish(await (statsOnly
+            ? polkamarktSignalsResolver(parent, args, context, finish.generation)
+            : cachedPolkamarktSignalsResolver(parent, args, context)));
         },
         networkAccountActivity: cachedNetworkAccountActivityResolver,
       },

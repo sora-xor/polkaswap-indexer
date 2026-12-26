@@ -1,6 +1,18 @@
 import { GraphQLError, type GraphQLResolveInfo, type SelectionNode } from 'graphql';
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 
 import type { IndexerDocument, IndexerRepository, RepositoryQueryArgs } from '../repository/types.js';
+
+/** Native reads finish synchronously. Give sockets and the writer a turn between bounded pages. */
+export function createReadYield() {
+  const sliceMs = 8;
+  let deadline = performance.now() + sliceMs;
+  return async () => {
+    if (performance.now() < deadline) return;
+    await yieldToEventLoop();
+    deadline = performance.now() + sliceMs;
+  };
+}
 
 /** Flow fields are additive; liquidity and other stock fields must never be summed. */
 export const NETWORK_FLOW_FIELDS = ['accounts', 'transactions', 'fees', 'volumeUSD', 'swaps',
@@ -204,6 +216,7 @@ export async function projectNetworkSnapshotFlows(
   const oldest = blockPosition(oldestDocument);
   const bounds = timeBounds(filter);
   let rowsRead = 0;
+  const yieldIfBusy = createReadYield();
   const memo = cache.get(repository) ?? new Map();
   cache.set(repository, memo);
 
@@ -215,6 +228,7 @@ export async function projectNetworkSnapshotFlows(
     let expected = from;
     let previousTimestamp = -1;
     while (expected <= to) {
+      await yieldIfBusy();
       const page = await query({ first: Math.min(PAGE_SIZE, to - expected + 1), orderBy: ['BLOCK_HEIGHT_ASC'], filter: {
         type: { equalTo: 'BLOCK' }, blockHeight: { greaterThanOrEqualTo: expected, lessThanOrEqualTo: to },
       } });
@@ -248,6 +262,7 @@ export async function projectNetworkSnapshotFlows(
 
   const output: IndexerDocument[] = [];
   for (const document of documents) {
+    await yieldIfBusy();
     const window = WINDOWS[String(document.data.type)];
     if (!window) { output.push({ ...document, data: { ...document.data, flowAggregation: 'BLOCK' } }); continue; }
     const timestamp = Number(document.timestamp ?? document.data.timestamp);
