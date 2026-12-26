@@ -1,5 +1,17 @@
-FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS dependencies
+# Checksums from Node's v24.24.0 release. Only the target archive is fetched.
+FROM scratch AS node-amd64
+ADD --checksum=sha256:dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937 https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.gz /node.tar.gz
 
+FROM scratch AS node-arm64
+ADD --checksum=sha256:b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8 https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.gz /node.tar.gz
+
+FROM node-${TARGETARCH} AS node-archive
+FROM debian:forky-slim@sha256:bb5ddb306e3f22778718ecf5a431d5238d01301ff307429a3f0ca9f3fbd0015c AS toolchain
+RUN --mount=type=bind,from=node-archive,source=/node.tar.gz,target=/node.tar.gz \
+    tar -xzf /node.tar.gz --strip-components=1 --no-same-owner -C /usr/local \
+    && test "$(node --version)" = v24.24.0
+
+FROM toolchain AS dependencies
 WORKDIR /app
 
 COPY package.json yarn.lock .yarnrc.yml ./
@@ -21,21 +33,13 @@ FROM dependencies AS production-dependencies
 RUN yarn workspaces focus --all --production
 
 
-# Preserve the existing node UID/GID for mounted volumes. Only carry the
-# runtime account, directories and Node executable into the final image.
-FROM dependencies AS runtime-layout
-RUN install -d -o node -g node /data /home/node \
-    && install -d -o root -g root -m 0755 /opt/kasumi \
-    && grep '^node:' /etc/passwd > /node.passwd \
-    && grep '^node:' /etc/group > /node.group
+# Assemble runtime files before any project install hooks run.
+FROM toolchain AS runtime-layout
+COPY scripts/assemble-runtime.sh /assemble-runtime.sh
+RUN sh /assemble-runtime.sh
 
-FROM cgr.dev/chainguard/glibc-dynamic@sha256:8d154854285799e1f29d173513103a977f92d5445dd67477cda6d81c63f6042d AS runtime
-COPY --from=runtime-layout /node.passwd /etc/passwd
-COPY --from=runtime-layout /node.group /etc/group
-COPY --from=runtime-layout /usr/local/bin/node /usr/local/bin/node
-COPY --from=runtime-layout --chown=node:node /data /data
-COPY --from=runtime-layout --chown=node:node /home/node /home/node
-COPY --from=runtime-layout /opt/kasumi /opt/kasumi
+FROM cgr.dev/chainguard/static@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80 AS runtime
+COPY --from=runtime-layout /runtime/ /
 
 WORKDIR /app
 

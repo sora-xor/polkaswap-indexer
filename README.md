@@ -530,12 +530,20 @@ aliases of their `KASUMI_*` settings (conflicting values fail); the other
 `ROCKSDB_*` tuning variables are ignored. Metric names keep their historical
 `indexer_rocksdb_*`/`rocksdb_*` spelling for existing dashboards.
 
-The runtime uses the pinned Node executable on Chainguard's glibc-dynamic
-base. Node runs directly as UID 1000. The final filesystem has no command
-shell, package managers or Debian utilities. Use the complete exec-form
-commands in Compose, including the leading `node`. The build stage retains
-the full Debian-based toolchain. Update and review both image digests in
-`Dockerfile` and `scripts/audit-deployment-manifest.sh` together.
+The ARM64 and AMD64 images use checksum-pinned Node 24.24.0 release archives.
+The build runs on a digest-pinned Debian Forky toolchain. The final image
+uses Chainguard's static base for certificates and filesystem layout.
+The runtime assembler copies Node, the Debian loader and selected libraries
+from a separate stage, retaining package records and licenses. Node runs
+directly as UID 1000. Use the complete exec-form commands in Compose,
+including the leading `node`. The runtime has no shell or package manager.
+
+Update the stage digests and [Node checksums](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)
+in `Dockerfile` and `scripts/audit-deployment-manifest.sh` together. Check
+both target architectures. The `gcc-16` floor in `scripts/assemble-runtime.sh`
+covers [CVE-2026-115456](https://security-tracker.debian.org/tracker/CVE-2026-115456)
+and [CVE-2026-125709](https://security-tracker.debian.org/tracker/CVE-2026-125709).
+Revisit it when changing compiler families.
 
 ### Kasumi write durability
 

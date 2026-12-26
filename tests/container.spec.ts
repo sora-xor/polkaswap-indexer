@@ -21,7 +21,9 @@ describe('production container contract', () => {
     expect(dockerfile).not.toContain('|| yarn install');
     expect(dockerfile).toContain('yarn workspaces focus --all --production');
     expect(dockerfile).toContain('COPY --from=production-dependencies --chown=node:node /app/node_modules');
-    expect(dockerfile).toContain('RUN install -d -o node -g node /data');
+    const assembler = await readProjectFile('scripts/assemble-runtime.sh');
+    expect(assembler).toContain('install -d -o 1000 -g 1000 "$root/data" "$root/home/node"');
+    expect(assembler).toContain('node:x:1000:1000:');
     expect(dockerfile).toContain('KASUMI_PATH=/data/polkaswap-indexer.kasumi');
     expect(dockerfile).toContain('KASUMI_NATIVE_MODULE=/opt/kasumi/kasumi_live_node.node');
     expect(dockerfile).not.toMatch(/rocksdb/i);
@@ -29,10 +31,24 @@ describe('production container contract', () => {
     expect(dockerfile).toContain('COPY --chown=node:node LICENSE ./LICENSE');
     expect(dockerfile).toMatch(/\nUSER node\n/);
     expect(dockerfile).toContain('STOPSIGNAL SIGTERM');
-    expect(dockerfile).toMatch(/FROM cgr\.dev\/chainguard\/glibc-dynamic@sha256:[a-f0-9]{64} AS runtime/);
-    expect(dockerfile).toContain('COPY --from=runtime-layout /usr/local/bin/node /usr/local/bin/node');
+    expect(dockerfile).toMatch(/FROM cgr\.dev\/chainguard\/static@sha256:[a-f0-9]{64} AS runtime/);
+    expect(dockerfile).toContain('FROM toolchain AS runtime-layout');
+    expect(dockerfile).toContain('COPY --from=runtime-layout /runtime/ /');
+    expect(assembler).toContain('install -Dm755 /usr/local/bin/node "$root/usr/local/bin/node"');
     expect(dockerfile).toContain('ENTRYPOINT []');
     expect(dockerfile).toContain('CMD ["node", "dist/src/index.js"]');
+  });
+
+  it('pins both Node downloads and retains the selected runtime package records', async () => {
+    const dockerfile = await readProjectFile('Dockerfile');
+    const assembler = await readProjectFile('scripts/assemble-runtime.sh');
+    const hashes = [...dockerfile.matchAll(/^ADD --checksum=sha256:([a-f0-9]{64}) https:\/\/nodejs\.org\/dist\/v24\.24\.0\/node-v24\.24\.0-linux-(x64|arm64)\.tar\.gz \/node\.tar\.gz$/gm)];
+    expect(hashes.map((match) => match[2]).sort()).toEqual(['arm64', 'x64']);
+    expect(new Set(hashes.map((match) => match[1])).size).toBe(2);
+    expect(dockerfile).toMatch(/FROM debian:forky-slim@sha256:[a-f0-9]{64} AS toolchain/);
+    expect(assembler).toContain('libstdc++6)" = gcc-16');
+    expect(assembler).toContain('libstdc++6)" ge 16.2.0-5');
+    expect(assembler).toContain('dpkg-query -s "$package" > "$root/var/lib/dpkg/status.d/$package"');
   });
 
   it('exposes compiled maintenance commands that work without development dependencies', async () => {
