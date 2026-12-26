@@ -9,7 +9,8 @@ README_FILE="${4:-$ROOT_DIR/README.md}"
 ENV_EXAMPLE="${5:-$ROOT_DIR/.env.example}"
 RESOLVED_AUDIT_SCRIPT="$ROOT_DIR/scripts/audit-resolved-deployment-manifest.mjs"
 FAILURES=0
-NODE_IMAGE='node:24-trixie-slim@sha256:43b9ba1142b8dcf33fa8f922ca1be85714adc444e0586c7cf7726daaeabc1bea'
+RUNTIME_IMAGE='cgr.dev/chainguard/glibc-dynamic@sha256:8d154854285799e1f29d173513103a977f92d5445dd67477cda6d81c63f6042d'
+NODE_IMAGE='node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6'
 
 fail() {
   echo "[deployment-manifest][error] $*" >&2
@@ -119,13 +120,15 @@ require_literal "$DOCKERFILE" "FROM $NODE_IMAGE AS dependencies" "Dockerfile mus
 require_literal "$DOCKERFILE" 'RUN corepack enable && yarn install --immutable' "dependency installation must be immutable and fail closed"
 require_literal "$DOCKERFILE" 'FROM dependencies AS production-dependencies' "Dockerfile must derive a production dependency stage from the immutable install"
 require_literal "$DOCKERFILE" 'RUN yarn workspaces focus --all --production' "production dependency stage must exclude devDependencies"
-require_literal "$DOCKERFILE" "FROM $NODE_IMAGE AS runtime" "Dockerfile must pin the runtime-stage Node image by digest"
+require_literal "$DOCKERFILE" "FROM $RUNTIME_IMAGE AS runtime" "Dockerfile must pin the runtime-stage glibc image by digest"
+require_literal "$DOCKERFILE" 'FROM dependencies AS runtime-layout' "runtime layout must use the pinned Node stage"
+require_literal "$DOCKERFILE" 'COPY --from=runtime-layout /usr/local/bin/node /usr/local/bin/node' "runtime must copy the pinned Node binary"
 require_literal "$DOCKERFILE" 'COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules' "runtime must copy only production-focused node_modules"
 require_literal "$DOCKERFILE" 'COPY --from=build --chown=node:node /app/dist ./dist' "runtime must copy compiled output from the build stage"
 require_literal "$DOCKERFILE" 'USER node' "runtime must use the non-root node user"
-if [[ "$(grep -Fxc 'ENTRYPOINT ["docker-entrypoint.sh"]' "$DOCKERFILE")" -ne 1 ]] ||
+if [[ "$(grep -Fxc 'ENTRYPOINT []' "$DOCKERFILE")" -ne 1 ]] ||
    [[ "$(grep -Ec '^ENTRYPOINT ' "$DOCKERFILE")" -ne 1 ]]; then
-  fail "runtime image must use exactly the pinned Node exec entrypoint"
+  fail "runtime image must clear the inherited entrypoint for direct exec"
 fi
 if [[ "$(grep -Fxc 'CMD ["node", "dist/src/index.js"]' "$DOCKERFILE")" -ne 1 ]] ||
    [[ "$(grep -Ec '^CMD ' "$DOCKERFILE")" -ne 1 ]]; then
@@ -384,10 +387,10 @@ for database_input in POLKASWAP_API_DATABASE_URL POLKASWAP_WORKER_DATABASE_URL; 
   fi
 done
 
-runtime_stage="$(awk -v image="$NODE_IMAGE" '$0 == "FROM " image " AS runtime" { in_runtime = 1 } in_runtime { print }' "$DOCKERFILE")"
+runtime_stage="$(awk -v image="$RUNTIME_IMAGE" '$0 == "FROM " image " AS runtime" { in_runtime = 1 } in_runtime { print }' "$DOCKERFILE")"
 if [[ -z "$runtime_stage" ]]; then
   fail "runtime stage could not be inspected"
-elif grep -Eq '^RUN .*yarn (install|workspaces focus)' <<<"$runtime_stage"; then
+elif grep -Eq '^(RUN|FROM)[[:space:]]' < <(tail -n +2 <<<"$runtime_stage"); then
   fail "runtime stage must not install or mutate dependencies"
 fi
 

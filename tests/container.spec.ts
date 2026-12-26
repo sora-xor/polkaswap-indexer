@@ -29,7 +29,9 @@ describe('production container contract', () => {
     expect(dockerfile).toContain('COPY --chown=node:node LICENSE ./LICENSE');
     expect(dockerfile).toMatch(/\nUSER node\n/);
     expect(dockerfile).toContain('STOPSIGNAL SIGTERM');
-    expect(dockerfile).toContain('ENTRYPOINT ["docker-entrypoint.sh"]');
+    expect(dockerfile).toMatch(/FROM cgr\.dev\/chainguard\/glibc-dynamic@sha256:[a-f0-9]{64} AS runtime/);
+    expect(dockerfile).toContain('COPY --from=runtime-layout /usr/local/bin/node /usr/local/bin/node');
+    expect(dockerfile).toContain('ENTRYPOINT []');
     expect(dockerfile).toContain('CMD ["node", "dist/src/index.js"]');
   });
 
