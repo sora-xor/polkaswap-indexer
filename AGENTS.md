@@ -273,6 +273,11 @@ combined entry point for that backend. Chain workers require a reachable SORA2
 WebSocket endpoint and enforce the reviewed chain identity and history anchor.
 Production workers also require an independently validated archive endpoint.
 
+## Git branch naming
+
+Use descriptive, task-based branch names such as `refactor/wallet-simplifications`.
+Never use `claude` or `codex` anywhere in a branch name, regardless of capitalization.
+
 ## Implementation Notes
 
 - Keep API and worker concerns separate. The API should read from the repository;
