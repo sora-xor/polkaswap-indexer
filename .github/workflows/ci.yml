@@ -120,9 +120,9 @@ jobs:
           docker compose --profile kasumi config --quiet
           POLKASWAP_INDEXER_IMAGE_REPOSITORY=registry.invalid/polkaswap-indexer \
           POLKASWAP_INDEXER_IMAGE_DIGEST=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
-          POLKASWAP_MIGRATION_OWNER_DATABASE_URL=postgres://migration-owner:owner-test-only@database.invalid:5432/polkaswap?sslmode=verify-full \
-          POLKASWAP_API_DATABASE_URL=postgres://api-runtime:api-test-only@database.invalid:5432/polkaswap?sslmode=verify-full \
-          POLKASWAP_WORKER_DATABASE_URL=postgres://worker-runtime:worker-test-only@database.invalid:5432/polkaswap?sslmode=verify-full \
+          POLKASWAP_MIGRATION_OWNER_DATABASE_URL='postgres://migration-owner:owner-test-only@database.invalid:5432/polkaswap?sslmode=verify-full' \
+          POLKASWAP_API_DATABASE_URL='postgres://api-runtime:api-test-only@database.invalid:5432/polkaswap?sslmode=verify-full' \
+          POLKASWAP_WORKER_DATABASE_URL='postgres://worker-runtime:worker-test-only@database.invalid:5432/polkaswap?sslmode=verify-full' \
           POLKASWAP_SORA_WS_ENDPOINT=wss://primary.invalid \
           POLKASWAP_SORA_ARCHIVE_WS_ENDPOINT=wss://archive.invalid \
           POLKASWAP_CHAIN_START_BLOCK=14000000 \
@@ -173,17 +173,26 @@ jobs:
 
       - name: Verify runtime package managers and privileged file modes are absent
         run: |
-          docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges \
-            --entrypoint node polkaswap-indexer:ci --input-type=module <<'JS'
-          import {existsSync} from 'node:fs';
-          import {execFileSync} from 'node:child_process';
-          for (const path of ['/usr/local/lib/node_modules/npm', '/usr/local/lib/node_modules/corepack', '/usr/local/bin/npm', '/usr/local/bin/npx', '/usr/local/bin/yarn']) {
-            if (existsSync(path)) throw new Error('runtime package manager shipped: ' + path);
+          # Inspect even directories the non-root process cannot traverse.
+          container=$(docker create polkaswap-indexer:ci)
+          trap 'docker rm "$container" >/dev/null' EXIT
+          docker export "$container" | python3 -c '
+          import sys, tarfile
+          forbidden = {
+              "bin/sh", "bin/bash", "usr/bin/sh", "usr/bin/bash", "usr/bin/apt", "usr/bin/dpkg",
+              "usr/local/lib/node_modules/npm", "usr/local/lib/node_modules/corepack",
+              "usr/local/bin/npm", "usr/local/bin/npx", "usr/local/bin/yarn",
           }
-          if (execFileSync('find', ['/usr', '-xdev', '-type', 'f', '-perm', '/6000', '-print'], {encoding: 'utf8'}).trim()) {
-            throw new Error('runtime privilege-elevating file mode remains');
-          }
-          JS
+          checked = False
+          with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as archive:
+              for entry in archive:
+                  name = entry.name.lstrip("./")
+                  if name in forbidden or (entry.isfile() and entry.mode & 0o6000):
+                      raise SystemExit("Prohibited runtime file: " + name)
+                  checked |= name == "usr/local/bin/node" and entry.isfile()
+          if not checked:
+              raise SystemExit("Expected the runtime Node executable")
+          '
 
       - name: Verify production PostgreSQL migration and runtime handoff
         run: POLKASWAP_TEST_IMAGE=polkaswap-indexer:ci yarn test:production-database-deployment

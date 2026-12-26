@@ -1,4 +1,4 @@
-FROM node:24-trixie-slim@sha256:43b9ba1142b8dcf33fa8f922ca1be85714adc444e0586c7cf7726daaeabc1bea AS dependencies
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS dependencies
 
 WORKDIR /app
 
@@ -21,7 +21,21 @@ FROM dependencies AS production-dependencies
 RUN yarn workspaces focus --all --production
 
 
-FROM node:24-trixie-slim@sha256:43b9ba1142b8dcf33fa8f922ca1be85714adc444e0586c7cf7726daaeabc1bea AS runtime
+# Preserve the existing node UID/GID for mounted volumes. Only carry the
+# runtime account, directories and Node executable into the final image.
+FROM dependencies AS runtime-layout
+RUN install -d -o node -g node /data /home/node \
+    && install -d -o root -g root -m 0755 /opt/kasumi \
+    && grep '^node:' /etc/passwd > /node.passwd \
+    && grep '^node:' /etc/group > /node.group
+
+FROM cgr.dev/chainguard/glibc-dynamic@sha256:8d154854285799e1f29d173513103a977f92d5445dd67477cda6d81c63f6042d AS runtime
+COPY --from=runtime-layout /node.passwd /etc/passwd
+COPY --from=runtime-layout /node.group /etc/group
+COPY --from=runtime-layout /usr/local/bin/node /usr/local/bin/node
+COPY --from=runtime-layout --chown=node:node /data /data
+COPY --from=runtime-layout --chown=node:node /home/node /home/node
+COPY --from=runtime-layout /opt/kasumi /opt/kasumi
 
 WORKDIR /app
 
@@ -62,19 +76,9 @@ ENV NODE_ENV=production \
     KASUMI_NATIVE_MODULE=/opt/kasumi/kasumi_live_node.node
 
 STOPSIGNAL SIGTERM
-ENTRYPOINT ["docker-entrypoint.sh"]
-
-# Runtime commands use compiled JavaScript. Do not ship package managers and
-# their separate dependency trees or privilege-elevating mode bits. The image
-# does not contain the Kasumi addon: mount a Linux build of kasumi-live-node
-# for the image architecture read-only at KASUMI_NATIVE_MODULE.
-RUN install -d -o node -g node /data \
-    && install -d -o root -g root -m 0755 /opt/kasumi \
-    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-        /opt/yarn-* \
-    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
-        /usr/local/bin/yarn /usr/local/bin/yarnpkg /usr/local/bin/pnpm /usr/local/bin/pnpx \
-    && find /usr -xdev -type f -perm /6000 -exec chmod a-s '{}' +
+# Compose supplies complete exec-form commands. No shell or package manager
+# is required. The Linux Kasumi addon is mounted read-only by the operator.
+ENTRYPOINT []
 
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
