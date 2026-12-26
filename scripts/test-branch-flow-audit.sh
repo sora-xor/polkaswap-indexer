@@ -22,7 +22,7 @@ on:
 jobs:
   test:
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash scripts/test-branch-flow-audit.sh
       - run: bash scripts/audit-branch-flow.sh
 EOF
@@ -35,7 +35,7 @@ jobs:
   branch-flow:
     name: branch-flow
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash scripts/test-branch-flow-audit.sh
       - run: bash scripts/audit-branch-flow.sh
       - name: Validate PR target
@@ -148,7 +148,7 @@ expect_failure "$MISSING_HOTFIX_REPO" "missing-hotfix" "document hotfix branches
 
 FLOATING_ACTION_REPO="$TMP_DIR/floating-action"
 write_valid_repo "$FLOATING_ACTION_REPO"
-perl -0pi -e 's{actions/checkout@[0-9a-f]{40}}{actions/checkout@v4}' \
+perl -0pi -e 's{actions/checkout@[0-9a-f]{40}}{actions/checkout@v7}' \
   "$FLOATING_ACTION_REPO/.github/workflows/branch-flow.yml"
 expect_failure "$FLOATING_ACTION_REPO" "floating-action" "workflow action must be pinned"
 
