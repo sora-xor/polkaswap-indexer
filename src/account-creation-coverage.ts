@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { activityCheckpoint } from './account-activity-coverage.js';
+import { createReadYield } from './graphql/network-flow.js';
 import type { IndexerDocument, IndexerRepository } from './repository/types.js';
 import { isNonzeroCanonicalSubstrateHash } from './soraIdentity.js';
 import { STATS_CURSOR_ID, statsEvidenceDigest, type StatsRecoveryAdmission } from './stats-recovery.js';
@@ -97,9 +98,10 @@ function marker(row: IndexerDocument, admissionDigest: string): { count: number;
 }
 
 /** Read only coverage atomically advanced with the canonical cursor and per-block event marker. */
-function coveredCursor(row: IndexerDocument, prefix: AccountCreationPrefix): boolean {
+function coveredCursor(row: IndexerDocument, prefix: AccountCreationPrefix,
+  admissionDigest = statsEvidenceDigest(prefix.admission)): boolean {
   const value = row.data.accountCreationCoverage;
-  return record(value) && value.version === 1 && value.admissionDigest === statsEvidenceDigest(prefix.admission) &&
+  return record(value) && value.version === 1 && value.admissionDigest === admissionDigest &&
     value.prefixSha256 === prefix.sha256 && value.startBlock === prefix.startBlock &&
     value.startParentHash === prefix.startParentHash && value.startParentTimestamp === prefix.startParentTimestamp &&
     value.throughBlock === row.data.block && value.throughHash === row.data.hash && value.throughTimestamp === row.data.blockTimestamp;
@@ -126,9 +128,15 @@ export function observeAccountCreationCoverage(previous: IndexerDocument | null,
 
 type CountRow = readonly [number, number, number, number];
 type CountRange = { from: number; through: number; hash: string | null; timestamp: number; rows: CountRow[] };
-type RangeEntry = { value: CountRange | null; pending: Promise<CountRange | null> | null };
-type RangeCache = { key: string; height: number; hash: string; entries: Map<number, RangeEntry> };
-const rangeCaches = new WeakMap<IndexerRepository, RangeCache>();
+type RangeCache = {
+  key: string;
+  height: number;
+  hash: string;
+  timestamp: number;
+  entries: Map<number, CountRange>;
+  pending: WeakMap<IndexerRepository, Map<number, Promise<CountRange | null>>>;
+};
+const rangeCaches = new WeakMap<object, RangeCache>();
 const prefixLedgers = new WeakMap<AccountCreationPrefix, { rows: CountRow[]; byHeight: Map<number, readonly [number, number, number]> }>();
 const MAX_CACHED_RANGES = 512;
 const MAX_CACHED_COUNTS = 100_000;
@@ -147,11 +155,12 @@ function countRange(rows: readonly CountRow[], from: number, to: number, start: 
 
 /** Sum an entirely covered canonical interval; absence of an event marker is unknown, never zero. */
 export async function projectAccountCreations(repository: IndexerRepository, prefix: AccountCreationPrefix | null,
-  documents: IndexerDocument[]): Promise<IndexerDocument[]> {
+  documents: IndexerDocument[], cacheIdentity: object = repository): Promise<IndexerDocument[]> {
   if (!prefix || !documents.length) return documents;
   const cursorRow = await repository.get('updatesStreams', STATS_CURSOR_ID);
   const cursor = activityCheckpoint(cursorRow, prefix.admission);
-  const tailCovered = cursorRow !== null && coveredCursor(cursorRow, prefix);
+  const admissionDigest = statsEvidenceDigest(prefix.admission);
+  const tailCovered = cursorRow !== null && coveredCursor(cursorRow, prefix, admissionDigest);
   if (cursor.lastIndexedBlock < prefix.throughBlock || cursor.blockTimestamp < prefix.throughTimestamp ||
       (cursor.lastIndexedBlock === prefix.throughBlock && cursor.blockHash !== prefix.throughHash)) return documents;
   let prefixLedger = prefixLedgers.get(prefix);
@@ -163,14 +172,23 @@ export async function projectAccountCreations(repository: IndexerRepository, pre
   }
   const seed = prefixLedger.byHeight;
   let rowsRead = 0;
-  const key = prefix.sha256 + ':' + statsEvidenceDigest(prefix.admission);
-  let cache = rangeCaches.get(repository);
-  if (!cache || cache.key !== key || cursor.lastIndexedBlock < cache.height ||
-      (cursor.lastIndexedBlock === cache.height && cursor.blockHash !== cache.hash)) {
-    cache = { key, height: cursor.lastIndexedBlock, hash: cursor.blockHash, entries: new Map() };
-    rangeCaches.set(repository, cache);
+  const yieldIfBusy = createReadYield();
+  const key = prefix.sha256 + ':' + admissionDigest;
+  // Only validated sparse counts cross request boundaries. All reads, including
+  // extension reads, must still use the calling operation's budgeted repository.
+  let cache = rangeCaches.get(cacheIdentity);
+  if (!tailCovered || !cache || key !== cache.key || cache.height !== cursor.lastIndexedBlock ||
+      cache.hash !== cursor.blockHash || cache.timestamp !== cursor.blockTimestamp) {
+    const entries = tailCovered && cache && key === cache.key && cursor.lastIndexedBlock === cache.height + 1 &&
+      cursorRow?.data.parentHash === cache.hash && cursor.blockTimestamp >= cache.timestamp
+      ? new Map(cache.entries) : new Map<number, CountRange>();
+    cache = { key, height: cursor.lastIndexedBlock, hash: cursor.blockHash, timestamp: cursor.blockTimestamp,
+      entries, pending: new WeakMap() };
+    rangeCaches.set(cacheIdentity, cache);
   }
-  cache.height = cursor.lastIndexedBlock; cache.hash = cursor.blockHash;
+  // A failed or exhausted operation must not reject another request's reads.
+  const pending = cache.pending.get(repository) ?? new Map<number, Promise<CountRange | null>>();
+  cache.pending.set(repository, pending);
   const endpoint = async (direction: 'ASC' | 'DESC', boundary: Record<string, unknown>, cap: number): Promise<IndexerDocument | null> => {
     if (!repository.query) return null;
     const result = await repository.query('networkSnapshots', { first: 1, orderBy: [`TIMESTAMP_${direction}`],
@@ -180,11 +198,9 @@ export async function projectAccountCreations(repository: IndexerRepository, pre
   };
   const tailRange = async (from: number, to: number): Promise<CountRange | null> => {
     if (!tailCovered || !repository.query) return null;
-    let entry = cache.entries.get(from);
-    if (!entry) { entry = { value: null, pending: null }; cache.entries.set(from, entry); }
-    while (entry.pending) await entry.pending;
-    if (entry.value && entry.value.through >= to) return entry.value;
-    const current = entry.value;
+    while (pending.has(from)) await pending.get(from);
+    const current = cache.entries.get(from);
+    if (current && current.through >= to) return current;
     const expectedStart = current ? current.through + 1 : from;
     if (rowsRead + to - expectedStart + 1 > MAX_BLOCKS) return null;
     rowsRead += to - expectedStart + 1;
@@ -195,12 +211,13 @@ export async function projectAccountCreations(repository: IndexerRepository, pre
       let cumulative = current?.rows.at(-1)?.[3] ?? 0;
       const added: CountRow[] = [];
       while (expected <= to) {
+        await yieldIfBusy();
         const result = await repository.query!('networkSnapshots', { first: Math.min(1000, to - expected + 1), orderBy: ['BLOCK_HEIGHT_ASC'],
           filter: { type: { equalTo: 'BLOCK' }, blockHeight: { greaterThanOrEqualTo: expected, lessThanOrEqualTo: to } },
           includeTotalCount: false, maxBytes: 4 * 1024 * 1024 });
         if (!result.items.length) return null;
         for (const row of result.items) {
-          const p = position(row), m = marker(row, statsEvidenceDigest(prefix.admission));
+          const p = position(row), m = marker(row, admissionDigest);
           if (!p || !m || p.height !== expected || p.height > to || p.timestamp < previousTime ||
               (previousHash && m.parent !== previousHash) ||
               (p.height === cursor.lastIndexedBlock && (m.hash !== cursor.blockHash || p.timestamp !== cursor.blockTimestamp))) return null;
@@ -212,20 +229,19 @@ export async function projectAccountCreations(repository: IndexerRepository, pre
       const value = { from, through: to, hash: previousHash, timestamp: previousTime, rows: [...(current?.rows ?? []), ...added] };
       return value;
     };
-    entry.pending = load();
+    const loading = load();
+    pending.set(from, loading);
     try {
-      const value = await entry.pending;
-      if (!value) { cache.entries.delete(from); return null; }
-      entry.value = value;
-      cache.entries.delete(from); cache.entries.set(from, entry);
-      let retained = [...cache.entries.values()].reduce((n, e) => n + (e.value?.rows.length ?? 0), 0);
+      const value = await loading;
+      if (!value || (cache.entries.get(from)?.through ?? 0) >= value.through) return value;
+      cache.entries.delete(from); cache.entries.set(from, value);
+      let retained = [...cache.entries.values()].reduce((n, e) => n + e.rows.length, 0);
       while (cache.entries.size > MAX_CACHED_RANGES || retained > MAX_CACHED_COUNTS) {
         const first = cache.entries.keys().next().value!;
-        retained -= cache.entries.get(first)?.value?.rows.length ?? 0; cache.entries.delete(first);
+        retained -= cache.entries.get(first)!.rows.length; cache.entries.delete(first);
       }
       return value;
-    } catch (error) { cache.entries.delete(from); throw error; }
-    finally { entry.pending = null; }
+    } finally { pending.delete(from); }
   };
   const sum = async (from: number, to: number, start: number, end: number): Promise<number | null> => {
     if (from > to) return 0;
@@ -241,6 +257,7 @@ export async function projectAccountCreations(repository: IndexerRepository, pre
   };
   const result: IndexerDocument[] = [];
   for (const row of documents) {
+    await yieldIfBusy();
     let value: number | null = null;
     const block = position(row);
     if (block && block.height >= prefix.startBlock && block.height <= cursor.lastIndexedBlock) {

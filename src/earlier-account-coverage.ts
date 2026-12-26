@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { activityCheckpoint } from './account-activity-coverage.js';
+import { createReadYield } from './graphql/network-flow.js';
 import { pointAccount } from './points-recovery.js';
 import type { IndexerDocument, IndexerRepository, RepositoryQueryArgs } from './repository/types.js';
 import { isNonzeroCanonicalSubstrateHash } from './soraIdentity.js';
@@ -98,7 +99,9 @@ async function liveUncertainties(repository: IndexerRepository, coverage: Earlie
   const candidates = new Map<string, Participant>();
   let seek: RepositoryQueryArgs['seek'];
   let scanned = 0;
+  const yieldIfBusy = createReadYield();
   while (true) {
+    await yieldIfBusy();
     const page = await repository.query('accountTransactions', { first: 256, filter, orderBy: ['TIMESTAMP_ASC'],
       seek, includeTotalCount: false, maxBytes: 1024 * 1024 });
     scanned += page.items.length;
@@ -121,6 +124,7 @@ async function liveUncertainties(repository: IndexerRepository, coverage: Earlie
   }
   const possible: Touch[] = [];
   for (const touch of candidates.values()) {
+    await yieldIfBusy();
     const prior = await repository.query('accountTransactions', { first: 1, orderBy: ['TIMESTAMP_ASC'],
       filter: { accountId: { equalTo: touch.address }, blockHeight: { greaterThan: coverage.through.height, lessThan: touch.height },
         timestamp: { greaterThanOrEqualTo: coverage.through.time, lessThanOrEqualTo: touch.time } },

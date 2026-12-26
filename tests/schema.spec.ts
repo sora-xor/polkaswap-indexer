@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { graphql } from 'graphql';
 import type { GraphQLObjectType, GraphQLResolveInfo } from 'graphql';
 
 import {
@@ -1799,6 +1800,20 @@ describe('Polkaswap indexer schema', () => {
 
     expect(positions.totalCount).toBe(1);
     expect(positions.edges.map((edge) => edge.node.id)).toEqual(['7-alice']);
+  });
+
+  it('skips full account trade counts unless the selection requests them', async () => {
+    const query = vi.fn<QueryFunction>(async () => ({ items: [], totalCount: 0 }));
+    const repository = repositoryWithQuery(query);
+    const schema = createSchema();
+    for (const extra of ['', 'count: totalCount']) {
+      const result = await graphql({ schema, contextValue: { repository },
+        source: `{accountTrades(first: 1, where: {account_eq: "alice"}) {edges {node {id}} ${extra}}}` });
+      expect(result.errors).toBeUndefined();
+    }
+    expect(query.mock.calls.map(([collection, args]) => [collection, args.includeTotalCount])).toEqual([
+      ['accountTransactions', false], ['accountTransactions', true],
+    ]);
   });
 
   it('preserves complete account predicates when querying account trades', async () => {

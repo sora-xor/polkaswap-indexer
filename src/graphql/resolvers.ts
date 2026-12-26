@@ -51,7 +51,7 @@ import { typeDefs } from './schema.js';
 import { archivedNetworkCounterSlices, loadArchivedNetworkCounters } from '../archived-network-counters.js';
 import { hasProvenAccountZero, loadEarlierAccountCoverage, projectEarlierAccountCounts, type EarlierAccountCoverage } from '../earlier-account-coverage.js';
 import { loadIncomingBridgeCoverage, projectIncomingBridgeCount, type IncomingBridgeCoverage } from '../incoming-bridge-coverage.js';
-import { assertNetworkFlowQuery, networkFlowRepositoryFilter, projectNetworkSnapshotFlows, requestsNetworkFlows } from './network-flow.js';
+import { assertNetworkFlowQuery, createReadYield, networkFlowRepositoryFilter, projectNetworkSnapshotFlows, requestsNetworkFlows } from './network-flow.js';
 import { assetHourlyCoverage } from './hourly-history.js';
 import { unwrapStatsCoreCursor, wrapStatsCoreCursor } from './stats-core-cursor.js';
 
@@ -782,6 +782,7 @@ const visitRangeDocuments = async (
   }
 
   let seek: RepositoryQueryArgs['seek'];
+  const yieldIfBusy = createReadYield();
 
   while (true) {
     const result = await repository.query(collectionName, {
@@ -808,6 +809,7 @@ const visitRangeDocuments = async (
       id: last.id,
       direction: 'asc',
     };
+    await yieldIfBusy();
   }
 };
 
@@ -1271,6 +1273,7 @@ const visitPolkamarktSignalDocuments = async (
   let keyset: RepositoryQueryArgs['keyset'];
   let scanned = 0;
   const keysetScope = createRepositoryCursorScope(collectionName, orderBy, filter);
+  const yieldIfBusy = createReadYield();
 
   while (true) {
     const result = await repository.query(collectionName, {
@@ -1305,6 +1308,7 @@ const visitPolkamarktSignalDocuments = async (
       direction: 'asc',
       numeric: events,
     };
+    await yieldIfBusy();
   }
 };
 
@@ -1448,7 +1452,7 @@ const createConnectionResolver =
         const counts = statsOnly && projectFlows && earlierAccounts && requestsNetworkFlows(info, 'accounts')
           ? await projectEarlierAccountCounts(context.repository, earlierAccounts, projected) : projected;
         const creations = projectFlows && requestsNetworkFlows(info, 'accountCreations')
-          ? await projectAccountCreations(context.repository, accountCreations, counts) : counts;
+          ? await projectAccountCreations(context.repository, accountCreations, counts, context.streamingRepository) : counts;
         const nodes = creations.map((document) => toConnectionNode(collectionName,
           statsOnly && collectionName === 'networkSnapshots' && incomingBridge
             ? projectIncomingBridgeCount(incomingBridge, document) : document));
@@ -1849,7 +1853,8 @@ const accountPositionsResolver = async (
 const accountTradesResolver = async (
   _parent: unknown,
   args: AccountActivityConnectionArgs,
-  context: Context
+  context: Context,
+  info?: GraphQLResolveInfo
 ) => {
   const normalizedArgs = normalizeConnectionArgs(args);
   const orderBy = args.orderBy ?? ['TIMESTAMP_DESC'];
@@ -1865,7 +1870,7 @@ const accountTradesResolver = async (
     normalizedArgs,
     transactionFilter,
     orderBy,
-    { maxBytes: context.graphqlQueryMaxBytes }
+    { includeTotalCount: selectionIncludesField(info, 'totalCount'), maxBytes: context.graphqlQueryMaxBytes }
   );
 
   const nodes = accountTransactionResult.items.map((document) =>
@@ -2229,8 +2234,14 @@ function waitForPublication(repository: IndexerRepository): Promise<void> {
     const read = async () => (await repository.get('updatesStreams', STATS_RECONCILIATION_ID))?.data;
     const initial = await read();
     if (initial?.ready !== false) return;
-    for (let attempt = 0; attempt < 20; attempt++) {
-      await new Promise<void>(resolve => setTimeout(resolve, 100));
+    // The shared writer yields while staging snapshot indexes. One projection can span
+    // most of a block. Bound the wait in wall time as well as polls, leaving time for
+    // a fresh proof and the response within the client's request deadline.
+    const deadline = performance.now() + 6_000;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) break;
+      await new Promise<void>(resolve => setTimeout(resolve, Math.min(remaining, 100)));
       const current = await read();
       if (current?.block !== initial.block || current?.hash !== initial.hash) throw new StatsPublicReadError('STATS_CORE_CHANGED');
       if (current?.ready !== false) return;

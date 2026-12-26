@@ -730,6 +730,8 @@ const ANALYTICS_RETAINED_ENTRY_OVERHEAD_BYTES = 32;
 // small row count cannot materialize an arbitrarily large PostgreSQL result.
 const WORKER_REPOSITORY_QUERY_PAGE_MAX_BYTES = 8 * 1024 * 1024;
 const WORKER_REPOSITORY_ID_LOOKUP_BATCH_SIZE = 1_000;
+const STATS_PROJECTION_SLICE_MS = 8;
+const STATS_SNAPSHOT_READ_BATCH_SIZE = 128;
 const DEFAULT_DERIVED_STORAGE_ENTRIES_PAGE_SIZE = 256;
 const DERIVED_STORAGE_RETAINED_ENTRY_OVERHEAD_BYTES = 32;
 const MAX_HISTORICAL_VALUATION_POINT_READS_PER_BLOCK = 1_024;
@@ -9600,7 +9602,9 @@ export class ChainIndexer {
     this.publishLiveValuationState(effectiveBlockHeight, assets, poolStates, prices, liquidityStats);
     this.applyNetworkLiquidityStats(analytics, liquidityStats);
     const apyByPool = this.derivePoolApy(poolStates, farmingPoolFarmers, effectiveBlockHeight, prices);
-    const snapshotDenominator = includeSnapshots ? await readSnapshotDenominator(query) : null;
+    const snapshotDenominator = !includeSnapshots ? null : statsOnly
+      ? await this.readPinnedSnapshotDenominator(query, `denomination.denominator at projection block ${blockHeight}`)
+      : await readSnapshotDenominator(query);
     const [assetDocuments, poolDocuments, orderBookDocuments] = await Promise.all([
       this.createAssetDocuments(assets, prices, assetPoolLiquidity, analytics, effectiveBlockHeight, timestamp, includeSnapshots, snapshotDenominator),
       this.createPoolDocuments(poolStates, analytics, apyByPool, effectiveBlockHeight, timestamp, includeSnapshots),
@@ -11064,6 +11068,8 @@ export class ChainIndexer {
 
     const assetsWithWeekOpenPrice = new Set<string>();
     for await (const snapshot of assetDaySnapshots) {
+      const pause = this.statsProjectionPause();
+      if (pause) await pause;
       const assetId = String(snapshot.data.assetId ?? '');
       const price = snapshot.data.priceUSD as Record<string, unknown> | undefined;
       const open = String(price?.open ?? price?.close ?? '');
@@ -11080,6 +11086,8 @@ export class ChainIndexer {
     }
 
     for await (const snapshot of orderBookDaySnapshots) {
+      const pause = this.statsProjectionPause();
+      if (pause) await pause;
       const orderBookId = String(snapshot.data.orderBookId ?? '');
       const price = snapshot.data.price as Record<string, unknown> | undefined;
       const open = String(price?.open ?? price?.close ?? '');
@@ -11087,6 +11095,8 @@ export class ChainIndexer {
     }
 
     for await (const document of history) {
+      const pause = this.statsProjectionPause();
+      if (pause) await pause;
       const eventTimestamp = Number(document.data.timestamp ?? document.timestamp ?? 0);
       const eventData = (document.data.data ?? {}) as Record<string, unknown>;
       const module = String(document.data.module ?? '');
@@ -11223,6 +11233,8 @@ export class ChainIndexer {
     }
 
     for await (const document of orderBookOrders) {
+      const pause = this.statsProjectionPause();
+      if (pause) await pause;
       const eventTimestamp = Number(document.data.timestamp ?? document.timestamp ?? 0);
       const orderBookId = String(document.data.orderBookId ?? '');
       const [dexId, baseAssetId, quoteAssetId] = orderBookId.split('-');
@@ -11315,6 +11327,35 @@ export class ChainIndexer {
     return this.config.snapshotRetentionMode === 'rolling' ? AGGREGATE_SNAPSHOT_TYPES : ALL_CHART_SNAPSHOT_TYPES;
   }
 
+  // Cached arrays and embedded reads can resolve entirely in microtasks. Share one
+  // I/O turn across the parallel builders without dropping the projection lock.
+  private statsProjectionDeadline = performance.now() + STATS_PROJECTION_SLICE_MS;
+  private statsProjectionTurn: Promise<void> | undefined;
+  private statsProjectionPause(): Promise<void> | undefined {
+    if (!this.config.statsRecoveryAdmission) return;
+    if (this.statsProjectionTurn) return this.statsProjectionTurn;
+    if (performance.now() < this.statsProjectionDeadline) return;
+    this.statsProjectionTurn = yieldToEventLoop().then(() => {
+      this.statsProjectionDeadline = performance.now() + STATS_PROJECTION_SLICE_MS;
+      this.statsProjectionTurn = undefined;
+    });
+    return this.statsProjectionTurn;
+  }
+
+  private async readChartSnapshots(
+    name: 'assetSnapshots' | 'poolSnapshots' | 'orderBookSnapshots', ids: string[]
+  ): Promise<Map<string, IndexerDocument>> {
+    if (!this.config.statsRecoveryAdmission) return this.repository.getMany(name, ids);
+    const previous = new Map<string, IndexerDocument>();
+    for (let start = 0; start < ids.length; start += STATS_SNAPSHOT_READ_BATCH_SIZE) {
+      const pause = this.statsProjectionPause();
+      if (pause) await pause;
+      const batch = await this.repository.getMany(name, ids.slice(start, start + STATS_SNAPSHOT_READ_BATCH_SIZE));
+      for (const [id, row] of batch) previous.set(id, row);
+    }
+    return previous;
+  }
+
   private async createAssetDocuments(
     assets: Map<string, AssetInfo>,
     prices: Map<string, bigint>,
@@ -11327,7 +11368,7 @@ export class ChainIndexer {
   ): Promise<IndexerDocument[]> {
     const documents: IndexerDocument[] = [];
     const previousSnapshots = includeSnapshots
-      ? await this.repository.getMany(
+      ? await this.readChartSnapshots(
           collection('assetSnapshots'),
           [...assets.values()].flatMap((asset) =>
             this.persistedChartSnapshotTypes.map((type) => snapshotId('asset', asset.id, type, timestamp, blockHeight))
@@ -11336,6 +11377,8 @@ export class ChainIndexer {
       : new Map<string, IndexerDocument>();
 
     for (const asset of assets.values()) {
+      const pause = this.statsProjectionPause();
+      if (pause) await pause;
       const priceUSDExact = exactAssetPrice(prices, asset.id);
       const priceUSD = scaledToString(prices.get(asset.id) ?? 0n, 8);
       const assetLiquidity = liquidity.get(asset.id) ?? 0n;
@@ -11419,7 +11462,7 @@ export class ChainIndexer {
   ): Promise<IndexerDocument[]> {
     const documents: IndexerDocument[] = [];
     const previousSnapshots = includeSnapshots
-      ? await this.repository.getMany(
+      ? await this.readChartSnapshots(
           collection('poolSnapshots'),
           pools.flatMap((pool) =>
             this.persistedChartSnapshotTypes.map((type) => snapshotId('pool', pool.id, type, timestamp, blockHeight))
@@ -11428,6 +11471,8 @@ export class ChainIndexer {
       : new Map<string, IndexerDocument>();
 
     for (const pool of pools) {
+      const pause = this.statsProjectionPause();
+      if (pause) await pause;
       const poolTokenPrice =
         pool.poolTokenSupply === 0n ? '0' : scaledToString(scaledDiv(decimalStringToScaled(pool.liquidityUSD), pool.poolTokenSupply), 8);
       const strategicBonusApy = apyByPool.get(pool.id) ?? '0';
@@ -12126,10 +12171,12 @@ export class ChainIndexer {
         })
       : [];
     const previousSnapshots = includeSnapshots
-      ? await this.repository.getMany(collection('orderBookSnapshots'), orderBookSnapshotIds)
+      ? await this.readChartSnapshots(collection('orderBookSnapshots'), orderBookSnapshotIds)
       : new Map<string, IndexerDocument>();
 
     for (const [key, value] of orderBooks) {
+      const pause = this.statsProjectionPause();
+      if (pause) await pause;
       const id = parseOrderBookId(key.args[0]);
       const data = toJson(value) as Record<string, unknown>;
       const idString = orderBookIdString(id);
