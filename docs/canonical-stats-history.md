@@ -427,3 +427,28 @@ repository publishes its notifications. The next query after a membership or sor
 change sorts the list, then uses binary searches for count, floor and cursor.
 Rollback to an older writer needs no index cleanup. PostgreSQL uses the partial
 index `indexer_documents_history_bridge_in_timestamp_idx` installed by its migrator.
+
+### Mobile account history
+
+The timestamp-ordered `historyElements` connection supports two account predicates.
+Both require the same exact account in every branch. The mobile clients request
+signer (`address`), sender (`dataFrom`) or recipient (`dataTo`), optionally with a
+bounded `type.in` list. The legacy client requests signer activity or a matching
+`data.to` with boolean `execution.success` equal to true. A signed failure stays
+in the signer’s history. A self-transfer appears once. The two predicates retain
+their distinct meanings when bridge metadata and the payload differ.
+
+Kasumi builds a process-local map from non-signer accounts to timestamp and ID
+pairs during the existing primary history scan, including on read-only open.
+Memory grows with retained non-signer positions. Measure heap headroom and
+startup time on a verified copy before rollout. Committed changes update the
+map before notifications. Queries seek both the signer index and the in-memory
+positions, merge them in timestamp and ID order and apply the original filter
+before pagination. Existing scan limits, page byte budgets, cursor scopes and
+history coverage requirements apply.
+
+No Kasumi disk format or worker change is required. For PostgreSQL, take the
+usual verified backup and run the migrator before switching the API. It adds
+partial indexes on sender, destination and successful payload recipient.
+Reverting the API leaves those indexes unused. No history records need to
+be rewritten or deleted.

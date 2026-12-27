@@ -5,6 +5,7 @@ import { dirname, isAbsolute } from 'node:path';
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 
+import { WalletRecipientIndex, mobileHistoryAddress, walletHistoryAddress } from './wallet-history.js';
 import { IncomingBridgeHistoryIndex, incomingBridgeTimestampFloor } from './incoming-bridge-history.js';
 import {
   KasumiStorage, loadKasumiBinding, type KasumiBinding, type KasumiWriterOptions, type RepositoryStorage, type StorageReadView,
@@ -63,6 +64,7 @@ type QuerySource = {
   /** Transactionally maintained exact counts for complete unbounded prefixes. */
   exactCountKeys?: KeyPath[];
   bridgeRange?: ReturnType<IncomingBridgeHistoryIndex['range']>;
+  incomingIds?: Iterable<string>;
   mergeOrder?: {
     field: 'timestamp' | 'blockHeight';
     direction: 'asc' | 'desc';
@@ -1495,6 +1497,7 @@ export class KasumiRepository implements IndexerRepository {
   private watchQueueDrops = 0;
   private nextWatchSubscriberId = 1;
   private incomingBridgeIndex = new IncomingBridgeHistoryIndex();
+  private recipientIndex = new WalletRecipientIndex();
   private writeQueue = Promise.resolve();
   private preparePromise: Promise<void> | null = null;
   private compactIndexValidationPromise: Promise<void> | null = null;
@@ -1722,6 +1725,7 @@ export class KasumiRepository implements IndexerRepository {
     // While prepare fences all queries and writes, read the primary documents in bounded pages.
     // Publish the projection only after all pages succeed, including on a retry or read-only open.
     const bridgeIndex = new IncomingBridgeHistoryIndex();
+    const recipientIndex = new WalletRecipientIndex();
     let afterId: string | undefined;
     do {
       let scanned = 0;
@@ -1732,12 +1736,16 @@ export class KasumiRepository implements IndexerRepository {
         const document = id && this.decodeStoredDocument('historyElements', id, entry.value);
         if (!document) throw new Error('Invalid retained history document during bridge index preparation');
         bridgeIndex.update(document);
+        recipientIndex.update(document);
         afterId = id;
         scanned++;
       }
       if (scanned < 256) break;
       await new Promise<void>((resolve) => setImmediate(resolve));
     } while (true);
+    await recipientIndex.prepare();
+    if (this.closing) throw new Error('Wallet history index preparation stopped during close');
+    this.recipientIndex = recipientIndex;
     this.incomingBridgeIndex = bridgeIndex;
     this.prepared = true;
   }
@@ -1937,6 +1945,15 @@ export class KasumiRepository implements IndexerRepository {
           includeTotalCount: true,
         };
         const countSource = this.selectQuerySource(collection, countArgs);
+        if (source.incomingIds) {
+          // Both ordered reads materialize synchronously. Start them together so
+          // no committed replacement can separate a wallet page from its count.
+          const [count, page] = await Promise.all([
+            this.queryOrderedSource(collection, countSource, countArgs),
+            this.queryOrderedSource(collection, source, { ...args, includeTotalCount: false }),
+          ]);
+          return { ...page, totalCount: count.totalCount };
+        }
         const countResult = countSource.preservesOrder
           ? await this.queryOrderedSource(collection, countSource, countArgs)
           : await this.queryFallbackSource(collection, countSource, countArgs);
@@ -2086,7 +2103,9 @@ export class KasumiRepository implements IndexerRepository {
         changedDocuments = transactionChanges;
       });
 
-      for (const { document } of changedDocuments) {
+      for (const { document, previous } of changedDocuments) {
+        if (previous) this.recipientIndex.update(previous, true);
+        this.recipientIndex.update(document);
         this.incomingBridgeIndex.update(document);
         this.cacheDocument(document);
       }
@@ -2137,6 +2156,7 @@ export class KasumiRepository implements IndexerRepository {
         await transaction.put(countKey(collection), nextCount);
       });
       for (const previous of previousDocuments) {
+        this.recipientIndex.update(previous, true);
         this.incomingBridgeIndex.update(previous, true);
         this.evictCachedDocument(collection, previous.id);
       }
@@ -2546,6 +2566,16 @@ export class KasumiRepository implements IndexerRepository {
     const { field, direction } = getOrderField(args.orderBy);
     const equalities = collectEqualities(args.filter);
     if (collection === 'historyElements' && field === 'timestamp') {
+      const address = walletHistoryAddress(args.filter) ?? mobileHistoryAddress(args.filter);
+      if (address) {
+        const incomingIds = this.recipientIndex.ids(address, direction, orderedPositionForArgs(args, field, direction));
+        const prefix = compactIndexPrefix(collection, 'a-t', [address]);
+        const position = orderedPositionForArgs(args, field, direction, numericSortKey);
+        return {
+          ranges: [{ keyKind: 'index', options: rangeForOrderedPrefix(prefix, direction, {}, position, numericSortKey, '3') }],
+          incomingIds, preservesOrder: true, mergeOrder: { field, direction }, reason: 'wallet-history',
+        };
+      }
       const floor = incomingBridgeTimestampFloor(args.filter);
       if (floor !== undefined) {
         const position = orderedPositionForArgs(args, field, direction);
@@ -2995,17 +3025,24 @@ export class KasumiRepository implements IndexerRepository {
     };
   }
 
+  private *historyDocuments(ids: Iterable<string>, bridge = false): Generator<IndexerDocument> {
+    for (const id of ids) {
+      const document = this.readDocument('historyElements', id, true);
+      if (!document) throw new Error(bridge
+        ? 'Incoming bridge index references a missing history document'
+        : 'Incoming wallet index references a missing history document');
+      yield document;
+    }
+  }
+
   private *iterateSourceDocuments(collection: IndexerCollection, source: QuerySource): Generator<IndexerDocument> {
     if (source.bridgeRange) {
-      for (const id of source.bridgeRange.ids()) {
-        const document = this.readDocument(collection, id, true);
-        if (!document) throw new Error('Incoming bridge index references a missing history document');
-        yield document;
-      }
+      yield* this.historyDocuments(source.bridgeRange.ids(), true);
       return;
     }
-    if (source.mergeOrder && source.ranges.length > 1) {
+    if (source.mergeOrder && (source.ranges.length > 1 || source.incomingIds)) {
       const iterators = source.ranges.map((range) => this.iterateRangeDocuments(collection, range));
+      if (source.incomingIds) iterators.push(this.historyDocuments(source.incomingIds));
       const heads = iterators.map((iterator) => iterator.next());
       const { field, direction } = source.mergeOrder;
 
