@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { mobileHistoryAddress, walletHistoryAddress } from './wallet-history.js';
 
 import { getOrderField, NUMERIC_ORDER_FIELDS } from '../graphql/order.js';
 import { metrics } from '../metrics.js';
@@ -523,7 +524,24 @@ export class PostgresRepository implements IndexerRepository {
     assertValidRepositoryQueryPositions(args);
     return this.recordOperation('query', collection, async () => {
       const countValues: unknown[] = [collection];
-      const where = `(${filterCondition(args.filter, countValues)}) and (${seekCondition(args.seek, countValues)})`;
+      const address = collection === 'historyElements' && walletHistoryAddress(args.filter);
+      // Match the two indexed expressions, retaining JSON types for the payload.
+      // OR emits a self-transfer only once, before the shared order and page limits.
+      if (address) countValues.push(address);
+      const mobile = collection === 'historyElements' && mobileHistoryAddress(args.filter);
+      if (mobile) countValues.push(mobile);
+      const predicate = address
+        ? `data->>'address' = $2 or (data->'data'->>'to' = $2
+            and jsonb_typeof(data->'data'->'to') = 'string'
+            and octet_length(data->'data'->>'to') <= 128
+            and data->'execution'->'success' = 'true'::jsonb)`
+        : mobile
+        ? `(data->>'address' = $2 or
+             (octet_length(data->>'dataFrom') <= 128 and data->>'dataFrom' = $2) or
+             (octet_length(data->>'dataTo') <= 128 and data->>'dataTo' = $2))
+           and (${filterCondition(args.filter?.type ? { type: args.filter.type } : {}, countValues)})`
+        : filterCondition(args.filter, countValues);
+      const where = `(${predicate}) and (${seekCondition(args.seek, countValues)})`;
       const { field, direction } = getOrderField(args.orderBy);
       const orderExpression = sqlOrderExpression(field);
       const keyset = args.offset === null || args.offset === undefined ? (args.keyset ?? null) : null;

@@ -1,3 +1,4 @@
+import { mobileHistoryAddress, walletHistoryAddress } from '../repository/wallet-history.js';
 import { incomingBridgeTimestampFloor } from '../repository/incoming-bridge-history.js';
 import { getOrderField } from './order.js';
 import { finiteNumberToPlainDecimal } from '../decimal-number.js';
@@ -913,7 +914,11 @@ export const validatePublicConnectionQuery = (
     throw new Error(`${connectionName} orderBy field ${field} requires an indexed public filter`);
   }
 
+  // This exact shape validates all fields and literals, including the success
+  // predicate. No other public query gains an arbitrary execution filter.
+  if (connectionName === 'historyElements' && field === 'timestamp' && walletHistoryAddress(filter)) return;
   validateFilter(connectionName, filter, policy);
+  if (connectionName === 'historyElements' && field === 'timestamp' && mobileHistoryAddress(filter)) return;
   const selectedFields = filterFields(filter);
   if (selectedFields.size === 0) {
     if (unfilteredOrderAllowed(connectionName, field)) return;

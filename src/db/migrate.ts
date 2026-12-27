@@ -589,6 +589,22 @@ export const POSTGRES_QUERY_INDEX_DEFINITIONS: readonly PostgresQueryIndexDefini
     predicate: `collection = 'historyElements'`,
   },
   {
+    name: 'indexer_documents_history_sender_timestamp_idx',
+    definition: `(data->>'dataFrom'), timestamp, id collate "C"`,
+    predicate: `collection = 'historyElements' and octet_length(data->>'dataFrom') <= 128`,
+  },
+  {
+    name: 'indexer_documents_history_destination_timestamp_idx',
+    definition: `(data->>'dataTo'), timestamp, id collate "C"`,
+    predicate: `collection = 'historyElements' and octet_length(data->>'dataTo') <= 128`,
+  },
+  {
+    name: 'indexer_documents_history_recipient_timestamp_idx',
+    definition: `(data->'data'->>'to'), timestamp, id collate "C"`,
+    predicate: `collection = 'historyElements' and jsonb_typeof(data->'data'->'to') = 'string'
+      and octet_length(data->'data'->>'to') <= 128 and data->'execution'->'success' = 'true'::jsonb`,
+  },
+  {
     name: 'indexer_documents_history_timestamp_idx',
     definition: `timestamp, id collate "C"`,
     predicate: `collection = 'historyElements'`,

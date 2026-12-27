@@ -32,6 +32,40 @@ suite('cross-engine filter operator matrix', () => {
     await admin.query("delete from indexer_documents where collection = 'assets' and id = any($1::text[])", [['a1', 'a2', 'a3']]);
     await admin.end(); if (directory) await rm(directory, { recursive: true, force: true });
   });
+  it('agrees on signer, successful nested recipient and projected account roles', async () => {
+    const documents: IndexerDocument[] = [
+      ['s', 'alice', 'bob', 'alice', 'bob', true],
+      ['r', 'carol', 'alice', 'carol', 'alice', true],
+      ['q', 'dave', 'alice', 'dave', 'alice', false],
+      ['p', 'alice', 'alice', 'alice', 'alice', true],
+      ['o', 'bridge', 'vault', 'alice', 'vault', true],
+      ['n', 'else', 'alice', 'else', 'else', 'true'],
+    ].map(([id, address, to, dataFrom, dataTo, success]) => ({
+      collection: 'historyElements', id: String(id), timestamp: 80, blockHeight: 1,
+      data: { id, address, data: { to }, dataFrom, dataTo, execution: { success },
+        type: id === 'o' ? 'OTHER' : 'CALL', timestamp: 80, blockHeight: 1 },
+    }));
+    const signer = { address: { equalTo: 'alice' } };
+    const legacy = { or: [signer, { data: { contains: { to: 'alice' } }, execution: { contains: { success: true } } }] };
+    const mobile = { or: [signer, { dataFrom: { equalTo: 'alice' } }, { dataTo: { equalTo: 'alice' } }] };
+    for (const [engine, repository] of repositories) {
+      await repository.upsertMany(documents);
+      try {
+        for (const [filter, expected] of [
+          [legacy, ['s', 'r', 'p']], [mobile, ['s', 'r', 'q', 'p', 'o']],
+          [{ ...mobile, type: { in: ['CALL'] } }, ['s', 'r', 'q', 'p']],
+        ] as const) {
+          const page = await repository.query('historyElements', {
+            filter, first: 3, offset: 1, orderBy: ['TIMESTAMP_DESC', 'ID_DESC'], maxBytes: 8192,
+          });
+          expect(page.items.map(row => row.id), engine).toEqual(expected.slice(1, 4));
+          expect(page.totalCount, engine).toBe(expected.length);
+          expect(page.hasNextPage, engine).toBe(expected.length > 4);
+        }
+      } finally { await repository.deleteMany('historyElements', documents.map(doc => doc.id)); }
+    }
+  });
+
   const query = async (filter: Record<string, unknown>, expected: string[]) => {
     for (const [engine, repository] of repositories) {
       const result = await repository.query('assets', { filter, first: 100, orderBy: ['ID_ASC'] });
